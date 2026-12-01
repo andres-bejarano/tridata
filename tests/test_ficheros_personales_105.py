@@ -249,12 +249,17 @@ def test_r5_ningun_fichero_versionado_lleva_una_carpeta_personal():
     assert culpables == []
 
 
-def test_r5_la_rutina_y_su_servicio_usan_la_carpeta_personal():
+def test_r5_la_rutina_y_su_servicio_usan_la_carpeta_personal():  # rewritten by unit 117 (G-76, R-348)
     rutina = (RAIZ / "daily_update.sh").read_text(encoding="utf-8")
-    for variable in ("TRIDATA", "LOG", "EXPORTS_DIR", "WIDE_MARKER"):
-        assert re.search(rf'^{variable}="\$\{{{variable}:-\$\{{HOME\}}/', rutina, re.MULTILINE), variable
+    assert 'RAIZ="$(pwd -P)"' in rutina
+    for variable in ("LOG", "EXPORTS_DIR"):
+        assert re.search(rf'^{variable}="\$\{{{variable}:-\$RAIZ/', rutina, re.MULTILINE), variable
+    assert re.search(r'^WIDE_MARKER="\$\{WIDE_MARKER:-\$\{HOME\}/\.tridata/', rutina, re.MULTILINE)
+    assert 'TRIDATA="${TRIDATA:-}"' in rutina
     servicio = (RAIZ / ".config" / "systemd" / "user" / "tridata-sync.service").read_text(encoding="utf-8")
-    assert "ExecStart=%h/projects/tridata/daily_update.sh" in servicio
+    assert "ExecStart=@RAIZ@/daily_update.sh" in servicio and "Environment=TRIDATA=@TRIDATA@" in servicio
+    for texto in (rutina, servicio):
+        assert "%h/" not in texto and "/home/" not in texto and "projects/" not in texto
 
 
 # -- R6 / R7 ------------------------------------------------------------------------------------------

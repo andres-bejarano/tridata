@@ -1,8 +1,11 @@
 [Unit]
 Description=Tridata daily sync and export
 
+# Plantilla (unidad 117): @RAIZ@ y @TRIDATA@ los rellena el comando de instalación del README
+# (paso 5) con la carpeta de TriData y el `tridata` del entorno activado.
 [Service]
 Type=oneshot
-ExecStart=%h/projects/tridata/daily_update.sh
+ExecStart=@RAIZ@/daily_update.sh
+Environment=TRIDATA=@TRIDATA@
 StandardOutput=journal
 StandardError=journal

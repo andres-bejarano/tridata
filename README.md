@@ -156,11 +156,17 @@ systemctl --user daemon-reload && systemctl --user enable --now tridata-web.serv
 incluidos) y deja las exportaciones al día. Un temporizador lo lanza cada hora de 08:00 a 14:00
 hasta que sale bien, y también al encender el PC si estaba apagado.
 
+Desde la carpeta de TriData y con su entorno activado (el del `pip install -e .`), sin editar nada:
+
 ```bash
-cp .config/systemd/user/tridata-sync.* ~/.config/systemd/user/
-# Edita tridata-sync.service: ExecStart debe apuntar a TU daily_update.sh
+mkdir -p ~/.config/systemd/user
+cp .config/systemd/user/tridata-sync.timer ~/.config/systemd/user/
+sed -e "s#@RAIZ@#$PWD#" -e "s#@TRIDATA@#$(command -v tridata)#" .config/systemd/user/tridata-sync.service > ~/.config/systemd/user/tridata-sync.service
 systemctl --user daemon-reload && systemctl --user enable --now tridata-sync.timer
 ```
+
+El log (`sync.log`) y las exportaciones (`exports/`) quedan en esta misma carpeta. Si mueves la
+carpeta o cambias de entorno, vuelve a lanzar estas líneas.
 
 ### 6. La app en tu móvil
 

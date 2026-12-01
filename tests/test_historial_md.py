@@ -377,11 +377,11 @@ def test_rutina_con_el_sync_bien_lo_rehace_dos_veces(tmp_path):  # R8 · R-60, C
     assert log.count("export-nutricion OK") == 2 and log.rstrip().endswith("Done.")
 
 
-def test_rutina_sin_entorno_usa_las_rutas_de_siempre():  # R8 · the 08:00 routine does the same as today
+def test_rutina_sin_entorno_usa_las_rutas_de_siempre():  # R8 · rewritten by unit 117: its own folder (G-76)
     texto = SCRIPT.read_text(encoding="utf-8")
-    assert 'TRIDATA="${TRIDATA:-${HOME}/anaconda3/envs/tridata/bin/tridata}"' in texto
-    assert 'LOG="${LOG:-${HOME}/projects/tridata/sync.log}"' in texto
-    assert 'EXPORTS_DIR="${EXPORTS_DIR:-${HOME}/projects/tridata/exports}"' in texto
+    assert 'TRIDATA="${TRIDATA:-}"' in texto
+    assert 'LOG="${LOG:-$RAIZ/sync.log}"' in texto
+    assert 'EXPORTS_DIR="${EXPORTS_DIR:-$RAIZ/exports}"' in texto
     assert 'NUTRICION="$EXPORTS_DIR/nutricion.md"' in texto
     assert 'WIDE_MARKER="${WIDE_MARKER:-${HOME}/.tridata/last_wide_sync}"' in texto
     assert 'RETRY_DELAY_SECONDS="${RETRY_DELAY_SECONDS:-60}"' in texto

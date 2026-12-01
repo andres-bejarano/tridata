@@ -3,11 +3,26 @@ set -euo pipefail
 
 cd "$(dirname "$0")" || exit 1
 
-# Sin entorno, las rutas de siempre. El test de la unidad 015 las cambia (un `tridata`
-# falso, log y exports en una carpeta temporal) para ejecutar este script de verdad.
-TRIDATA="${TRIDATA:-${HOME}/anaconda3/envs/tridata/bin/tridata}"
-LOG="${LOG:-${HOME}/projects/tridata/sync.log}"
-EXPORTS_DIR="${EXPORTS_DIR:-${HOME}/projects/tridata/exports}"
+# Unidad 117 (G-76, R-345, R-346): ninguna carpeta escrita. Sin entorno, el log y las
+# exportaciones quedan en la carpeta de este script, esté donde esté. `tridata` sale de
+# TRIDATA (el servicio la rellena al instalarse; vacía cuenta como no dada), después de
+# .venv/bin/tridata de esta carpeta y después del PATH. Los tests cambian todo esto (un
+# `tridata` falso, log y exports en una carpeta temporal) para ejecutar el script de verdad.
+RAIZ="$(pwd -P)"
+LOG="${LOG:-$RAIZ/sync.log}"
+EXPORTS_DIR="${EXPORTS_DIR:-$RAIZ/exports}"
+TRIDATA="${TRIDATA:-}"
+if [ -z "$TRIDATA" ] && [ -x "$RAIZ/.venv/bin/tridata" ]; then
+    TRIDATA="$RAIZ/.venv/bin/tridata"
+fi
+if [ -z "$TRIDATA" ]; then
+    TRIDATA="$(command -v tridata || true)"
+fi
+if [ -z "$TRIDATA" ]; then
+    echo "$(date '+%Y-%m-%d %H:%M:%S') No encuentro tridata (ni TRIDATA, ni $RAIZ/.venv/bin/tridata, ni en el PATH):" \
+        "reinstala la rutina con el entorno de TriData activado (README, paso 5). No se ha hecho nada." >> "$LOG"
+    exit 1
+fi
 EXPORT="$EXPORTS_DIR/garmin_export.md"
 METRICS="$EXPORTS_DIR/metrics.md"
 RUNNING="$EXPORTS_DIR/running.md"

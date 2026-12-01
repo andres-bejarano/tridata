@@ -6,8 +6,8 @@ cd "$(dirname "$0")" || exit 1
 # Sin entorno, las rutas de siempre. El test de la unidad 015 las cambia (un `tridata`
 # falso, log y exports en una carpeta temporal) para ejecutar este script de verdad.
 TRIDATA="${TRIDATA:-${HOME}/anaconda3/envs/tridata/bin/tridata}"
-LOG="${LOG:-${HOME}/projects/tridata/sync.log}"
-EXPORTS_DIR="${EXPORTS_DIR:-${HOME}/projects/tridata/exports}"
+LOG="${LOG:-${HOME}/projects/ironman/tridata/sync.log}"
+EXPORTS_DIR="${EXPORTS_DIR:-${HOME}/projects/ironman/tridata/exports}"
 EXPORT="$EXPORTS_DIR/garmin_export.md"
 METRICS="$EXPORTS_DIR/metrics.md"
 RUNNING="$EXPORTS_DIR/running.md"

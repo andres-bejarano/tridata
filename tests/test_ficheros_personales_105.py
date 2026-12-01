@@ -254,7 +254,7 @@ def test_r5_la_rutina_y_su_servicio_usan_la_carpeta_personal():
     for variable in ("TRIDATA", "LOG", "EXPORTS_DIR", "WIDE_MARKER"):
         assert re.search(rf'^{variable}="\$\{{{variable}:-\$\{{HOME\}}/', rutina, re.MULTILINE), variable
     servicio = (RAIZ / ".config" / "systemd" / "user" / "tridata-sync.service").read_text(encoding="utf-8")
-    assert "ExecStart=%h/projects/tridata/daily_update.sh" in servicio
+    assert "ExecStart=%h/projects/ironman/tridata/daily_update.sh" in servicio
 
 
 # -- R6 / R7 ------------------------------------------------------------------------------------------

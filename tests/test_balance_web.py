@@ -246,7 +246,9 @@ def test_semanas(tmp_path):  # R8
     lista = w.get("/api/balance/semanas")["semanas"]
     assert [s["desde"] for s in lista] == ["2026-10-19", "2026-10-12"]
     assert lista[1] == {"desde": "2026-10-12", "hasta": "2026-10-18", "dias": 5, "acumulado_kcal": -2100,
-                        "balance_medio_kcal": -420, "balance_pct": -17.5, "peso_medio_kg": 72.8}
+                        "balance_medio_kcal": -420, "balance_pct": -17.5, "peso_medio_kg": 72.8,
+                        "comido_medio_kcal": 1980, "gasto_medio_kcal": 2400,
+                        "pesos": [{"dia": "2026-10-13", "kg": 72.6}, {"dia": "2026-10-15", "kg": 73.0}]}
     assert lista[0]["peso_medio_kg"] is None
 
 

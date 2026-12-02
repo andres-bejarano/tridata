@@ -25,3 +25,132 @@ details.plegable > summary::-webkit-details-marker { display: none; }
 details.plegable > summary::before { content: "▸"; margin-right: 8px; transition: transform .15s; }
 details.plegable[open] > summary::before { transform: rotate(90deg); }
 details.plegable > .tarjeta { margin-top: 4px; }
+
+/* -- unit 129 (REC-66): Balance with the new look (balance.js, peso.js) -------------------------------------------
+   Cards of 18 px with an eyebrow on top, figures in the condensed font, green the deficit and orange the surplus.
+   Everything with the variables of estilos.css, so light and dark follow it; nothing here is wider than 390 px. */
+#balance .cejilla { margin: 0; font-size: .78rem; font-weight: 650; color: var(--suave); text-transform: uppercase; letter-spacing: .1em; }
+#balance .cifra-grande { font-family: var(--letra-cifra); font-weight: 700; line-height: 1; }
+#balance .cifra-grande.deficit, #balance .sem-kcal.deficit, #balance td.deficit, #balance .baja { color: var(--deficit); }
+#balance .cifra-grande.superavit, #balance .sem-kcal.superavit, #balance td.superavit, #balance .sube { color: var(--superavit); }
+#balance h4.cejilla { margin-top: 6px; }
+
+/* the card «Peso» */
+#peso-hoy.peso-nuevo { display: grid; gap: 10px; padding: 16px 18px; }
+#peso-hoy .peso-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+#peso-hoy .peso-cab .suave { margin: 0; font-size: .85rem; }
+#peso-hoy .peso-cifras { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+#peso-hoy.peso-nuevo .cifra { margin: 0; font-family: var(--letra-cifra); font-size: 3.3rem; font-weight: 700; }
+#peso-hoy .peso-lado { display: grid; gap: 2px; padding-bottom: 6px; min-width: 0; font-size: .85rem; }
+#peso-hoy .peso-lado .suave { margin: 0; font-size: .85rem; }
+#peso-hoy #peso-cambio { font-weight: 600; }
+#peso-hoy .peso-corregir { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+#peso-hoy .peso-corregir .ayuda-peso { margin: 0; font-size: .85rem; }
+#peso-hoy .peso-corregir .cambiar-peso, #peso-hoy .peso-corregir .editor-peso { margin: 0; }
+#peso-hoy .peso-corregir .editor-peso { flex-basis: 100%; }
+#peso-hoy .linea-peso { width: 100%; height: auto; display: block; }
+#peso-hoy .objetivo-mini { stroke: var(--objetivo-peso); stroke-width: 1.5; }
+#peso-hoy .texto-objetivo-mini { fill: var(--objetivo-peso); font-size: 10px; }
+#peso-hoy .linea-peso-mini { fill: none; stroke: var(--acento); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+#peso-hoy .punto-peso-mini { fill: var(--acento); }
+#peso-hoy .objetivo-peso { display: grid; gap: 6px; }
+#peso-hoy .objetivo-peso .dato-fila { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+#peso-hoy .objetivo-peso p { margin: 0; }
+#peso-hoy .linea-objetivo-peso { margin: 0; font-weight: 500; }
+#peso-hoy .linea-objetivo-peso b { color: var(--texto); }
+#peso-hoy .faltan { margin: 0; }
+#peso-hoy .avance { height: 8px; border-radius: 4px; overflow: hidden; background: var(--pista); }
+#peso-hoy .avance-relleno { height: 100%; border-radius: 4px; background: var(--objetivo-peso); }
+#peso-hoy .camino, #peso-hoy .pie-peso { margin: 0; font-size: .85rem; }
+#peso-hoy .boton-peso { justify-self: start; min-height: 44px; border-radius: 999px; color: var(--acento); font-size: .92rem; }
+#peso-hoy #peso-apuntar-ayuda { margin: 0; }
+
+/* «Esta semana» */
+#balance-semana.semana-balance { padding: 14px 16px; gap: 10px; }
+#balance-semana .semana-cab { padding: 0; gap: 6px; }
+#balance-semana .semana-cab .flecha { width: 44px; height: 44px; min-height: 44px; }
+#balance-semana .semana-cab .flecha:disabled { opacity: .3; }
+#balance .titulo-semana { flex: 1; min-width: 0; display: grid; justify-items: center; gap: 2px; text-align: center; }
+#balance .titulo-semana .suave { margin: 0; font-size: .9rem; }
+#balance-semana .resumen-semana { margin: 0; padding: 0; border: 0; font-weight: 500; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+#balance-semana .resumen-semana .cifra-grande { font-size: 2.5rem; }
+#balance-semana .nota-semana { margin: 0; font-size: .85rem; }
+#balance-semana > button, #balance-semana > .reparto, #balance-semana > .confirmar-borrado, #balance-semana > p:not(.resumen-semana) { margin: 0; }
+
+/* the bars (Esta semana, Tus semanas, the week opened) */
+#balance .barras-balance { width: 100%; height: auto; display: block; overflow: visible; }
+#balance .barras-balance .linea-cero { stroke: var(--suave); stroke-opacity: .5; stroke-width: 1; }
+#balance .barras-balance rect.barra.deficit { fill: var(--deficit); }
+#balance .barras-balance rect.barra.superavit { fill: var(--superavit); }
+#balance .barras-balance rect.barra.provisional { fill-opacity: .4; stroke-width: 1.5; stroke-dasharray: 3 3; }
+#balance .barras-balance rect.barra.provisional.deficit { stroke: var(--deficit); }
+#balance .barras-balance rect.barra.provisional.superavit { stroke: var(--superavit); }
+#balance .barras-balance rect.vacia { fill: var(--pista); }
+#balance .barras-balance text { font-family: var(--letra); }
+#balance .barras-balance .etiqueta-dia { fill: var(--texto); font-size: 12px; }
+#balance .bal-semana-barras .etiqueta-dia { fill: var(--suave); font-size: 10px; }
+#balance .barras-balance .etiqueta-dia.hoy { fill: var(--acento); font-weight: 700; }
+#balance .barras-balance .valor-barra { fill: var(--suave); font-size: 10px; }
+#balance .barras-balance g { cursor: pointer; outline: none; display: inline; padding: 0; background: none; }
+#balance .barras-balance g:focus-visible .toque { stroke: var(--acento); stroke-width: 2; }
+#balance .barras-balance g.elegida .toque { fill: var(--acento-suave); }
+#balance .barras-balance g.elegida rect.barra { stroke: var(--texto); stroke-width: 2; stroke-dasharray: none; }
+
+/* the rows of the days (Esta semana and the week opened) */
+#balance .filas-semana, #balance .dias-abierta { display: grid; }
+#balance .fila-dia, #balance .dia-semana {
+  display: grid; grid-template-columns: 4.3em minmax(0, 1fr) auto; align-items: center; gap: 8px; width: 100%; min-height: 44px;
+  padding: 6px 2px; border: 0; border-top: 1px solid var(--borde); border-radius: 0; background: transparent; text-align: left;
+  font-weight: 400; font-size: .92rem; color: var(--texto);
+}
+#balance .fila-dia:first-child, #balance .dia-semana:first-child { border-top: 0; }
+#balance .fila-dia .nombre-dia, #balance .dia-semana .nombre-dia { font-weight: 650; }
+#balance .detalle-dia { font-size: .84rem; color: var(--suave); overflow-wrap: anywhere; }
+#balance .cifra-dia { font-weight: 700; text-align: right; white-space: nowrap; display: grid; justify-items: end; }
+#balance .cifra-dia small { font-weight: 500; font-size: .78rem; color: var(--suave); }
+#balance .fila-dia.deficit .cifra-dia, #balance .dia-semana.deficit .cifra-dia { color: var(--deficit); }
+#balance .fila-dia.superavit .cifra-dia, #balance .dia-semana.superavit .cifra-dia { color: var(--superavit); }
+#balance .fila-dia.provisional .cifra-dia, #balance .dia-semana.provisional .cifra-dia { color: var(--suave); }
+#balance .fila-dia.provisional, #balance .dia-semana.provisional { background: repeating-linear-gradient(-45deg, transparent 0 8px, var(--acento-suave) 8px 12px); }
+
+/* «Tus semanas» */
+#balance-tus-semanas { padding: 14px 16px; gap: 12px; }
+#balance .cab-tarjeta { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+#balance .cab-tarjeta .suave { margin: 0; font-size: .85rem; }
+#balance .tabla-semanas { display: grid; }
+#balance .tabla-semanas .cab-tabla, #balance-semanas button.semana {
+  display: grid; grid-template-columns: minmax(0, 1fr) 4.6em 4.6em; column-gap: 10px; align-items: center;
+}
+#balance .tabla-semanas .cab-tabla { margin: 0; padding: 0 8px 6px; font-size: .78rem; }
+#balance .tabla-semanas .cab-tabla span:not(:first-child) { text-align: right; }
+#balance-semanas button.semana {
+  width: 100%; min-height: 44px; padding: 8px; border: 0; border-top: 1px solid var(--borde); border-radius: 10px;
+  background: transparent; color: var(--texto); font-weight: 400; font-size: .92rem; text-align: left;
+}
+#balance-semanas button.semana[aria-pressed="true"] { background: var(--acento-suave); border-top-color: transparent; }
+#balance-semanas button.semana[aria-pressed="true"] + button.semana { border-top-color: transparent; }
+#balance-semanas .sem-kcal { text-align: right; font-weight: 650; }
+#balance-semanas .sem-peso-celda { text-align: right; white-space: nowrap; }
+#balance-tus-semanas > button.ancho { width: 100%; color: var(--acento); min-height: 44px; }
+
+/* the week opened under the table */
+#balance .semana-abierta { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--borde); }
+#balance .abierta-cab { display: flex; align-items: center; gap: 8px; }
+#balance .abierta-cab .titulo-semana { justify-items: start; text-align: left; }
+#balance .abierta-cab h3 { margin: 0; font-size: 1.25rem; }
+#balance .abierta-cab .flechas { display: flex; gap: 4px; margin-left: auto; }
+#balance .abierta-cab .flecha { width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 12px; color: var(--acento); font-size: 1rem; }
+#balance .abierta-cab .flecha:disabled { opacity: .3; }
+#balance .datos-semana { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+#balance .dato-semana { display: grid; gap: 4px; padding: 10px; border: 1px solid var(--borde); border-radius: 14px; min-width: 0; }
+#balance .dato-semana .suave { margin: 0; font-size: .78rem; overflow-wrap: anywhere; }
+#balance .dato-semana .cifra-grande { font-size: 1.6rem; }
+#balance .comparar-semanas { display: grid; gap: 8px; }
+#balance .cab-comparar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#balance .selector-comparar { min-height: 44px; max-width: 60%; padding: 0 10px; border-radius: 999px; font-size: .9rem; }
+#balance .tabla-comparar { width: 100%; border-collapse: collapse; font-size: .92rem; }
+#balance .tabla-comparar th, #balance .tabla-comparar td { padding: 6px 0; text-align: right; font-weight: 500; }
+#balance .tabla-comparar th[scope="row"] { text-align: left; font-weight: 400; }
+#balance .tabla-comparar td.esta, #balance .tabla-comparar th.esta { font-weight: 700; padding-left: 12px; }
+#balance .tabla-comparar .otra { padding-left: 12px; }
+#balance .tabla-comparar tbody tr { border-top: 1px solid var(--borde); }

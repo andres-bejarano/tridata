@@ -7,6 +7,11 @@
 // Unit 027: the Peso tab lives here. In this order: the weight of today (peso.js), the week, ONE chart with what to
 // show (Peso · Las dos · Déficit) and the axis of the deficit (kcal · %) next to its range, «Tus semanas» (open)
 // and «Últimos pesos» (folded). What to show and the axis are remembered on this phone (`localStorage`, in a try).
+// Unit 129 (REC-66, R-395..R-398): the new look. «Peso» (peso.js), «Esta semana» in bars (green down the deficit,
+// orange up the surplus, today striped while open; tapping a day opens it in Día) with its days under them, «Tus
+// semanas» as in Fitness (a bar per week of its mean per day, a short table of the last 5 and «Ver todas»; tapping a
+// week, bar or row, marks it and opens it below: its total, mean, weight, day by day and «Comparar» with another week)
+// and «Tu evolución» as it was, under «Tus semanas». The bars are drawn here in SVG (`barras`); grafica.js is untouched.
 
 import { graficaPesoDeficit, leyendaPesoDeficit } from "./grafica.js";
 import { cargarPeso } from "./peso.js";
@@ -33,6 +38,16 @@ let hoyBalance = null;
 let datosGrafica = null; // what the chart shows now
 let vista = recordado(CLAVE_VISTA, VISTAS, "dos"); // unit 027: "peso" | "dos" | "deficit"
 let eje = recordado(CLAVE_EJE, EJES, "kcal"); // unit 027: "kcal" | "pct"
+let semanaAbierta = null; // unit 129: the Monday (ISO) of the week opened in «Tus semanas», null = none
+let todasLasSemanas = false; // unit 129: «Ver todas» pressed
+let compararCon = null; // unit 129: the Monday of the week «Comparar» shows next to the open one (null = the one before)
+let diasDeSemana = new Map(); // unit 129: /api/balance/semana of each week opened, while the tab is not painted again
+let turnoAbierta = 0;
+const SEMANAS_EN_TABLA = 5;
+const SEMANAS_EN_GRAFICA = 13;
+const DIA_CORTO = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+const LETRA_DIA = ["L", "M", "X", "J", "V", "S", "D"];
+const SVG = "http://www.w3.org/2000/svg";
 
 // A remembered choice, only if it is one of `opciones`; without storage (private mode, blocked) the default.
 function recordado(clave, opciones, porDefecto) {
@@ -107,9 +122,12 @@ export async function pintarBalance(contenedor, irADia) {
   const tarjetaSemana = el("article", { id: "balance-semana", className: "tarjeta semana-balance" });
   pintarSemana(tarjetaSemana, s.datos, irADia);
   hoyBalance = s.datos.hoy;
+  diasDeSemana = new Map();
   const tarjetaGrafica = el("article", { id: "balance-grafica", className: "tarjeta grafica" });
-  const semanas = plegable("balance-tus-semanas", "Tus semanas", true, listaSemanas(l.datos.semanas, contenedor));
-  contenedor.replaceChildren(...[peso.tarjeta, tarjetaSemana, tarjetaGrafica, semanas, ultimos].filter(Boolean));
+  // unit 129 (R-397, R-398): «Tus semanas» is a card of its own, and «Tu evolución» goes under it
+  const tusSemanas = el("article", { id: "balance-tus-semanas", className: "tarjeta tus-semanas-balance" });
+  contenedor.replaceChildren(...[peso.tarjeta, tarjetaSemana, tusSemanas, tarjetaGrafica, ultimos].filter(Boolean));
+  pintarTusSemanas(tusSemanas, l.datos, irADia);
   pintarGrafica(tarjetaGrafica, g.datos);
 }
 
@@ -137,46 +155,60 @@ function textoObjetivo(f) {
   return pctSigno(f.objetivo_pct);
 }
 
-function barraDia(f, maximo) {
-  const lado = f.balance_kcal < 0 ? "deficit" : "superavit";
-  // a day that counts is never a sliver: at least a quarter of its half, so +150 next to −1.240 still reads
-  const alto = Math.max(25, Math.min(100, Math.abs(f.balance_kcal) / maximo * 100));
-  const relleno = el("span", { className: "barra-dia-relleno" });
-  relleno.style.height = `${alto / 2}%`;
-  return el("span", { className: `barra-dia ${lado}`, ariaHidden: "true" }, el("span", { className: "barra-dia-cero" }), relleno);
+const lado = (n) => (n < 0 ? "deficit" : n > 0 ? "superavit" : "");
+const kcalCorto = (n) => kcalSigno(n); // «+1.047», «−499»: whole kcal, never «−0»
+
+// «19 – 25 oct» / «27 jul – 2 ago» (unit 129: the weeks of «Tus semanas»).
+function fechasCortas(desde, hasta) {
+  const d1 = comoFecha(desde).getDate(), d2 = comoFecha(hasta).getDate();
+  const m1 = mes(desde, mesCorto), m2 = mes(hasta, mesCorto);
+  return m1 === m2 ? `${d1} – ${d2} ${m2}` : `${d1} ${m1} – ${d2} ${m2}`;
 }
 
-function filaDia(f, hoyISO, maximo, irADia) {
+// Unit 129: what counts of a day (its food closed) or what is drawn striped (today with food, still open).
+const provisionalHoy = (f, hoyISO) => !f.cuenta && f.dia === hoyISO && f.estado !== "sin_ajustes" && f.comido_kcal > 0;
+
+// A row of a day (unit 129: one line, as in the week opened in «Tus semanas»): its name, eaten and spent (or its
+// objective while it has not come), and its balance. `conObjetivo`: the days from today on say their objective
+// («−22,5 % · repartido», «0 % · carrera»), which is what «Repartir» and «Volver al plan» change; `conOrigen`: the
+// expenditure says whether it is real (Garmin) or estimated and a closed day its balance in % (as before unit 129).
+function filaDia(f, hoyISO, irADia, { clase = "fila-dia", nombre, peso = null, conObjetivo = false, conOrigen = false } = {}) {
   const esHoy = f.dia === hoyISO;
-  const nombre = mayuscula(nombreDia.format(comoFecha(f.dia)).replace(",", ""));
-  const titulo = esHoy ? `Hoy · ${nombre.toLowerCase()}` : nombre;
-  const boton = el("button", { type: "button", className: "fila-dia" });
+  const boton = el("button", { type: "button", className: clase });
   boton.dataset.dia = f.dia;
-  let detalle = "", cifra = "", barra = null;
+  const partes = [];
+  let cifra = "—";
   if (f.estado === "sin_ajustes") {
-    detalle = "faltan ajustes ese día";
-  } else if (f.cuenta || (esHoy && f.comido_kcal > 0)) {
-    detalle = `${enteras.format(Math.round(f.comido_kcal))} comidas · gasto ${enteras.format(Math.round(f.gasto_kcal))} ${f.gasto_origen === "garmin" ? "real" : "estimado"}`;
-    cifra = f.cuenta ? [`${kcalSigno(f.balance_kcal)} kcal`, ` (${pctSigno(f.balance_pct)})`]
-      : [`${kcalSigno(f.balance_kcal)} kcal`, " · provisional"];
-    barra = barraDia(f, maximo);
-    if (!f.cuenta) boton.classList.add("provisional");
+    partes.push("faltan ajustes ese día");
+  } else if (f.cuenta || provisionalHoy(f, hoyISO)) {
+    const origen = conOrigen ? ` ${f.gasto_origen === "garmin" ? "real" : "estimado"}` : "";
+    partes.push(`comido ${enteras.format(Math.round(f.comido_kcal))}`, `gasto ${enteras.format(Math.round(f.gasto_kcal))}${origen}`);
+    cifra = kcalCorto(f.balance_kcal);
+    boton.classList.add(f.cuenta ? lado(f.balance_kcal) : "provisional");
+    if (!f.cuenta) partes.push("provisional");
   } else if (f.dia < hoyISO) {
-    detalle = "sin comida apuntada";
+    partes.push(f.comido_kcal > 0 ? "sin la comida cerrada" : "sin comida apuntada");
+  } else if (!conObjetivo) {
+    partes.push("aún no ha llegado");
   }
-  const objetivo = f.dia >= hoyISO && f.estado !== "sin_ajustes" ? el("span", { className: "objetivo-fila", textContent: textoObjetivo(f) }) : null;
+  if (peso) partes.push(`${kilos.format(peso)} kg`);
+  if (conObjetivo && f.dia >= hoyISO && f.estado !== "sin_ajustes" && textoObjetivo(f)) partes.push(`objetivo ${textoObjetivo(f)}`);
   boton.append(
-    el("span", { className: "que" }, el("strong", { textContent: titulo }), detalle ? el("span", { textContent: detalle }) : null, objetivo),
-    el("span", { className: "cifra-dia num" }, ...(cifra ? [el("span", { textContent: cifra[0] }), el("small", { textContent: cifra[1] })] : [])),
-    barra ?? el("span", { className: "barra-dia vacia", ariaHidden: "true" }));
+    el("strong", { className: "nombre-dia", textContent: nombre ?? (esHoy ? "Hoy" : `${DIA_CORTO[comoFecha(f.dia).getDay() === 0 ? 6 : comoFecha(f.dia).getDay() - 1]} ${comoFecha(f.dia).getDate()}`) }),
+    el("span", { className: "detalle-dia", textContent: partes.join(" · ") }),
+    el("span", { className: "cifra-dia num" }, el("b", { textContent: cifra }),
+      conOrigen && f.cuenta && f.balance_pct !== null && f.balance_pct !== undefined ? el("small", { textContent: ` (${pctSigno(f.balance_pct)})` }) : null));
   boton.addEventListener("click", () => irADia(f.dia));
   return boton;
 }
 
+// The total of the week in large and its mean per day (R-396: «−997 kcal · media −499/día (−20,8 %)»).
 function resumenSemana(s) {
   const m = s.semana;
-  if (!m || !m.dias) return "Aún no hay ningún día con la comida cerrada esta semana.";
-  return `Acumulado ${kcalSigno(s.acumulado_kcal)} kcal · media ${kcalSigno(m.balance_medio_kcal)} kcal/día (${pctSigno(m.balance_pct)}) · ${plural(m.dias, "día", "días")}`;
+  if (!m || !m.dias) return el("p", { id: "balance-resumen", className: "resumen-semana suave", textContent: "Aún no hay ningún día con la comida cerrada esta semana." });
+  return el("p", { id: "balance-resumen", className: "resumen-semana num" },
+    el("span", { id: "balance-total", className: `cifra-grande ${lado(s.acumulado_kcal)}`, textContent: kcalCorto(s.acumulado_kcal) }),
+    el("span", { textContent: ` kcal · media ${kcalCorto(m.balance_medio_kcal)}/día (${pctSigno(m.balance_pct)}) · ${plural(m.dias, "día", "días")}` }));
 }
 
 function pintarSemana(tarjeta, s, irADia) {
@@ -187,13 +219,29 @@ function pintarSemana(tarjeta, s, irADia) {
   siguiente.disabled = s.es_actual;
   anterior.addEventListener("click", () => { semanaVista = sumarDias(s.desde, -7); repintar(); });
   siguiente.addEventListener("click", () => { const sig = sumarDias(s.desde, 7); semanaVista = sig > hoyISO ? null : sig; repintar(); });
-  const titulo = s.es_actual ? `Esta semana · ${delAl(s.desde, s.hasta)}` : `Semana ${delAl(s.desde, s.hasta)}`;
-  // the scale of the small bars is that of the days that count (today's provisional one is only capped)
-  const maximo = Math.max(300, ...s.filas.filter((f) => f.cuenta).map((f) => Math.abs(f.balance_kcal)));
+  const items = s.filas.map((f, i) => {
+    const provisional = provisionalHoy(f, hoyISO);
+    const cuenta = f.cuenta || provisional;
+    return {
+      clave: f.dia, dato: { dia: f.dia }, valor: cuenta ? f.balance_kcal : null, provisional,
+      etiqueta: f.dia === hoyISO ? "hoy" : LETRA_DIA[i], hoy: f.dia === hoyISO,
+      texto: cuenta ? kcalCorto(f.balance_kcal) : "",
+      titulo: `${mayuscula(nombreDia.format(comoFecha(f.dia)).replace(",", ""))}: ${cuenta ? `${kcalCorto(f.balance_kcal)} kcal${provisional ? ", provisional" : ""}` : "sin balance"}`,
+    };
+  });
+  const hayProvisional = items.some((x) => x.provisional);
   const nodos = [
-    el("nav", { className: "semana-cab", ariaLabel: "Cambiar de semana" }, anterior, el("h2", { id: "balance-titulo", textContent: titulo }), siguiente),
-    el("div", { className: "filas-semana" }, ...s.filas.map((f) => filaDia(f, hoyISO, maximo, irADia))),
-    el("p", { id: "balance-resumen", className: "resumen-semana num", textContent: resumenSemana(s) }),
+    el("nav", { className: "semana-cab", ariaLabel: "Cambiar de semana" }, anterior,
+      el("div", { className: "titulo-semana" },
+        el("h2", { id: "balance-titulo", className: "cejilla", textContent: s.es_actual ? "Esta semana" : "Semana" }),
+        el("span", { id: "balance-fechas", className: "suave", textContent: fechasCortas(s.desde, s.hasta) })),
+      siguiente),
+    resumenSemana(s),
+    barras({ id: "balance-semana-barras", clase: "bal-dia", items, alto: 132, conValores: true,
+      etiqueta: `Balance de cada día ${delAl(s.desde, s.hasta)}`, alTocar: (x) => irADia(x.clave) }),
+    el("p", { className: "suave nota-semana", textContent: hayProvisional
+      ? "Hoy va rayado: es provisional hasta que cierres el día. Toca un día para abrirlo." : "Toca un día para abrirlo." }),
+    el("div", { className: "filas-semana" }, ...s.filas.map((f) => filaDia(f, hoyISO, irADia, { conObjetivo: true, conOrigen: true }))),
   ];
   if (!s.es_actual) {
     const volver = el("button", { type: "button", id: "volver-a-esta", className: "boton ancho", textContent: "Volver a esta semana" });
@@ -203,6 +251,62 @@ function pintarSemana(tarjeta, s, irADia) {
     nodos.push(...reparto(s));
   }
   tarjeta.replaceChildren(...nodos);
+}
+
+// -- unit 129: the bars, in SVG of its own ------------------------------------------------------------------------
+
+function svg(etiqueta, atributos = {}, texto) {
+  const nodo = document.createElementNS(SVG, etiqueta);
+  for (const [k, v] of Object.entries(atributos)) if (v !== null && v !== undefined) nodo.setAttribute(k, v);
+  if (texto !== undefined) nodo.textContent = texto;
+  return nodo;
+}
+
+const r1 = (n) => Math.round(n * 10) / 10;
+
+// A bar per item (`valor` null = empty), up from the zero line the surplus (orange) and down the deficit (green);
+// `provisional` striped, `marcada` with a border, `enCurso` the week of today. Each bar is a `g.<clase>` that is
+// tapped (or Enter) → `alTocar(item)`; under it its `etiqueta` (a day; some of the weeks), over or under it its `texto`.
+function barras({ id, clase, items, alto = 130, conValores = false, etiqueta, alTocar }) {
+  const W = 334, abajo = 18, arriba = conValores ? 16 : 6;
+  const n = Math.max(1, items.length);
+  const hueco = W / n;
+  const ancho = Math.max(4, Math.min(32, hueco * 0.66));
+  const valores = items.map((x) => x.valor).filter((v) => v !== null && v !== undefined);
+  const sube = Math.max(0, ...valores), baja = Math.max(0, ...valores.map((v) => -v));
+  const util = alto - arriba - abajo - (conValores ? 14 : 0);
+  const escala = util / Math.max(300, sube + baja); // a small week is not blown up to the whole height
+  const sobra = util - (sube + baja) * escala;
+  // the zero line: in proportion to what goes up and down; in the middle with nothing yet
+  const cero = r1(arriba + sube * escala + (sube + baja === 0 || (sube > 0 && baja > 0) ? sobra / 2 : sube > 0 ? sobra : 0));
+  const dibujo = svg("svg", { id, class: `barras-balance ${clase}-barras`, viewBox: `0 0 ${W} ${alto}`, role: "group", "aria-label": etiqueta });
+  dibujo.append(svg("line", { class: "linea-cero", x1: 0, x2: W, y1: cero, y2: cero }));
+  items.forEach((x, i) => {
+    const cx = r1(hueco * i + hueco / 2);
+    const g = svg("g", { class: [clase, x.marcada ? "elegida" : "", x.enCurso ? "en-curso" : ""].filter(Boolean).join(" "),
+      tabindex: "0", role: "button", "aria-label": x.titulo, "aria-pressed": x.marcada === undefined ? null : String(Boolean(x.marcada)) });
+    for (const [k, v] of Object.entries(x.dato ?? {})) g.setAttribute(`data-${k}`, v);
+    g.append(svg("title", {}, x.titulo));
+    g.append(svg("rect", { class: "toque", x: r1(hueco * i), y: 0, width: r1(hueco), height: alto, fill: "transparent" }));
+    if (x.valor === null || x.valor === undefined) {
+      g.append(svg("rect", { class: "vacia", x: r1(cx - ancho / 2), y: r1(cero - 2), width: r1(ancho), height: 4, rx: 2 }));
+    } else {
+      const h = Math.max(3, r1(Math.abs(x.valor) * escala));
+      const y = x.valor >= 0 ? r1(cero - h) : cero;
+      g.append(svg("rect", { class: ["barra", lado(x.valor) || "superavit", x.provisional ? "provisional" : ""].filter(Boolean).join(" "),
+        x: r1(cx - ancho / 2), y, width: r1(ancho), height: h, rx: Math.min(5, ancho / 3) }));
+      if (conValores && x.texto) {
+        const ty = x.valor >= 0 ? r1(y - 4) : r1(y + h + 11);
+        g.append(svg("text", { class: "valor-barra", x: cx, y: ty, "text-anchor": "middle" }, x.texto));
+      }
+    }
+    if (x.etiqueta) g.append(svg("text", { class: `etiqueta-dia${x.hoy ? " hoy" : ""}`, x: cx, y: alto - 4, "text-anchor": "middle" }, x.etiqueta));
+    const tocar = () => alTocar(x);
+    g.addEventListener("click", tocar);
+    g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tocar(); } });
+    dibujo.append(g);
+  });
+  return dibujo;
 }
 
 // -- «Repartir lo que llevo» (R-20): propose, saving nothing; apply only on «Aplicar» -----------------
@@ -384,26 +488,175 @@ function segmentado(id, etiqueta, opciones, actual, alElegir) {
   return grupo;
 }
 
-// -- every week ------------------------------------------------------------------------------------
+// -- unit 129 (R-397): «Tus semanas» as in Fitness ----------------------------------------------------------------
 
-function textoSemana(w) {
-  const peso = w.peso_medio_kg === null ? "—" : `${kilos.format(w.peso_medio_kg)} kg`;
-  if (!w.dias) return `Semana ${delAl(w.desde, w.hasta, true)} · sin días cerrados · ${peso}`;
-  return `Semana ${delAl(w.desde, w.hasta, true)} · ${kcalSigno(w.acumulado_kcal)} kcal · media ${kcalSigno(w.balance_medio_kcal)}/día (${pctSigno(w.balance_pct)}) · ${plural(w.dias, "día", "días")} · ${peso}`;
+function pintarTusSemanas(caja, datos, irADia) {
+  const lista = datos.semanas; // newest first
+  const hoyISO = datos.hoy;
+  const lunesHoy = lista.length ? lista[0].desde : null;
+  if (semanaAbierta && !lista.some((w) => w.desde === semanaAbierta)) semanaAbierta = null;
+  const enGrafica = (todasLasSemanas ? lista : lista.slice(0, SEMANAS_EN_GRAFICA)).slice().reverse();
+  const cada = Math.max(1, Math.round(enGrafica.length / 4));
+  const items = enGrafica.map((w, i) => {
+    const desdeFin = enGrafica.length - 1 - i;
+    return {
+      clave: w.desde, dato: { desde: w.desde }, valor: w.dias ? w.balance_medio_kcal : null,
+      provisional: w.desde === lunesHoy, enCurso: w.desde === lunesHoy, marcada: w.desde === semanaAbierta,
+      etiqueta: desdeFin % cada === 0 ? (w.desde === lunesHoy ? "esta" : `${comoFecha(w.desde).getDate()} ${mes(w.desde, mesCorto)}`) : "",
+      hoy: w.desde === lunesHoy,
+      titulo: `${fechasCortas(w.desde, w.hasta)}: ${w.dias ? `${kcalCorto(w.balance_medio_kcal)} kcal/día` : "sin días cerrados"}`,
+    };
+  });
+  const abrir = (desde) => {
+    semanaAbierta = semanaAbierta === desde ? null : desde;
+    compararCon = null;
+    pintarTusSemanas(caja, datos, irADia);
+    caja.querySelector("#balance-semana-abierta")?.scrollIntoView?.({ block: "nearest" });
+  };
+  const nodos = [
+    el("div", { className: "cab-tarjeta" }, el("h2", { className: "cejilla", textContent: "Tus semanas" }),
+      el("span", { className: "suave", textContent: "kcal/día de media" })),
+  ];
+  if (!lista.length) {
+    nodos.push(el("p", { className: "suave", textContent: "Aún no hay semanas con comida." }));
+    caja.replaceChildren(...nodos);
+    return;
+  }
+  nodos.push(barras({ id: "balance-semanas-grafica", clase: "bal-semana", items, alto: 150,
+    etiqueta: "Balance medio por día de cada semana", alTocar: (x) => abrir(x.clave) }));
+  nodos.push(tablaSemanas(lista, abrir));
+  if (lista.length > SEMANAS_EN_TABLA) {
+    const todas = el("button", { type: "button", id: "balance-semanas-todas", className: "boton ancho",
+      textContent: todasLasSemanas ? "Ver solo las 5 últimas" : `Ver todas (${lista.length})` });
+    todas.addEventListener("click", () => { todasLasSemanas = !todasLasSemanas; pintarTusSemanas(caja, datos, irADia); });
+    nodos.push(todas);
+  }
+  if (semanaAbierta) nodos.push(semanaAbiertaCaja(lista, hoyISO, irADia, () => pintarTusSemanas(caja, datos, irADia), abrir));
+  caja.replaceChildren(...nodos);
 }
 
-function listaSemanas(lista, contenedor) {
-  const caja = el("article", { id: "balance-semanas", className: "tarjeta lista semanas" });
-  for (const w of lista) {
-    const b = el("button", { type: "button", className: "semana", textContent: textoSemana(w) });
+function tablaSemanas(lista, abrir) {
+  const tabla = el("div", { id: "balance-semanas", className: "tabla-semanas", role: "list" },
+    el("div", { className: "cab-tabla suave", ariaHidden: "true" },
+      el("span", { textContent: "Semana" }), el("span", { textContent: "kcal/día" }), el("span", { textContent: "Peso" })));
+  for (const w of (todasLasSemanas ? lista : lista.slice(0, SEMANAS_EN_TABLA))) {
+    const dias = w.dias && w.dias < 7 ? ` · ${w.dias} d` : !w.dias ? " · sin días" : "";
+    const b = el("button", { type: "button", className: "semana", role: "listitem" },
+      el("span", { className: "sem-fechas", textContent: `${fechasCortas(w.desde, w.hasta)}${dias}` }),
+      el("span", { className: `sem-kcal num ${w.dias ? lado(w.balance_medio_kcal) : ""}`, textContent: w.dias ? kcalCorto(w.balance_medio_kcal) : "—" }),
+      el("span", { className: "sem-peso-celda num" }, el("span", { className: "sem-peso", textContent: w.peso_medio_kg === null ? "—" : kilos.format(w.peso_medio_kg) }),
+        w.peso_medio_kg === null ? null : el("small", { className: "suave", textContent: " kg" })));
     b.dataset.desde = w.desde;
-    b.addEventListener("click", () => {
-      semanaVista = w.desde;
-      repintar();
-      contenedor.closest("section")?.scrollIntoView?.({ block: "start" });
-      window.scrollTo(0, 0);
-    });
-    caja.append(b);
+    b.setAttribute("aria-pressed", String(w.desde === semanaAbierta));
+    b.addEventListener("click", () => abrir(w.desde));
+    tabla.append(b);
   }
+  return tabla;
+}
+
+// The week tapped, opened under the table: its figures, its days (bars and list) and «Comparar».
+function semanaAbiertaCaja(lista, hoyISO, irADia, repintarCaja, abrir) {
+  const i = lista.findIndex((w) => w.desde === semanaAbierta);
+  const w = lista[i];
+  const anterior = lista[i + 1] ?? null; // older
+  const caja = el("section", { id: "balance-semana-abierta", className: "semana-abierta", ariaLabel: `Semana ${delAl(w.desde, w.hasta)}` });
+  const mas = el("button", { type: "button", id: "abierta-anterior", className: "flecha", ariaLabel: "Semana anterior", textContent: "◀" });
+  const menos = el("button", { type: "button", id: "abierta-siguiente", className: "flecha", ariaLabel: "Semana siguiente", textContent: "▶" });
+  const cerrar = el("button", { type: "button", id: "abierta-cerrar", className: "flecha", ariaLabel: "Cerrar la semana", textContent: "✕" });
+  mas.disabled = !anterior;
+  menos.disabled = i === 0;
+  mas.addEventListener("click", () => anterior && abrir(anterior.desde));
+  menos.addEventListener("click", () => i > 0 && abrir(lista[i - 1].desde));
+  cerrar.addEventListener("click", () => abrir(w.desde));
+  const cambioPeso = w.peso_medio_kg !== null && anterior && anterior.peso_medio_kg !== null
+    ? Math.round((w.peso_medio_kg - anterior.peso_medio_kg) * 10) / 10 : null;
+  const dato = (id, titulo, valor, nota, claseValor = "") => el("div", { id, className: "dato-semana" },
+    el("span", { className: "suave", textContent: titulo }), el("strong", { className: `cifra-grande num ${claseValor}`, textContent: valor }),
+    el("span", { className: `suave nota-dato ${nota.clase ?? ""}`, textContent: nota.texto }));
+  const dias = el("div", { className: "dias-abierta" }, el("p", { className: "suave", textContent: "Cargando sus días…" }));
+  const grafica = el("div", { className: "grafica-abierta" });
+  caja.append(
+    el("div", { className: "abierta-cab" },
+      el("div", { className: "titulo-semana" }, el("span", { className: "cejilla", textContent: "Semana" }),
+        el("h3", { id: "abierta-titulo", textContent: fechasCortas(w.desde, w.hasta) })),
+      el("div", { className: "flechas" }, mas, menos, cerrar)),
+    el("div", { className: "datos-semana" },
+      dato("abierta-balance", "Balance", w.dias ? kcalCorto(w.acumulado_kcal) : "—",
+        { texto: w.dias ? `kcal en ${plural(w.dias, "día", "días")}` : "sin días cerrados" }, lado(w.acumulado_kcal)),
+      dato("abierta-media", "Media", w.dias ? kcalCorto(w.balance_medio_kcal) : "—",
+        { texto: w.dias ? `kcal/día · ${pctSigno(w.balance_pct)}` : "" }, w.dias ? lado(w.balance_medio_kcal) : ""),
+      dato("abierta-peso", "Peso", w.peso_medio_kg === null ? "—" : `${kilos.format(w.peso_medio_kg)} kg`,
+        cambioPeso === null ? { texto: "" } : cambioPeso === 0 ? { texto: "igual" }
+          : { texto: `${cambioPeso < 0 ? "▼" : "▲"} ${kilos.format(Math.abs(cambioPeso))} kg`, clase: cambioPeso < 0 ? "baja" : "sube" })),
+    el("h4", { className: "cejilla", textContent: "Día a día" }), grafica, dias,
+    el("p", { className: "suave", textContent: "Toca un día para abrirlo en Día." }),
+    comparar(lista, w));
+  cargarDias(w, hoyISO, irADia, grafica, dias);
+  return caja;
+}
+
+async function cargarDias(w, hoyISO, irADia, grafica, dias) {
+  const yo = ++turnoAbierta;
+  let datos = diasDeSemana.get(w.desde);
+  if (!datos) {
+    const r = await pedir(`/api/balance/semana?fecha=${w.desde}`);
+    if (yo !== turnoAbierta) return;
+    if (!r.ok) { dias.replaceChildren(el("p", { className: "aviso", textContent: "No he podido cargar los días de esa semana." })); return; }
+    datos = r.datos;
+    diasDeSemana.set(w.desde, datos);
+  }
+  const filas = datos.filas ?? [];
+  const pesoDe = new Map((w.pesos ?? []).map((p) => [p.dia, p.kg]));
+  grafica.replaceChildren(barras({ id: "abierta-barras", clase: "bal-dia", alto: 122, conValores: true,
+    etiqueta: `Balance de cada día ${delAl(w.desde, w.hasta)}`, alTocar: (x) => irADia(x.clave),
+    items: filas.map((f, i) => {
+      const provisional = provisionalHoy(f, hoyISO);
+      const cuenta = f.cuenta || provisional;
+      return { clave: f.dia, dato: { dia: f.dia }, valor: cuenta ? f.balance_kcal : null, provisional,
+        etiqueta: LETRA_DIA[i], texto: cuenta ? kcalCorto(f.balance_kcal) : "",
+        titulo: `${DIA_CORTO[i]} ${comoFecha(f.dia).getDate()}: ${cuenta ? `${kcalCorto(f.balance_kcal)} kcal` : "sin balance"}` };
+    }) }));
+  dias.replaceChildren(...filas.map((f, i) => filaDia(f, hoyISO, irADia,
+    { clase: "dia-semana", nombre: DIA_CORTO[i], peso: pesoDe.get(f.dia) ?? null })));
+}
+
+// «Comparar» with another week (the one before, by default): kcal/día, eaten and spent on average and weight.
+function comparar(lista, w) {
+  const otras = lista.filter((x) => x.desde !== w.desde);
+  const caja = el("div", { className: "comparar-semanas" });
+  if (!otras.length) {
+    caja.append(el("h4", { className: "cejilla", textContent: "Comparar" }),
+      el("p", { className: "suave", textContent: "No hay otra semana para comparar." }));
+    return caja;
+  }
+  const i = lista.findIndex((x) => x.desde === w.desde);
+  const porDefecto = (lista[i + 1] ?? lista[i - 1]).desde;
+  const elegida = otras.find((x) => x.desde === compararCon) ?? otras.find((x) => x.desde === porDefecto);
+  const selector = el("select", { id: "balance-comparar-con", className: "selector-comparar" },
+    ...otras.map((x) => el("option", { value: x.desde, textContent: `con ${fechasCortas(x.desde, x.hasta)}`, selected: x.desde === elegida.desde })));
+  selector.value = elegida.desde;
+  const tabla = el("table", { id: "balance-comparar", className: "tabla-comparar num" });
+  const pintar = (otra) => {
+    const kcal = (x) => (x.dias ? kcalCorto(x.balance_medio_kcal) : "—");
+    const entero = (v) => (v === null || v === undefined ? "—" : enteras.format(Math.round(v)));
+    const kg = (v) => (v === null || v === undefined ? "—" : `${kilos.format(v)} kg`); // R6 of unit 027: a decimal says what it is
+    const fila = (titulo, a, b, claseA = "") => el("tr", {}, el("th", { scope: "row", textContent: titulo }),
+      el("td", { className: `esta ${claseA}`, textContent: a }), el("td", { className: "otra suave", textContent: b }));
+    tabla.replaceChildren(
+      el("thead", {}, el("tr", {}, el("th", { textContent: "" }), el("th", { scope: "col", className: "esta", textContent: "esta" }),
+        el("th", { scope: "col", className: "otra suave", textContent: fechasCortas(otra.desde, otra.hasta) }))),
+      el("tbody", {},
+        fila("kcal/día", kcal(w), kcal(otra), w.dias ? lado(w.balance_medio_kcal) : ""),
+        fila("Comido de media", entero(w.comido_medio_kcal), entero(otra.comido_medio_kcal)),
+        fila("Gasto de media", entero(w.gasto_medio_kcal), entero(otra.gasto_medio_kcal)),
+        fila("Peso", kg(w.peso_medio_kg), kg(otra.peso_medio_kg))));
+  };
+  selector.addEventListener("change", () => {
+    compararCon = selector.value;
+    pintar(otras.find((x) => x.desde === selector.value));
+  });
+  pintar(elegida);
+  caja.append(el("div", { className: "cab-comparar" }, el("h4", { className: "cejilla", textContent: "Comparar" }),
+    el("label", { className: "oculto", htmlFor: "balance-comparar-con", textContent: "Comparar con la semana" }), selector), tabla);
   return caja;
 }

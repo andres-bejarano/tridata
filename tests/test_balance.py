@@ -248,7 +248,9 @@ def test_semanas_de_la_mas_reciente_a_la_mas_antigua():  # R8
     lista = semanas(date(2026, 10, 12), HOY, resumen=datos.get, pesos=pesos)
     assert [w["desde"] for w in lista] == ["2026-10-19", "2026-10-12"]
     assert lista[1] == {"desde": "2026-10-12", "hasta": "2026-10-18", "dias": 5, "acumulado_kcal": -2100,
-                        "balance_medio_kcal": -420, "balance_pct": -17.5, "peso_medio_kg": 72.8}
+                        "balance_medio_kcal": -420, "balance_pct": -17.5, "peso_medio_kg": 72.8,
+                        "comido_medio_kcal": 1980, "gasto_medio_kcal": 2400,
+                        "pesos": [{"dia": "2026-10-13", "kg": 72.6}, {"dia": "2026-10-15", "kg": 73.0}]}
     assert lista[0]["peso_medio_kg"] is None and lista[0]["acumulado_kcal"] == 300
 
 

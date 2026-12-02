@@ -43,6 +43,21 @@ def _filas(pagina, grupo: str):
     return pagina.locator(f"#lista-dia .fila[data-grupo='{grupo}']")
 
 
+def _desplegar(pagina):
+    """Unit 122 (R-379): the sections of the day come folded; unfold them all, as Andrés taps them."""
+    plegadas = pagina.locator("#lista-dia .seccion-abrir[aria-expanded='false']")
+    for _ in range(plegadas.count()):  # each tap repaints the list: always the first one still folded
+        plegadas.first.click()
+    expect(pagina.locator("#lista-dia .seccion-abrir[aria-expanded='false']")).to_have_count(0)
+
+
+def _niveles(pagina) -> list[str]:
+    """Unit 122 (R-378): the levels live in the sheet, each with what is left in it («−10 % · a 1.040 kcal»)."""
+    botones = pagina.locator("#segmentado button")
+    return [f"{b.locator('.nivel-nombre').text_content()} · {b.locator('.nivel-queda').text_content()}"
+            for b in botones.all()]
+
+
 # -- R1, R2: the «Te quedan» card ----------------------------------------------------------------
 
 def test_te_quedan_en_grande_y_nivel_que_miras(servidor, abrir):  # R1, R2
@@ -52,10 +67,13 @@ def test_te_quedan_en_grande_y_nivel_que_miras(servidor, abrir):  # R1, R2
     expect(p.locator("#queda .cifra")).to_have_text("A 1.040 kcal del objetivo")  # unit 120 (R-371): in positive
     expect(p.locator("#queda-cifra")).to_contain_text("1.040")
     expect(p.locator("#nivel-activo")).to_have_text("Nivel −10 %")
-    assert _textos(p.locator("#otros .otro")) == ["Mantenimiento 1.240", "+10 % 1.440"]
+    # unit 122 (R-377): the other levels are not under the bar any more; the sheet has them all, with what is left
+    expect(p.locator("#queda .otro")).to_have_count(0)
+    assert _niveles(p) == ["−10 % · a 1.040 kcal", "Mant. · a 1.240 kcal", "+10 % · a 1.440 kcal"]
     # the bar: eaten, then the planned striped, and its legend
-    expect(p.locator("#barra-leyenda")).to_contain_text("42 % comido · 760 de 1.800")
-    expect(p.locator("#barra-leyenda-planeado")).to_have_text("▨ planeado")
+    expect(p.locator("#barra-titulo")).to_have_text("Objetivo del día · A 1.040 kcal del objetivo")
+    expect(p.locator("#barra-cifras")).to_have_text("comido 760 de 1.800 kcal")
+    expect(p.locator("#barra-leyenda-planeado")).to_have_text("planeado")
     relleno = p.locator("#barra-relleno").bounding_box()
     rayado = p.locator("#barra-planeado").bounding_box()
     pista = p.locator("#barra-pista").bounding_box()
@@ -64,10 +82,12 @@ def test_te_quedan_en_grande_y_nivel_que_miras(servidor, abrir):  # R1, R2
     assert abs(rayado["x"] - (relleno["x"] + relleno["width"])) < 2
 
     antes = _api_dia(p, servidor)
-    p.locator("#otros .otro", has_text="+10 %").click()
+    p.locator("#barras").click()
+    p.locator("#segmentado button", has_text="+10 %").click()
+    p.locator("#cerrar-hoja").click()
     expect(p.locator("#queda-cifra")).to_contain_text("1.440")
     expect(p.locator("#nivel-activo")).to_have_text("Nivel +10 %")
-    assert _textos(p.locator("#otros .otro")) == ["−10 % 1.040", "Mantenimiento 1.240"]
+    expect(p.locator("#segmentado button[aria-pressed='true']")).to_contain_text("+10 %")
     assert _api_dia(p, servidor) == antes  # the objective of today does not change
 
     p.reload()
@@ -83,14 +103,14 @@ def test_cinco_niveles_y_uno_solo(servidor, abrir):  # R1
     assert p.request.post(servidor.url + "/api/dia/objetivo", data={"niveles": [-20, -15, -10, 0, 10]}).ok
     p.reload()
     _listo(p)
-    expect(p.locator("#otros .otro")).to_have_count(4)
+    expect(p.locator("#segmentado button")).to_have_count(5)
     expect(p.locator("#queda-cifra")).to_contain_text("1.040")
 
     assert p.request.post(servidor.url + "/api/dia/objetivo", data={"niveles": [-15]}).ok
     p.reload()
     expect(p.locator("#queda-cifra")).to_contain_text("940")
     expect(p.locator("#nivel-activo")).to_have_text("Nivel −15 %")
-    expect(p.locator("#otros .otro")).to_have_count(0)
+    expect(p.locator("#segmentado button")).to_have_count(1)
 
 
 def test_sin_planeado_no_hay_rayado_y_el_limite_se_mantiene(arrancar, abrir):  # R2, R3
@@ -132,9 +152,10 @@ def test_lista_del_dia(servidor, abrir):  # R4
     servidor.dia_de_prueba()
     p = abrir(servidor)
     _listo(p)
-    expect(p.locator("#t-comido")).to_contain_text("Tu día")
+    expect(p.locator("#t-comido")).to_contain_text("Comidas")  # unit 122 (R-380): no «Tu día»
     expect(p.locator("#t-comido")).to_contain_text("760 kcal comidas")
     assert _textos(p.locator("#lista-dia .seccion-cab .seccion-nombre")) == ["Sin sección"]  # unit 035
+    _desplegar(p)
     comido, planeado = _filas(p, "comido"), _filas(p, "planeado")
     assert _textos(comido.locator(".que strong")) == ["Avena", "Arroz con pollo"]
     assert _textos(planeado.locator(".que strong")) == ["Salmón al horno", "Fruta"]
@@ -232,7 +253,7 @@ def test_hoja_de_ajustes_del_dia(arrancar, abrir):  # R5
 
     # (a) the level being looked at: same effect as the card
     segmento = p.locator("#segmentado button")
-    assert _textos(segmento) == ["−10 %", "Mant.", "+10 %"]
+    assert _textos(segmento.locator(".nivel-nombre")) == ["−10 %", "Mant.", "+10 %"]
     expect(segmento.nth(0)).to_have_attribute("aria-pressed", "true")
     segmento.nth(2).click()
     expect(segmento.nth(2)).to_have_attribute("aria-pressed", "true")
@@ -253,7 +274,7 @@ def test_hoja_de_ajustes_del_dia(arrancar, abrir):  # R5
 
     # (b) the objective of today: % with ±, maintenance, back to the plan, days of delay
     expect(p.locator("#objetivo-valor")).to_have_text("−10 % · plan")
-    expect(p.locator("#objetivo-kcal")).to_have_text("1.800 kcal de 2.000 de gasto.")
+    expect(p.locator("#objetivo-kcal")).to_have_text("1.800 kcal de 2.000 de gasto")
     expect(p.locator("#plan")).to_contain_text("Plan: −10 %")
     expect(p.locator("#objetivo-plan")).to_be_hidden()
     p.locator("#abrir-pct").click()
@@ -278,7 +299,7 @@ def test_hoja_de_ajustes_del_dia(arrancar, abrir):  # R5
     p.locator("#previsto-minutos").fill("40")
     p.locator("#previsto-guardar").click()
     expect(p.locator("#previsto-valor")).to_have_text("40 min")
-    expect(p.locator("#desglose")).to_contain_text("Previsto: Natación técnica (40 min)")
+    expect(p.locator("#desglose")).to_contain_text("Entreno previsto · Natación técnica (40 min)")  # unit 122
     p.locator("#previsto-quitar").click()
     expect(p.locator("#previsto-valor")).to_have_text("—")
 
@@ -287,7 +308,7 @@ def test_hoja_de_ajustes_del_dia(arrancar, abrir):  # R5
     expect(p.locator("#desglose")).to_contain_text("Basal")
     expect(p.locator("#desglose")).to_contain_text("Pasos")
     expect(p.locator("#desglose")).to_contain_text("Total")
-    expect(p.locator("#desglose")).to_contain_text("Sin datos de Garmin de hoy")
+    expect(p.locator("#como-se-calcula")).to_contain_text("Sin datos de Garmin de hoy")  # unit 122: folded
     expect(p.locator("#gasto")).to_contain_text("basal 1600 kcal")
 
     # (e) «Actualizar Garmin»: «Actualizando…», then ok; then an error, in view
@@ -542,7 +563,8 @@ def test_ergonomia_y_capturas(arrancar, abrir, capturar, oscuro, ir_a):  # R14
     _listo(p)
     _ergonomia(p, f"hoy{sufijo}")
     capturar(p, f"hoy{sufijo}")
-    # the last row of the list stays visible above the box and the tabs
+    # the last row of the list stays visible above the box and the tabs (unit 122: with the sections unfolded)
+    _desplegar(p)
     p.evaluate("window.scrollTo(0, document.body.scrollHeight)")
     p.wait_for_timeout(200)
     ultima = p.locator("#lista-dia .fila").last.bounding_box()

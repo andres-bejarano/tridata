@@ -31,6 +31,14 @@ def _listo(p):
     expect(p.locator("#queda-cifra")).not_to_have_text("—")
 
 
+def _desplegar(p):
+    """Unit 122 (R-379): the sections of the day come folded; unfold them all, as Andrés taps them."""
+    plegadas = p.locator("#lista-dia .seccion-abrir[aria-expanded='false']")
+    for _ in range(plegadas.count()):  # each tap repaints the list: always the first one still folded
+        plegadas.first.click()
+    expect(plegadas).to_have_count(0)
+
+
 def _api_dia(p, servidor, fecha: date | None = None) -> dict:
     ruta = f"/api/dia?fecha={fecha.isoformat()}" if fecha else "/api/dia"
     return p.request.get(servidor.url + ruta).json()
@@ -61,6 +69,7 @@ def test_pasada_la_medianoche_en_hoy_salta_al_dia_nuevo(servidor, abrir, captura
 
     expect(p.locator("#fecha")).to_have_text("jueves 22 de octubre")
     expect(p.locator("#titulo")).to_have_text("Hoy")
+    _desplegar(p)
     yogur = p.locator("#lista-dia .fila", has_text="Yogur de prueba")
     expect(yogur.get_by_role("button", name="Comido")).to_be_visible()
     capturar(p, "r3-despues-de-medianoche")
@@ -130,6 +139,7 @@ def test_la_ficha_anadir_sobrevive_al_comido(servidor, abrir, capturar):  # R4
     ficha = p.locator("#anadir-ficha .tarjeta")
     for etiqueta, valor in (("Alimento", "Manzana de prueba"), ("Cantidad", "150"), ("Unidad", "g"), ("kcal", "78")):
         ficha.get_by_label(etiqueta, exact=True).fill(valor)
+    _desplegar(p)
 
     p.locator("#lista-dia .fila", has_text="Yogur de prueba").get_by_role("button", name="Comido").click()
 
@@ -150,6 +160,7 @@ def test_la_ficha_de_cambio_sobrevive_y_se_cierra_si_lo_borran(servidor, abrir):
     servidor.apuntar("Yogur de prueba", HOY, 150, 95, hoy=MARTES)
     p = abrir(servidor)
     _listo(p)
+    _desplegar(p)
     p.locator("#lista-dia .fila", has_text="Arroz de prueba").click()
     ficha = p.locator("#lista-dia .tarjeta")
     ficha.get_by_label("kcal", exact=True).fill("300")
@@ -175,6 +186,7 @@ def test_corregir_kcal_de_una_receta_quita_las_marcas(servidor, abrir):  # R7 ·
                               hoy=HOY, texto="lentejas de prueba", sin_cambios=True)
     p = abrir(servidor)
     _listo(p)
+    _desplegar(p)
     fila = p.locator("#lista-dia .fila", has_text="Lentejas de prueba")
     expect(fila.locator(".marca.origen")).to_have_text("de tu receta «Lentejas de prueba»")
     expect(fila.locator(".marca", has_text="provisional")).to_be_visible()
@@ -205,13 +217,15 @@ def test_todas_las_kcal_en_enteros(servidor, abrir, capturar):  # R8 · R-5, R-2
     expect(p.locator("#lista-dia .fila", has_text="Comida de prueba").locator(".kcal")).to_have_text("210")
     expect(p.locator("#lista-dia .fila", has_text="Merienda de prueba").locator(".kcal")).to_have_text("51")
     expect(p.locator("#total")).to_have_text("210 kcal comidas")
-    mant = p.locator("#otros button", has_text="Mantenimiento")
-    if mant.count():
-        mant.click()
+    p.locator("#barras").click()  # unit 122 (R-378): the levels, with what is left in each, live in the sheet
+    _sin_decimal(p, "#segmentado .nivel-queda")
+    p.locator("#segmentado button", has_text="Mant.").click()
+    p.locator("#cerrar-hoja").click()
     expect(p.locator("#nivel-activo")).to_have_text("Mantenimiento")
     expect(p.locator("#queda-cifra")).to_have_text("1.790")
-    _sin_decimal(p, "#otros .num")
-    _sin_decimal(p, "#barra-quedan")
+    _sin_decimal(p, "#barra-titulo")
+    _sin_decimal(p, "#barra-cifras")
+    _sin_decimal(p, "#barra-ahora-titulo")
     _sin_decimal(p, "#con-planeado strong")
     _sin_decimal(p, "#ajustar-resumen")
     capturar(p, "r8-margen-en-enteros")

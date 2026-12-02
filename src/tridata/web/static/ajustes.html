@@ -27,11 +27,21 @@
 <body>
   <main class="ajustes">
     <h1 class="titulo-pantalla">Ajustes</h1>
+    <!-- unit 122 (REC-62, R-382): the header of the mockup — the app's illustration and Andrés's data (age, height,
+         last weight, next race with the days left), painted by ajustes.js from what the page already asks -->
+    <section id="cabecera-ajustes" class="cabecera-ajustes" aria-label="Tus datos">
+      <img src="/static/icono-app-180.png" alt="La ilustración de TriData: un triatleta corriendo" width="72" height="72">
+      <div class="cabecera-texto">
+        <strong class="cabecera-nombre">Tus datos</strong>
+        <span id="cabecera-datos" class="cabecera-datos num"></span>
+        <span id="cabecera-carrera" class="cabecera-carrera" hidden></span>
+      </div>
+    </section>
     <p class="nota">Cada dato vale desde la fecha que digas; los días anteriores siguen con lo que valía entonces.</p>
     <p id="mensaje" role="status" aria-live="polite"></p>
 
     <!-- unit 120 (R-370): the theme of this phone; light by default, black with the switch, remembered here -->
-    <h2 id="t-pantalla">Pantalla</h2>
+    <h2 id="t-pantalla"><span class="icono-grupo pantalla" data-ini="◐" aria-hidden="true"></span>Pantalla</h2>
     <article class="tarjeta grupo" aria-labelledby="t-pantalla">
       <button id="tema-oscuro" type="button" class="ajuste interruptor" role="switch" aria-checked="false">
         <span class="que">Tema oscuro<span>Fondo negro en toda la app; lo recuerda este teléfono</span></span>
@@ -39,19 +49,19 @@
       </button>
     </article>
 
-    <h2 id="t-perfil">Perfil</h2>
+    <h2 id="t-perfil"><span class="icono-grupo perfil" data-ini="Tú" aria-hidden="true"></span>Perfil</h2>
     <article id="perfil" class="tarjeta grupo" aria-labelledby="t-perfil"></article>
 
-    <h2 id="t-plan">Plan</h2>
+    <h2 id="t-plan"><span class="icono-grupo plan" data-ini="%" aria-hidden="true"></span>Plan</h2>
     <p id="plan-hoy" class="nota"></p>
     <div id="pregunta-limite"></div>
     <article id="plan" class="tarjeta grupo" aria-labelledby="t-plan"></article>
 
-    <h2 id="t-pulso">Pulso y zonas</h2>
+    <h2 id="t-pulso"><span class="icono-grupo pulso" data-ini="FC" aria-hidden="true"></span>Pulso y zonas</h2>
     <p class="nota">Tu FC máxima, tu FC en reposo y tus zonas de carrera, bici y natación, desde la fecha que digas: la carga de cada día se calcula con las de ese día y cada sesión se colorea con las de su deporte.</p>
     <article id="pulso" class="tarjeta grupo" aria-labelledby="t-pulso"></article>
 
-    <h2 id="t-carreras">Carreras</h2>
+    <h2 id="t-carreras"><span class="icono-grupo carreras" data-ini="42" aria-hidden="true"></span>Carreras</h2>
     <p class="nota">El día de la carrera y los días de mantenimiento antes, el plan es 0 %.</p>
     <article class="tarjeta grupo" aria-labelledby="t-carreras">
       <div id="carreras"></div>
@@ -60,21 +70,21 @@
       <button id="anadir-carrera" type="button" class="ajuste accion"><span class="que">＋ Añadir carrera</span></button>
     </article>
 
-    <h2 id="t-calendario">Google Calendar</h2>
+    <h2 id="t-calendario"><span class="icono-grupo calendario" data-ini="CAL" aria-hidden="true"></span>Google Calendar</h2>
     <p class="nota">Cada sesión prevista de tu plan, como evento de todo el día en tu calendario «TriData». Si le pones hora, la app la respeta.</p>
     <article id="calendario" class="tarjeta grupo" aria-labelledby="t-calendario"></article>
 
     <!-- unit 102 (REC-46, S-96): connect Strava once; then the daily routine reads the shoes (only read) -->
-    <h2 id="t-strava">Strava</h2>
+    <h2 id="t-strava"><span class="icono-grupo strava" data-ini="S" aria-hidden="true"></span>Strava</h2>
     <p class="nota">Tus zapatillas en activo y sus km, leídos de Strava una vez al día. Solo se lee: la app nunca escribe en Strava.</p>
     <article id="strava" class="tarjeta grupo" aria-labelledby="t-strava"></article>
 
     <!-- unit 080 (R-224): what the coach changed from the PC; only to look at -->
-    <h2 id="t-coach">Lo que ha hecho el coach</h2>
+    <h2 id="t-coach"><span class="icono-grupo coach" data-ini="IA" aria-hidden="true"></span>Lo que ha hecho el coach</h2>
     <p class="nota">Los últimos cambios que ha hecho el coach desde el PC, el más nuevo arriba. Aquí solo se ven: para deshacer uno, díselo al coach.</p>
     <article id="coach" class="tarjeta grupo" aria-labelledby="t-coach"></article>
 
-    <h2 id="t-conexion">Conexión</h2>
+    <h2 id="t-conexion"><span class="icono-grupo conexion" data-ini="PC" aria-hidden="true"></span>Conexión</h2>
     <article class="tarjeta grupo" aria-labelledby="t-conexion">
       <div id="conexion" class="ajuste estado">
         <span class="que estado-pc"><span id="conexion-punto" class="punto apagado"></span>PC de casa</span>

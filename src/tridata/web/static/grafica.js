@@ -440,16 +440,53 @@ export function leyendaSemanas(medida = "horas", deporte = "todos", aproximado =
 // the HR over five bands, one per zone (always the five: the scale reaches from Z2's start down and Z5's start up);
 // under it a strip with each lap's segment in the colour of the zone of its mean HR. `elegida` (a lap number) is
 // highlighted: its segment outlined and its stretch shaded over the curve. One <svg role="group">, like the weeks.
+// Unit 124 (REC-64, R-387..R-389): with `analisis` (its `serie` of up to 1,200 points with t, km, HR, pace and zone)
+// the line is that series, the bottom axis is the time (`eje` "t", «minutos») or the km («kilómetros») with its marks,
+// each block of the plan's session is a dashed box (its HR range, or the whole height labelled with its pace when it
+// asks a pace) and tapping or dragging over the curve (pointer events; ← → with the keyboard) moves a vertical line and
+// calls `alLeer(i)` with the point read; `cursor` (an index) puts it back after a repaint. The svg carries the frame
+// of its axis (`data-x0`, `data-x1`, `data-fin`) for the E2E.
 const TIEMPOS_EJE = [60, 120, 300, 600, 900, 1200, 1800, 3600, 7200];
+const PASOS_KM = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50];
+const km1 = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2 });
 
-export function graficaPulso(curva, ancho = ANCHO_POR_DEFECTO, elegida = null) {
+// the index of the value of `lista` (sorted, some null) nearest to `v`
+function cercano(lista, v) {
+  let mejor = -1, d = Infinity;
+  let a = 0, b = lista.length - 1;
+  while (a <= b) { // binary search on the sorted values, then look around for nulls
+    const m = (a + b) >> 1;
+    const x = lista[m];
+    if (x === null) { break; }
+    if (x < v) a = m + 1; else b = m - 1;
+  }
+  const desde = Math.max(0, Math.min(a, lista.length - 1) - 3), hasta = Math.min(lista.length - 1, a + 3);
+  for (let i = desde; i <= hasta; i++) if (lista[i] !== null && Math.abs(lista[i] - v) < d) { d = Math.abs(lista[i] - v); mejor = i; }
+  if (mejor >= 0) return mejor;
+  lista.forEach((x, i) => { if (x !== null && Math.abs(x - v) < d) { d = Math.abs(x - v); mejor = i; } });
+  return mejor;
+}
+
+export function graficaPulso(curva, ancho = ANCHO_POR_DEFECTO, elegida = null, { analisis = null, eje = "t", cursor = null, alLeer = null } = {}) {
   const W = Math.max(260, Math.round(ancho || ANCHO_POR_DEFECTO));
+  const serie = analisis?.serie ?? null;
+  const enKm = Boolean(serie) && eje === "km" && analisis.eje_km;
   const x0 = 34, x1 = W - 8, arriba = 22, abajo = 158, franja = 166, altoFranja = 14;
-  const H = franja + altoFranja + 24;
+  const H = franja + altoFranja + (serie ? 36 : 24);
   const tramos = curva.tramos ?? [];
-  const fin = Math.max(1, curva.fin_s || 0, ...tramos.map((v) => v.fin_s));
-  const x = (s) => x0 + (Math.min(Math.max(s, 0), fin) / fin) * (x1 - x0);
-  const con = curva.pulso.filter((p) => p !== null);
+  // the value of the bottom axis of a second of the timer: itself, or its km (the nearest point of the series)
+  const deSegundo = (s) => {
+    if (!enKm) return s;
+    const i = cercano(serie.t, s);
+    return i < 0 ? 0 : serie.km[i] ?? 0;
+  };
+  const xs = serie ? (enKm ? serie.km : serie.t) : curva.t;
+  const ps = serie ? serie.pulso : curva.pulso;
+  const fin = enKm ? Math.max(0.001, ...serie.km.filter((k) => k !== null))
+    : Math.max(1, curva.fin_s || 0, ...tramos.map((v) => v.fin_s));
+  const x = (v) => x0 + (Math.min(Math.max(v, 0), fin) / fin) * (x1 - x0);
+  const xSeg = (s) => x(deSegundo(s));
+  const con = ps.filter((p) => p !== null);
   const limites = curva.limites;
   let lo = Math.min(...con), hi = Math.max(...con);
   if (limites) { lo = Math.min(lo, limites[1][0]); hi = Math.max(hi, limites[4][0]); }
@@ -470,24 +507,87 @@ export function graficaPulso(curva, ancho = ANCHO_POR_DEFECTO, elegida = null) {
     partes.push(`<line class="rejilla" x1="${x0}" y1="${f1(y(v))}" x2="${x1}" y2="${f1(y(v))}"/>`,
       `<text class="eje" x="${x0 - 6}" y="${f1(y(v) + 4)}" text-anchor="end">${v}</text>`);
   }
+  // unit 124 (R-389): what each block of the plan asked, a dashed box
+  for (const b of analisis?.bloques ?? []) {
+    if (!(b.fin_s > b.inicio_s)) continue;
+    const xa = xSeg(b.inicio_s), xb = xSeg(b.fin_s);
+    const [yTop, yBajo] = b.pulso ? [y(Math.min(Math.max(b.pulso[1], lo), hi)), y(Math.min(Math.max(b.pulso[0], lo), hi))] : [arriba, abajo];
+    partes.push(`<rect class="caja-bloque${b.pulso ? "" : " caja-ritmo"}${b.dentro === false ? " fuera" : ""}" data-n="${b.n}" x="${f1(xa)}" y="${f1(yTop)}" width="${f1(Math.max(1, xb - xa))}" height="${f1(Math.max(2, yBajo - yTop))}"><title>${b.nombre}: ${b.pedido}</title></rect>`);
+    if (b.etiqueta && xb - xa >= 22) {
+      const yt = b.pulso ? Math.max(arriba + 9, yTop - 3) : arriba + 10;
+      partes.push(`<text class="etiqueta-bloque" x="${f1(xa + 2)}" y="${f1(yt)}">${b.etiqueta}</text>`);
+    }
+  }
   const marcada = tramos.find((v) => v.n === elegida);
   if (marcada) {
-    partes.push(`<rect class="resalte-vuelta" x="${f1(x(marcada.inicio_s))}" y="${arriba}" width="${f1(Math.max(1, x(marcada.fin_s) - x(marcada.inicio_s)))}" height="${abajo - arriba}"/>`);
+    partes.push(`<rect class="resalte-vuelta" x="${f1(xSeg(marcada.inicio_s))}" y="${arriba}" width="${f1(Math.max(1, xSeg(marcada.fin_s) - xSeg(marcada.inicio_s)))}" height="${abajo - arriba}"/>`);
   }
-  tramos.slice(1).forEach((v) => partes.push(`<line class="limite-vuelta" x1="${f1(x(v.inicio_s))}" y1="${arriba}" x2="${f1(x(v.inicio_s))}" y2="${franja + altoFranja}"/>`));
-  const puntos = curva.t.map((t, i) => (curva.pulso[i] === null ? null : `${f1(x(t))},${f1(y(curva.pulso[i]))}`)).filter(Boolean);
+  tramos.slice(1).forEach((v) => partes.push(`<line class="limite-vuelta" x1="${f1(xSeg(v.inicio_s))}" y1="${arriba}" x2="${f1(xSeg(v.inicio_s))}" y2="${franja + altoFranja}"/>`));
+  const puntos = xs.map((t, i) => (ps[i] === null || t === null ? null : `${f1(x(t))},${f1(y(ps[i]))}`)).filter(Boolean);
   partes.push(`<polyline class="linea-pulso" points="${puntos.join(" ")}"/>`);
   tramos.forEach((v) => {
     const clase = `tramo-vuelta ${v.zona ? `capa-z${v.zona}` : "capa-sin_pulso"}${v.n === elegida ? " resaltado" : ""}`;
-    partes.push(`<rect class="${clase}" data-n="${v.n}" x="${f1(x(v.inicio_s))}" y="${franja}" width="${f1(Math.max(1, x(v.fin_s) - x(v.inicio_s)))}" height="${altoFranja}"><title>Vuelta ${v.n}: ${v.zona ? `Z${v.zona}` : "sin zona"}</title></rect>`);
+    partes.push(`<rect class="${clase}" data-n="${v.n}" x="${f1(xSeg(v.inicio_s))}" y="${franja}" width="${f1(Math.max(1, xSeg(v.fin_s) - xSeg(v.inicio_s)))}" height="${altoFranja}"><title>Vuelta ${v.n}: ${v.zona ? `Z${v.zona}` : "sin zona"}</title></rect>`);
   });
-  const cada = TIEMPOS_EJE.find((s) => (s / fin) * (x1 - x0) >= SEPARACION_MIN + 6) ?? 14_400;
-  for (let s = 0; s <= fin; s += cada) {
-    const xt = Math.min(Math.max(x(s), 14), W - 22);
-    partes.push(`<text class="etiqueta-x" x="${f1(xt)}" y="${franja + altoFranja + 16}" text-anchor="middle">${s ? `${Math.round(s / 60)} min` : "0"}</text>`);
+  const yEtiqueta = franja + altoFranja + 16;
+  if (enKm) {
+    const cada = PASOS_KM.find((k) => (k / fin) * (x1 - x0) >= SEPARACION_MIN + 6) ?? 100;
+    for (let k = 0; k <= fin + 1e-9; k += cada) {
+      const xt = Math.min(Math.max(x(k), 14), W - 22);
+      partes.push(`<text class="etiqueta-x" x="${f1(xt)}" y="${yEtiqueta}" text-anchor="middle">${k ? `${km1.format(+k.toFixed(2))} km` : "0"}</text>`);
+    }
+  } else {
+    const cada = TIEMPOS_EJE.find((s) => (s / fin) * (x1 - x0) >= SEPARACION_MIN + 6) ?? 14_400;
+    const pocos = cada < 60 || fin < 60;
+    const paso = pocos ? Math.max(5, Math.ceil(fin / 5 / 5) * 5) : cada;
+    for (let s = 0; s <= fin; s += paso) {
+      const xt = Math.min(Math.max(x(s), 14), W - 22);
+      const texto = !s ? "0" : pocos ? `${s}″` : serie ? `${Math.round(s / 60)}′` : `${Math.round(s / 60)} min`;
+      partes.push(`<text class="etiqueta-x" x="${f1(xt)}" y="${yEtiqueta}" text-anchor="middle">${texto}</text>`);
+    }
   }
   partes.push(`<text class="titulo-eje" x="4" y="12">ppm</text>`);
+  if (serie) {
+    partes.push(`<text class="titulo-eje-x" x="${x1}" y="${H - 3}" text-anchor="end">${enKm ? "kilómetros" : "minutos"}</text>`,
+      `<g class="cursor-pulso" style="display:none"><line x1="0" y1="${arriba}" x2="0" y2="${franja + altoFranja}"/><circle r="4" cx="0" cy="0"/></g>`);
+  }
   const lienzo = document.createElement("div");
-  lienzo.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="group" aria-label="Pulso de la sesión sobre tus zonas">${partes.join("")}</svg>`;
-  return lienzo.firstChild;
+  lienzo.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="group" aria-label="Pulso de la sesión sobre tus zonas" data-x0="${x0}" data-x1="${x1}" data-fin="${fin}">${partes.join("")}</svg>`;
+  const svg = lienzo.firstChild;
+  if (!serie) return svg;
+
+  // unit 124 (R-388): the reading under the finger
+  const marca = svg.querySelector(".cursor-pulso");
+  let actual = -1;
+  const mostrar = (i) => {
+    if (i < 0 || xs[i] === null || xs[i] === undefined) return;
+    actual = i;
+    const xp = f1(x(xs[i]));
+    const [linea, punto] = marca.children;
+    // a hundredth of a unit of slant: a perfectly vertical line has an empty box, and the browser calls it invisible
+    linea.setAttribute("x1", xp); linea.setAttribute("x2", (Number(xp) + 0.05).toFixed(2));
+    punto.setAttribute("cx", xp);
+    punto.setAttribute("cy", ps[i] === null ? "-20" : f1(y(ps[i])));
+    marca.style.display = "";
+    alLeer?.(i);
+  };
+  svg.mostrarPunto = mostrar;
+  const leerEn = (clientX) => {
+    const r = svg.getBoundingClientRect();
+    const v = ((clientX - r.left) / r.width * W - x0) / (x1 - x0) * fin;
+    mostrar(cercano(xs, v));
+  };
+  svg.tabIndex = 0;
+  svg.addEventListener("pointerdown", (e) => { svg.setPointerCapture?.(e.pointerId); leerEn(e.clientX); });
+  svg.addEventListener("pointermove", (e) => leerEn(e.clientX));
+  svg.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    const paso = Math.max(1, Math.round(xs.length / 100)) * (e.key === "ArrowLeft" ? -1 : 1);
+    let i = actual < 0 ? 0 : actual + paso;
+    while (i > 0 && i < xs.length - 1 && xs[i] === null) i += Math.sign(paso);
+    mostrar(Math.min(Math.max(i, 0), xs.length - 1));
+  });
+  if (cursor !== null && cursor >= 0) queueMicrotask(() => mostrar(cursor));
+  return svg;
 }

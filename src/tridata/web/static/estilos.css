@@ -955,6 +955,43 @@ button.hecha[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .vuelta.vuelta-marcada { background: var(--acento-suave); }
 .vuelta.vuelta-tocable:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
 
+/* -- unit 124 (REC-64): the analysis of the HR of an activity (fitness.js, grafica.js `graficaPulso`) ------------- */
+.cabecera-analisis h3 { margin: 0; }
+.cabecera-analisis p { margin: 2px 0 6px; }
+.cifras-analisis { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; margin: 0 0 8px; padding: 0; }
+.cifras-analisis li { display: flex; flex-direction: column; min-width: 0; }
+.cifras-analisis small { color: var(--suave); font-size: .8rem; }
+.cifras-analisis strong { font-size: 1.15rem; }
+.titulo-curva { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.titulo-curva .eje-pulso { flex: 0 0 auto; min-width: 150px; }
+.lectura-pulso { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 8px 0 0; font-variant-numeric: tabular-nums; }
+.lectura-pulso div { min-width: 0; }
+.lectura-pulso dt { color: var(--suave); font-size: .75rem; }
+.lectura-pulso dd { margin: 0; font-weight: 700; font-size: .92rem; overflow-wrap: anywhere; }
+.lectura-pulso dd.zona-vuelta { display: inline-block; padding: 0 6px; border-radius: 6px; }
+.grafica-pulso svg { touch-action: pan-y; cursor: crosshair; }
+.grafica-pulso svg:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+.grafica .caja-bloque { fill: none; stroke: var(--texto); stroke-width: 1.3; stroke-dasharray: 4 3; }
+.grafica .caja-bloque.caja-ritmo { stroke: var(--acento); }
+.grafica .etiqueta-bloque { fill: var(--texto); font-size: 10px; font-weight: 650; }
+.grafica .titulo-eje-x { fill: var(--suave); font-size: 11px; }
+.grafica .cursor-pulso line { stroke: var(--texto); stroke-width: 1.2; }
+.grafica .cursor-pulso circle { fill: var(--tarjeta); stroke: var(--texto); stroke-width: 2; }
+.pista-curva { margin: 0; font-size: .82rem; }
+.bloques-plan h3 { margin-bottom: 4px; }
+.bloques-plan ol { list-style: none; margin: 0 0 8px; padding: 0; }
+.bloque-plan { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; padding: 6px 8px; border-top: 1px solid var(--borde); }
+.bloque-plan:first-child { border-top: 0; }
+.bloque-plan strong { grid-column: 1; }
+.bloque-plan .pedido-hecho { grid-column: 1; color: var(--suave); font-size: .85rem; overflow-wrap: anywhere; }
+.bloque-plan .fc-bloque { grid-column: 2; grid-row: 1; text-align: right; }
+.bloque-plan .estado-bloque { grid-column: 2; grid-row: 2; text-align: right; font-size: .85rem; }
+.bloque-plan.dentro .estado-bloque { color: var(--bien); }
+.bloque-plan.fuera { background: var(--acento-suave); border-radius: 8px; }
+.deriva-pulso { margin: 4px 0 10px; font-weight: 600; }
+.deriva-pulso.bien::before { content: "● "; color: var(--bien); }
+.deriva-pulso.alta::before { content: "● "; color: var(--zona-4); }
+
 /* unit 096 (REC-41): zones by sport and the proposals of a new threshold */
 .propuestas-umbral:empty { display: none; }
 .propuesta-umbral { display: grid; gap: 8px; border-color: var(--acento); }

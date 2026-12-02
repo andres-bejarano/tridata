@@ -40,6 +40,10 @@
   Bici, Fuerza) and «10,2 km a 5:12 /km · FC media 141». Never Garmin's name (`nombre` is still there, for the detail).
   A race written down that day (plan or Ajustes, of a compatible sport) is said by its name and «42,2 km en 3:05:12 a
   4:23 /km»; one Garmin marks as a race without one written down, «Carrera».
+- Unit 124 (REC-64, R-387..R-390): `detalle_actividad` also carries `analisis` — name by content, date, sport, «del
+  plan» and figures, and what `analisis_pulso.analizar` computes: the series to draw and read (time or km, HR, pace,
+  zone), the blocks of the plan's session paired with it (`_parejas`, the pairing of «Tus semanas») with what each
+  asked and what was done, the fidelity, and the drift of the HR in a steady stretch.
 
 Every Garmin datum carries its state, as in `hoy.py` (G-47, never an invented 0): `ok`, `no_ha_llegado` (not given
 yet) or `incompleto` (given half-done: a resting HR of a day whose totals Garmin cached before finishing it, or a
@@ -257,10 +261,38 @@ def detalle_actividad(store: DataStore, historial: HistorialFC | None, actividad
                for i, v in enumerate(store.get_laps(actividad_id), start=1)]
     actividad = {**_resumen(store, historial, a), **_cadencia_y_desnivel(a, a.get("activity_type")),
                  "fuente": a.get("fuente") or "garmin"}  # unit 110 (R7, C-420): «de Strava» for the imported
+    detalle = store.leer_detalle(actividad_id)
     return {"actividad": actividad, "vueltas": vueltas, "clima": store.get_weather(actividad_id),
             "zonas": zonas is not None, "pulso": texto_pulso(pulso),
-            "curva": _curva(store.leer_detalle(actividad_id), vueltas, zonas),
-            "zonas_deporte": _zonas_deporte(a.get("activity_type"), zonas, estimadas)}
+            "curva": _curva(detalle, vueltas, zonas),
+            "zonas_deporte": _zonas_deporte(a.get("activity_type"), zonas, estimadas),
+            "analisis": _analisis(store, historial, a, detalle, vueltas, zonas)}
+
+
+def _analisis(store: DataStore, historial: HistorialFC | None, a: dict, detalle: dict[str, list[float | None]] | None,
+              vueltas: list[dict[str, Any]], zonas: tuple[tuple[int, int], ...] | None) -> dict[str, Any]:
+    """Unit 124 (REC-64, R-387..R-390): the analysis of the HR — its name by content (unit 123), date, sport, «del
+    plan» (the session of the plan in course that day and of its sport, as «Tus semanas» pairs them; a race is not
+    one), its figures and what `analisis_pulso.analizar` computes with the blocks of that session."""
+    from .analisis_pulso import analizar
+
+    del_dia = store.activities_between(date.fromisoformat(a["activity_date"]),
+                                       date.fromisoformat(a["activity_date"]))
+    contenido = _contenidos(store, historial, del_dia).get(a["activity_id"]) or {}
+    sesion = None if a["activity_id"] in _carreras_de(store, del_dia) else _parejas(store, del_dia).get(a["activity_id"])
+    tramos, inicio = [], 0.0
+    for v in vueltas:
+        fin = inicio + float(v.get("duracion_s") or 0)
+        tramos.append((inicio, fin))
+        inicio = fin
+    calculado = analizar(detalle, zonas, deporte_semana(a), tramos, None if sesion is None else sesion["bloques"])
+    return {"nombre": contenido.get("nombre_contenido") or _deporte(a.get("activity_type")),
+            "linea": contenido.get("linea") or "", "fecha": a["activity_date"],
+            "deporte": _deporte(a.get("activity_type")), "del_plan": sesion is not None,
+            "cifras": {"duracion_s": a.get("duration_seconds") or None, "distancia_m": a.get("distance_meters") or None,
+                       "pulso_medio": round(a["avg_hr"]) if a.get("avg_hr") else None,
+                       "fidelidad": calculado["fidelidad"]},
+            **calculado}
 
 
 # -- Unit 094 (REC-40, R-250..R-253): the HR second by second ------------------------------------------------------
@@ -698,11 +730,9 @@ def _carreras_de(store: DataStore, actividades: list[dict]) -> dict[str, str]:
     return resultado
 
 
-def _contenidos(store: DataStore, historial: HistorialFC | None, actividades: list[dict]) -> dict[str, dict[str, str]]:
-    """R-386 (C-486, C-487): `{activity_id: {nombre_contenido, linea}}`. An activity paired with a session of the plan
-    in course that day and of its sport (the first of the day with the first session, in their order) is its title and
-    its blocks; any other, its type deduced and what it was. A race (written down in the plan or in Ajustes that day,
-    or marked so by Garmin) is said by its name, or «Carrera», with its distance, time and pace."""
+def _parejas(store: DataStore, actividades: list[dict]) -> dict[str, dict[str, Any]]:
+    """`{activity_id: session}`: each activity with the session of the plan in course that day and of its sport (the
+    first of the day with the first session, in their order). Unit 124 reuses it for the blocks of the analysis."""
     sesiones = _sesiones_del_plan(store, {a["activity_date"] for a in actividades})
     pareja: dict[str, dict[str, Any]] = {}
     por_dia: dict[tuple[str, str], list[dict]] = {}
@@ -712,6 +742,15 @@ def _contenidos(store: DataStore, historial: HistorialFC | None, actividades: li
         delas = [s for s in sesiones.get(dia, []) if s["deporte_semana"] == deporte]
         for a, s in zip(lista, delas, strict=False):
             pareja[a["activity_id"]] = s
+    return pareja
+
+
+def _contenidos(store: DataStore, historial: HistorialFC | None, actividades: list[dict]) -> dict[str, dict[str, str]]:
+    """R-386 (C-486, C-487): `{activity_id: {nombre_contenido, linea}}`. An activity paired with a session of the plan
+    in course that day and of its sport (the first of the day with the first session, in their order) is its title and
+    its blocks; any other, its type deduced and what it was. A race (written down in the plan or in Ajustes that day,
+    or marked so by Garmin) is said by its name, or «Carrera», with its distance, time and pace."""
+    pareja = _parejas(store, actividades)
     carreras = _carreras_de(store, actividades)  # a race day: the race wins over the session of the plan
     resultado = {}
     for a in actividades:

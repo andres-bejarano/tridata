@@ -1174,11 +1174,47 @@ function zonasSesion(zonasS) {
 }
 
 // R-250, R-251: the curve over the laps; tapping a lap (or Enter / Space on it) highlights its segment, again unmarks it.
-function curvaPulso(curva, ancho, lista) {
+// Unit 124 (R-387, R-388): with the analysis, a switch Tiempo/Km (only with GPS) over the curve and, above it, the
+// reading of the point under the finger: the time or the km, the HR, the pace (km/h on a ride) and the zone.
+const diaLargo = new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "short" });
+
+function textoRitmo(valor, unidad) {
+  if (valor === null || valor === undefined || !unidad) return "—";
+  return unidad === "km/h" ? `${unDecimal.format(valor)} km/h` : `${tiempoLargo(valor)} ${unidad}`;
+}
+
+// «17:00», «1:05:12» from an hour
+function tiempoLargo(segundos) {
+  const r = Math.round(segundos);
+  return r >= 3600 ? `${Math.floor(r / 3600)}:${String(Math.floor(r / 60) % 60).padStart(2, "0")}:${String(r % 60).padStart(2, "0")}` : mmss(r);
+}
+
+function curvaPulso(curva, ancho, lista, analisis = null) {
   const grafica = el("div", { className: "grafica grafica-pulso" });
-  let elegida = null;
+  let elegida = null, eje = "t", cursor = null;
+  const serie = analisis?.serie ?? null;
+  const campos = {};
+  const lectura = serie ? el("dl", { className: "lectura-pulso", ariaLive: "polite" },
+    ...[["x", "Minuto"], ["pulso", "Pulso"], ["ritmo", analisis.unidad_ritmo === "km/h" ? "Velocidad" : "Ritmo"], ["zona", "Zona"]]
+      .map(([clave, titulo]) => {
+        const dt = el("dt", { textContent: titulo });
+        campos[clave] = el("dd", { textContent: "—" });
+        campos[clave].dataset.campo = clave;
+        if (clave === "x") campos.titulo = dt;
+        return el("div", {}, dt, campos[clave]);
+      })) : null;
+  const leer = (i) => {
+    cursor = i;
+    const km = serie.km[i], p = serie.pulso[i], z = serie.zona[i];
+    campos.titulo.textContent = eje === "km" ? "Km" : "Minuto";
+    campos.x.textContent = eje === "km" && km !== null ? `${dosDecimales.format(km)} km` : tiempoLargo(serie.t[i]);
+    campos.pulso.textContent = p === null ? "—" : `${enteras.format(Math.round(p))} ppm`;
+    campos.ritmo.textContent = textoRitmo(serie.ritmo[i], analisis.unidad_ritmo);
+    campos.zona.textContent = z ? `Z${z}` : "—";
+    campos.zona.className = z ? `zona-vuelta z${z}` : "";
+  };
   const pintar = () => {
-    grafica.replaceChildren(graficaPulso(curva, ancho, elegida));
+    grafica.replaceChildren(graficaPulso(curva, ancho, elegida, serie ? { analisis, eje, cursor, alLeer: leer } : {}));
     for (const li of lista?.querySelectorAll("li.vuelta") ?? []) {
       if (Number(li.dataset.n) === elegida) { li.setAttribute("aria-current", "true"); li.classList.add("vuelta-marcada"); }
       else { li.removeAttribute("aria-current"); li.classList.remove("vuelta-marcada"); }
@@ -1200,12 +1236,70 @@ function curvaPulso(curva, ancho, lista) {
       elegir(li);
     });
   }
+  const titulo = el("div", { className: "titulo-curva" }, el("h3", { textContent: "Pulso" }));
+  if (serie && analisis.eje_km) {
+    const botones = [["t", "Tiempo"], ["km", "Km"]].map(([valor, texto]) => {
+      const b = el("button", { type: "button", textContent: texto, ariaPressed: String(valor === eje) });
+      b.addEventListener("click", () => {
+        if (eje === valor) return;
+        eje = valor;
+        for (const otro of botones) otro.setAttribute("aria-pressed", String(otro === b));
+        pintar();
+        if (cursor === null) campos.titulo.textContent = eje === "km" ? "Km" : "Minuto";
+      });
+      return b;
+    });
+    titulo.append(el("div", { className: "segmentado eje-pulso", role: "group", ariaLabel: "Eje de abajo" }, ...botones));
+  }
   pintar();
-  const nodos = [el("h3", { textContent: "Pulso de la sesión" }), grafica,
-    el("p", { className: "leyenda-grafica leyenda-pulso", textContent: "Bandas: tus zonas de ese día · franja de abajo: cada vuelta en el color de su zona" })];
+  const nodos = [titulo];
+  if (lectura) nodos.push(lectura);
+  nodos.push(grafica);
+  if (serie) {
+    nodos.push(el("p", { className: "suave pista-curva",
+      textContent: `Toca o arrastra sobre la curva.${analisis.bloques ? " Las cajas punteadas son lo que pedía el plan en cada bloque." : ""}` }));
+  }
+  nodos.push(el("p", { className: "leyenda-grafica leyenda-pulso", textContent: "Bandas: tus zonas de ese día · franja de abajo: cada vuelta en el color de su zona" }));
   nodos.push(curva.limites ? zonasSesion(curva.zonas_s)
     : el("p", { className: "suave", textContent: "Sin zonas confirmadas ese día: el tiempo en cada zona sale al confirmarlas en Ajustes." }));
   return el("section", { className: "curva-pulso" }, ...nodos);
+}
+
+// Unit 124 (R-387): what it was (by content, unit 123), its day, sport and «del plan»; its figures and the fidelity.
+function cabeceraAnalisis(a) {
+  const dia = diaLargo.format(new Date(`${a.fecha}T12:00:00`)).replace(/[.,]/g, "");
+  return el("header", { className: "cabecera-analisis" },
+    el("h3", { textContent: a.nombre }),
+    el("p", { className: "suave", textContent: [dia, a.deporte.toLowerCase(), a.del_plan ? "del plan" : null].filter(Boolean).join(" · ") }));
+}
+
+function cifrasAnalisis(a) {
+  const c = a.cifras;
+  const cifra = (titulo, valor) => el("li", {}, el("small", { textContent: titulo }), " ", el("strong", { className: "num", textContent: valor }));
+  const filas = [];
+  if (c.duracion_s) filas.push(cifra("Tiempo", duracionCorta(c.duracion_s)));
+  if (c.distancia_m) filas.push(cifra("Distancia", `${unDecimal.format(c.distancia_m / 1000)} km`));
+  if (c.pulso_medio) filas.push(cifra("FC media", enteras.format(c.pulso_medio)));
+  if (c.fidelidad !== null && c.fidelidad !== undefined) filas.push(cifra("Fidelidad", `${enteras.format(c.fidelidad)} %`));
+  return el("ul", { className: "cifras-analisis" }, ...filas);
+}
+
+// Unit 124 (R-389): each block of the plan, what it asked and what was done, and whether it went inside
+function bloquesPlan(bloques) {
+  const filas = bloques.map((b) => {
+    const estado = b.dentro === null ? "sin medir" : b.dentro ? `dentro · ${b.dentro_pct} %` : `fuera · ${b.dentro_pct} % dentro`;
+    return el("li", { className: `bloque-plan${b.dentro === null ? "" : b.dentro ? " dentro" : " fuera"}` },
+      el("strong", { textContent: b.nombre }),
+      el("span", { className: "pedido-hecho", textContent: `pedido ${b.pedido} · hecho ${b.hecho}` }),
+      el("span", { className: "fc-bloque num", textContent: b.pulso_medio ? `FC ${enteras.format(b.pulso_medio)}` : "FC —" }),
+      el("span", { className: "estado-bloque", textContent: estado }));
+  });
+  return el("section", { className: "bloques-plan" }, el("h3", { textContent: "Bloques del plan" }), el("ol", {}, ...filas));
+}
+
+// Unit 124 (R-390): the drift of the HR in a steady stretch, with its reading
+function textoDeriva(d) {
+  return `Deriva del pulso${d.zona ? ` en ${d.zona}` : ""} ${unDecimal.format(d.pct)} % · ${d.texto}`;
 }
 
 function textoClima(c) {
@@ -1219,11 +1313,17 @@ function textoClima(c) {
 
 function pintarDetalle(d, caja) {
   const lista = d.vueltas.length ? el("ol", { className: "vueltas" }, ...d.vueltas.map(filaVuelta)) : null;
-  // unit 094 (R-250, R-254): above the laps, the curve of the HR, or that there is none
-  const nodos = [d.curva ? curvaPulso(d.curva, caja.clientWidth - 30, lista)
-    : el("p", { className: "suave sin-curva", textContent: "sin curva de pulso para esta sesión" })];
+  const a = d.analisis;
+  // unit 124 (R-387): the analysis of the HR on top — what it was, its figures —, then (unit 094, R-250, R-254) the
+  // curve of the HR, or (R5) that Garmin gave no series second by second
+  const nodos = a ? [cabeceraAnalisis(a), cifrasAnalisis(a)] : [];
   // unit 110 (R7, C-420): one imported from Strava's export says so
-  if (d.actividad.fuente === "strava") nodos.unshift(el("p", { className: "suave fuente-sesion", textContent: "de Strava" }));
+  if (d.actividad.fuente === "strava") nodos.push(el("p", { className: "suave fuente-sesion", textContent: "de Strava" }));
+  nodos.push(d.curva ? curvaPulso(d.curva, caja.clientWidth - 30, lista, a)
+    : el("p", { className: "suave sin-curva", textContent: "Sin pulso segundo a segundo de Garmin para esta sesión" }));
+  if (a?.aviso_bloques) nodos.push(el("p", { className: "aviso aviso-bloques", textContent: a.aviso_bloques }));
+  if (a?.bloques && d.curva) nodos.push(bloquesPlan(a.bloques));
+  if (a?.deriva) nodos.push(el("p", { className: `deriva-pulso ${a.deriva.lectura === "bien" ? "bien" : "alta"}`, textContent: textoDeriva(a.deriva) }));
   nodos.push(el("h3", { textContent: `Vueltas de ${d.actividad.nombre}` }));
   // unit 096 (C-329): which sport's zones colour this session, and whether they are estimated from the run
   if (d.zonas && d.zonas_deporte) {

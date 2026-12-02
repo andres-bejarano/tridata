@@ -112,7 +112,8 @@ def test_una_pestana_balance_con_todo_en_orden(arrancar, abrir, capturar, oscuro
 
     contenido = p.locator("#balance-contenido")
     expect(contenido.locator("#balance-semana .fila-dia")).to_have_count(7)
-    bloques = ["#peso-hoy", "#balance-semana", "#balance-grafica", "#balance-tus-semanas", "#balance-ultimos-pesos"]
+    # unit 129 (R-398): «Tu evolución» under «Tus semanas»
+    bloques = ["#peso-hoy", "#balance-semana", "#balance-tus-semanas", "#balance-grafica", "#balance-ultimos-pesos"]
     alturas = [contenido.locator(b).bounding_box()["y"] for b in bloques]
     assert alturas == sorted(alturas), f"the blocks of Balance are not in order: {dict(zip(bloques, alturas, strict=True))}"
     # the weight of today, as the Peso tab showed it
@@ -123,9 +124,11 @@ def test_una_pestana_balance_con_todo_en_orden(arrancar, abrir, capturar, oscuro
     expect(tarjeta.locator("#peso-media")).to_contain_text("2 días con peso")
     expect(tarjeta.locator("#peso-basal")).to_contain_text("1.600")
     expect(tarjeta.locator("#peso-objetivo")).to_contain_text("Objetivo 70,0 kg")
-    expect(tarjeta.locator("#peso-objetivo")).to_contain_text("Te faltan 2,5 kg: hace falta")  # from the 7-day mean, 72,5
-    # «Tus semanas» open, «Últimos pesos» folded and complete when opened
-    expect(p.locator("#balance-tus-semanas")).to_have_attribute("open", "")
+    # unit 129 (R-395, C-498): what is left from the last weight, 72,4
+    expect(tarjeta.locator("#peso-objetivo")).to_contain_text("faltan 2,4 kg")
+    expect(tarjeta.locator("#peso-objetivo")).to_contain_text("hace falta")
+    # «Tus semanas» there (unit 129: a card, no longer a list that folds), «Últimos pesos» folded and complete when opened
+    expect(p.locator("#balance-tus-semanas")).to_be_visible()
     expect(p.locator("#balance-semanas .semana").first).to_be_visible()
     expect(p.locator("#balance-ultimos-pesos")).not_to_have_attribute("open", "")
     expect(p.locator("#peso-ultimos")).to_be_hidden()
@@ -367,8 +370,8 @@ def test_kcal_enteras_con_punto_de_millar(arrancar, abrir, ir_a):  # R6
     for que, t in (("Balance", texto), ("la gráfica", titulos)):
         assert _decimales_que_no_son_kg_ni_pct(t) == [], f"{que}: kcal with decimals"
         assert _miles_sin_punto(t) == [], f"{que}: kcal of 4 figures without the thousands dot"
-    expect(p.locator("#balance-semana .fila-dia").nth(0)).to_contain_text("−1.940 kcal")
-    assert re.search(r"Basal\s+[\d.]+\s", p.locator("#peso-basal").inner_text())
+    expect(p.locator("#balance-semana .fila-dia").nth(0)).to_contain_text("−1.940")
+    assert re.search(r"basal\s+[\d.]+\s", p.locator("#peso-basal").inner_text())
 
     ir_a(p, "dia")
     expect(p.locator("#queda-cifra")).not_to_have_text("—")

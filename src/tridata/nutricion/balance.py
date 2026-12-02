@@ -150,9 +150,15 @@ def serie(desde: date, hasta: date, *, resumen: Resumen, pesos: Iterable[Mapping
     }
 
 
+def _media(valores: Iterable[float]) -> float | None:
+    lista = list(valores)
+    return round(sum(lista) / len(lista), 1) if lista else None
+
+
 def semanas(desde: date, hasta: date, *, resumen: Resumen, pesos: Iterable[Mapping[str, Any]]) -> list[dict]:
     """Every week from the one of `hasta` back to the one of `desde`, most recent first, with its sum, its mean
-    (unit 014) and its mean weight (the mean of the weights of that week; None without any)."""
+    (unit 014) and its mean weight (the mean of the weights of that week; None without any). Unit 129: also what
+    was eaten and spent on average over the days that count (None without any) and the weights of that week."""
     pesos = [dict(p) for p in pesos]
     filas = _filas(desde, hasta, resumen)
     lista = []
@@ -161,12 +167,19 @@ def semanas(desde: date, hasta: date, *, resumen: Resumen, pesos: Iterable[Mappi
         domingo = lunes + timedelta(days=6)
         de_la_semana = [(f, r) for f, r in filas if lunes.isoformat() <= f["dia"] <= domingo.isoformat()]
         s = next((r["cierre"]["semana"] for _, r in de_la_semana if r is not None), None) or {}
-        kgs = [float(p["kg"]) for p in pesos if lunes.isoformat() <= p["dia"] <= domingo.isoformat()]
+        de_la_semana_pesos = [{"dia": p["dia"], "kg": float(p["kg"])} for p in pesos
+                              if lunes.isoformat() <= p["dia"] <= domingo.isoformat()]
+        kgs = [p["kg"] for p in de_la_semana_pesos]
+        cuentan = [f for f, _ in de_la_semana if f["cuenta"]]
         lista.append({
             "desde": lunes.isoformat(), "hasta": domingo.isoformat(), "dias": s.get("dias", 0),
-            "acumulado_kcal": round(sum(f["balance_kcal"] for f, _ in de_la_semana if f["cuenta"]), 1),
+            "acumulado_kcal": round(sum(f["balance_kcal"] for f in cuentan), 1),
             "balance_medio_kcal": s.get("balance_medio_kcal"), "balance_pct": s.get("balance_pct"),
             "peso_medio_kg": round(sum(kgs) / len(kgs), 2) if kgs else None,
+            # unit 129 (R-397, C-501): «Comparar» — eaten and spent on average over the days that count
+            "comido_medio_kcal": _media(f["comido_kcal"] for f in cuentan),
+            "gasto_medio_kcal": _media(f["gasto_kcal"] for f in cuentan),
+            "pesos": de_la_semana_pesos,  # unit 129: the weight of each day of the week tapped
         })
         lunes -= timedelta(days=7)
     return lista

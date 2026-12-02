@@ -356,8 +356,10 @@ function tarjetaCurso(plan) {
       el("span", { className: "cifra-grande", textContent: dias === 0 ? "Hoy" : plural(dias, "día", "días") }),
       el("span", { textContent: `para ${principal.nombre}${principal.objetivo ? ` · objetivo ${principal.objetivo}` : ""}` })));
   }
-  const previsto = semanas.reduce((t, s) => t + (s.previsto_s ?? 0), 0);
-  const hecho = semanas.reduce((t, s) => t + (s.hecho?.carrera.segundos ?? 0), 0);
+  // bug 133: done against planned of the SAME weeks (the ones with a planned time); the km on foot, of every week
+  const conPrevisto = semanas.filter((s) => s.previsto_s);
+  const previsto = conPrevisto.reduce((t, s) => t + s.previsto_s, 0);
+  const hecho = conPrevisto.reduce((t, s) => t + (s.hecho?.carrera.segundos ?? 0), 0);
   const aPie = semanas.reduce((t, s) => t + (s.hecho?.carrera.km ?? 0), 0);
   if (previsto) {
     const barra = el("span", { className: "barra-curso", ariaHidden: "true" });
@@ -389,12 +391,24 @@ function segundosDe(tiempo) {
   return partes.reduce((t, n) => t * 60 + n, 0);
 }
 
+// bug 133: «✅ 36:14 (3:38/km). En 2025, mismo circuito: 38:44 (3:54)» → {tiempo: "36:14", resto: "(3:38/km). En 2025…"}:
+// only the time goes to the right column, the rest small under the name, so a long result never squeezes the name
+function partirResultado(c) {
+  const partir = (texto) => {
+    const m = String(texto ?? "").trim().match(/^(\d{1,2}(?::\d{2}){1,2})\s*[.·,]?\s*(.*)$/s);
+    return m ? { tiempo: m[1], resto: m[2].trim() } : { tiempo: String(texto ?? "").trim(), resto: "" };
+  };
+  if (!c.estado.startsWith("✅")) return { tiempo: "", resto: "" };
+  const delEstado = partir(c.estado.slice(1));  // the rest («(3:38/km). En 2025…») always from the written result
+  return { tiempo: c.resultado?.tiempo ? partir(c.resultado.tiempo).tiempo : delEstado.tiempo, resto: delEstado.resto };
+}
+
 // the right of a race: its result (✓), the days to it (★ for the main one), or its state
 function resultadoCarrera(c) {
   const caja = el("span", { className: "resultado-carrera" });
   const hoy = ultimo?.hoy ?? "";
   if (c.estado.startsWith("✅")) {
-    const tiempo = c.resultado?.tiempo ?? c.estado.slice(1).trim();
+    const tiempo = partirResultado(c).tiempo;
     caja.classList.add("bien");
     caja.append(el("strong", { textContent: `✓ ${tiempo}` }));
     const distancia = c.resultado?.km;
@@ -423,7 +437,9 @@ function filaCarrera(c) {
       el("strong", { textContent: c.nombre }),
       c.principal || c.objetivo
         ? el("small", { className: "suave", textContent: c.principal ? `principal${c.objetivo ? ` · ${c.objetivo}` : ""}` : `objetivo ${c.objetivo}` })
-        : null),
+        : null,
+      partirResultado(c).resto
+        ? el("small", { className: "suave resto-resultado", textContent: partirResultado(c).resto }) : null),
     resultadoCarrera(c));
   boton.setAttribute("aria-expanded", "false");
   boton.addEventListener("click", () => {

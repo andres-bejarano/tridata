@@ -161,9 +161,11 @@ def _tamano_png(contenido: bytes) -> tuple[int, int]:
 def test_las_dos_paginas_enlazan_icono_y_manifest(tmp_path, pagina):  # R13
     html = Entorno(tmp_path).cliente.get(pagina).text
     assert '<link rel="manifest" href="/static/manifest.json">' in html
-    assert re.search(r'<link rel="apple-touch-icon"[^>]*href="/static/icono-180.png"', html)
-    assert re.search(r'<link rel="icon"[^>]*href="/static/icono.svg"[^>]*type="image/svg\+xml"', html)
-    assert re.search(r'<link rel="icon"[^>]*href="/static/icono-32.png"', html)
+    # unit 118 (R3): the new illustrated icon under new names; none of the old files
+    assert re.search(r'<link rel="apple-touch-icon"[^>]*href="/static/icono-app-180.png"', html)
+    assert re.search(r'<link rel="icon"[^>]*href="/static/icono-app-32.png"', html)
+    for viejo in ICONOS_VIEJOS:
+        assert f"/static/{viejo}" not in html
     assert re.search(r'<meta name="theme-color"[^>]*content="#[0-9a-fA-F]{6}"', html)
 
 
@@ -174,23 +176,35 @@ def test_manifest(tmp_path):  # R13
     assert m["name"] == "TriData"
     assert m["display"] == "standalone"
     assert m["start_url"] == "/" and m["scope"] == "/"
-    tamanos = {i["sizes"]: i["src"] for i in m["icons"]}
-    assert tamanos["180x180"] == "/static/icono-180.png"
-    assert tamanos["512x512"] == "/static/icono-512.png"
+    # unit 118 (R2): Android picks the icon from here — 192 and 512 «any» and a 512 «maskable», all PNG, no SVG
+    iconos = [(i["src"], i["sizes"], i["type"], i.get("purpose", "any")) for i in m["icons"]]
+    assert sorted(iconos) == sorted([
+        ("/static/icono-app-192.png", "192x192", "image/png", "any"),
+        ("/static/icono-app-512.png", "512x512", "image/png", "any"),
+        ("/static/icono-app-maskable-512.png", "512x512", "image/png", "maskable"),
+    ])
+    for src, sizes, _, _ in iconos:
+        icono = Entorno(tmp_path).cliente.get(src)
+        assert icono.status_code == 200 and icono.headers["content-type"] == "image/png"
+        assert "x".join(map(str, _tamano_png(icono.content))) == sizes
 
 
-@pytest.mark.parametrize("fichero, lado", [("icono-180.png", 180), ("icono-512.png", 512), ("icono-32.png", 32)])
-def test_iconos_png(tmp_path, fichero, lado):  # R13
+ICONOS_VIEJOS = ("icono.svg", "icono-32.png", "icono-180.png", "icono-512.png")
+
+
+@pytest.mark.parametrize("fichero, lado", [("icono-app-32.png", 32), ("icono-app-180.png", 180),
+                                           ("icono-app-192.png", 192), ("icono-app-512.png", 512),
+                                           ("icono-app-maskable-512.png", 512)])
+def test_iconos_png(tmp_path, fichero, lado):  # R13 · unit 118 (R1)
     r = Entorno(tmp_path).cliente.get(f"/static/{fichero}")
     assert r.status_code == 200
     assert r.headers["content-type"] == "image/png"
     assert _tamano_png(r.content) == (lado, lado)
 
 
-def test_icono_svg(tmp_path):  # R13
-    r = Entorno(tmp_path).cliente.get("/static/icono.svg")
-    assert r.status_code == 200
-    assert r.headers["content-type"].startswith("image/svg+xml")
+@pytest.mark.parametrize("fichero", ICONOS_VIEJOS)
+def test_los_iconos_viejos_ya_no_estan(tmp_path, fichero):  # unit 118 (R4)
+    assert Entorno(tmp_path).cliente.get(f"/static/{fichero}").status_code == 404
 
 
 def test_el_cascaron_guarda_lo_nuevo_con_otra_version(tmp_path):  # R13
@@ -199,8 +213,11 @@ def test_el_cascaron_guarda_lo_nuevo_con_otra_version(tmp_path):  # R13
     version = re.search(r'const VERSION = "([^"]+)"', sw)
     assert version and version.group(1) != "tridata-cascaron-v1"
     rutas = set(re.findall(r"\"([^\"]+)\"", re.search(r"const CASCARON = \[(.*?)\];", sw, re.S).group(1)))
-    for nueva in ("/static/peso.js", "/static/manifest.json", "/static/icono.svg", "/static/icono-32.png",
-                  "/static/icono-180.png", "/static/icono-512.png", "/ajustes", "/static/ajustes.js"):
+    for nueva in ("/static/peso.js", "/static/manifest.json", "/ajustes", "/static/ajustes.js",
+                  # unit 118 (R4): the new icons, and none of the old ones
+                  "/static/icono-app-32.png", "/static/icono-app-180.png", "/static/icono-app-192.png",
+                  "/static/icono-app-512.png", "/static/icono-app-maskable-512.png"):
         assert nueva in rutas
+    assert not rutas & {f"/static/{viejo}" for viejo in ICONOS_VIEJOS}
     for ruta in rutas:
         assert cliente.get(ruta).status_code == 200

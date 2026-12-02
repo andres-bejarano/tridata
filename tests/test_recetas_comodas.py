@@ -330,19 +330,26 @@ def test_sw_no_sigue_en_la_version_del_icono_de_neon():  # R2 (084): the phone m
     assert version != "tridata-cascaron-v15"
 
 
-# sha256 of `.runtime/084-icono-foto/iconos/*` (Andrés's photo running in front of the town hall, bib 437;
-# unit 084, chosen by Andrés on 2026-11-14 — replaces variant E «Neón en la Concha» of 2026-10-21)
-ICONO_FOTO = {"icono.svg": "6d2c4120b2c533f19ab62aaef8f3c63d7cde92dbdffaaa88f31938f9f82a11e7",
-              "icono-32.png": "7d3817532279a3fb08bdd4018ec5d345c4cf3bff3feb50c135bcf74c70e24846",
-              "icono-180.png": "036e0048f2c83932d898c3ec1f0815fd643b673e91cde815368d9cb23b25afde",
-              "icono-512.png": "3c2eeafe51e11c7b4145e33383fb9795e585e3c307abbda25220810f0da7a0ef"}
+def test_sw_no_sigue_en_la_version_del_icono_de_la_foto():  # R4 (118): the phone must fetch the illustrated icon
+    version = re.search(r'const VERSION = "([^"]+)"', (ESTATICOS / "sw.js").read_text(encoding="utf-8")).group(1)
+    assert version == "tridata-cascaron-v19"
 
 
-@pytest.mark.parametrize("fichero", sorted(ICONO_FOTO))
-def test_el_icono_es_la_foto_elegida(fichero):  # R1 (084)
-    assert hashlib.sha256((ESTATICOS / fichero).read_bytes()).hexdigest() == ICONO_FOTO[fichero]
+# sha256 of `.runtime/118-icono-ilustrado-android/iconos/*` (Andrés's illustration running in front of the town
+# hall, bib 437, with the swim/bike/run silhouettes; unit 118, 2026-12-02 — replaces the photo of the 084).
+# New names so no cache (browser, service worker, Android) keeps serving the old one.
+ICONO_ILUSTRADO = {"icono-app-32.png": "376645e86d0dce5003d42fcaec417eaad8574c83e0e26da3bf173ef5a56c8bfd",
+                   "icono-app-180.png": "3d17e40706dd4877f2516065d60677a1913f9ec423aaf50c48c260c87c160281",
+                   "icono-app-192.png": "689b31499cddfc238dbb07f120cefc704fc961a3046a72d32e827b7e4bd09637",
+                   "icono-app-512.png": "0f6bd33b976655907f4b9118ac57156a04ae0202b43cbfa1500ee8ee1444180f",
+                   "icono-app-maskable-512.png": "4d50f0660f274af7f2589424236f5daf1a1317bdb3e76e402c5245544e09913e"}
 
 
-def test_el_icono_svg_lleva_la_foto():  # R1 (084): the main icon embeds the photo, not the neon vectors
-    svg = (ESTATICOS / "icono.svg").read_text(encoding="utf-8")
-    assert "<image" in svg and "data:image/jpeg;base64" in svg
+@pytest.mark.parametrize("fichero", sorted(ICONO_ILUSTRADO))
+def test_el_icono_es_la_ilustracion_elegida(fichero):  # R1 (118)
+    assert hashlib.sha256((ESTATICOS / fichero).read_bytes()).hexdigest() == ICONO_ILUSTRADO[fichero]
+
+
+@pytest.mark.parametrize("fichero", ["icono.svg", "icono-32.png", "icono-180.png", "icono-512.png"])
+def test_los_iconos_de_la_foto_ya_no_estan(fichero):  # R4 (118)
+    assert not (ESTATICOS / fichero).exists()

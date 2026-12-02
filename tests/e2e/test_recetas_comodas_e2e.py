@@ -176,10 +176,9 @@ def test_kcal_a_mano_en_hoy(servidor, abrir, capturar, oscuro):  # R5, R7, R9c �
 # Unit 080 (S-6): the walk of «kcal a mano» and kcal/100 g in the review went with the box to write or dictate.
 
 
-def test_el_icono_nuevo(servidor, abrir, capturar):  # R8 (010 R13)
-    p = abrir(servidor, "/static/icono-512.png")
+@pytest.mark.parametrize("fichero", ["icono-app-512", "icono-app-maskable-512"])
+def test_el_icono_nuevo(servidor, abrir, capturar, fichero):  # R8 (010 R13) · unit 118 (R1)
+    p = abrir(servidor, f"/static/{fichero}.png")
     tam = p.evaluate("() => { const i = document.querySelector('img'); return [i.naturalWidth, i.naturalHeight]; }")
     assert tam == [512, 512]
-    capturar(p, "icono-512")
-    p = abrir(servidor, "/static/icono.svg")
-    capturar(p, "icono-svg")
+    capturar(p, fichero)

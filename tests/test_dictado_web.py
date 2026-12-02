@@ -34,8 +34,10 @@ def test_sw_en_la_raiz_sin_cache_y_solo_el_cascaron(cliente):  # R7
     rutas = re.findall(r"\"([^\"]+)\"", lista.group(1))
     assert set(rutas) == {"/", "/static/app.js", "/static/estilos.css",
                           # unit 010 (R13): the weight tab, the icon, the manifest and the settings page
-                          "/static/peso.js", "/static/manifest.json", "/static/icono.svg", "/static/icono-32.png",
-                          "/static/icono-180.png", "/static/icono-512.png", "/ajustes", "/static/ajustes.js",
+                          "/static/peso.js", "/static/manifest.json", "/ajustes", "/static/ajustes.js",
+                          # unit 118: the illustrated icon under new names (the photo of the 084 is gone)
+                          "/static/icono-app-32.png", "/static/icono-app-180.png", "/static/icono-app-192.png",
+                          "/static/icono-app-512.png", "/static/icono-app-maskable-512.png",
                           "/static/recetas.js",  # unit 011: the Recetas tab
                           "/static/balance.js", "/static/grafica.js",  # unit 017: the Balance tab and its chart
                           "/static/buscador.js",  # unit 019: picking from what is saved

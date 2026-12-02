@@ -74,6 +74,16 @@ Unit 130 (R-405, C-511): each day of GET /api/plan/semana/N also brings `lectura
 its order (the sessions stay as they were): {partes, tira} of `lectura(bloques)`, its blocks with the repetitions
 grouped and the strip of colours by zone that Fitness › Plan paints.
 
+Unit 132 (REC-69, R-407, C-514, C-519): the athlete's own events of a day (`plan.eventos`). Each day of GET
+/api/plan/semana/N also brings `eventos`, ordered by hour (the all-day ones first): [{id, titulo, inicio, fin, nota,
+carrera}] (`inicio`/`fin` «HH:MM» or None: all day).
+    POST /api/plan/evento/anadir      {id, fecha, titulo, inicio, fin, nota?, carrera?}: an event that day (`inicio` and
+                                      `fin` empty: all day; `carrera` the name of a race of plan `id`, empty: none)
+    POST /api/plan/evento/cambiar     {id, evento, fecha, titulo, inicio, fin, nota?, carrera?}: that event says that now
+    POST /api/plan/evento/quitar      {id, evento}: out of the app (and of Google in the pass it wakes, 062)
+                                      The three answer like GET /api/plan with plan `id`; 400 with why (an empty title,
+                                      an end before the start, a race not of the plan), 404 without that plan or event
+
 Unit 080: importing a .md (/api/plan/importar, /api/plan/confirmar) called the AI and is gone: the coach imports it
 from the PC. Nothing here logs a text of the plan (R9).
 """
@@ -93,7 +103,7 @@ from starlette.routing import Route
 
 from ..nutricion.ajustes import Ajustes
 from ..nutricion.asistente import CAMBIADO, Cambiado, Contexto, NoValida, TarjetaMal, confirmar, descartar
-from ..plan import ABIERTA, CONSERVA, Planes, semanas
+from ..plan import ABIERTA, CONSERVA, Planes, eventos, semanas
 from ..plan.acciones import tarjeta_garmin
 from ..plan.markdown import escribir
 from ..plan.reloj import GarminNoLlega, NoTraducible, fit_local, quitar
@@ -103,6 +113,7 @@ log = logging.getLogger(__name__)
 
 MANDAR_A_GARMIN = "mandar_a_garmin"  # the only card the app still confirms (unit 080)
 NO_ESTA = "Ese plan ya no está."
+EVENTO_NO_ESTA = "Ese evento ya no está."
 AVISO_AJUSTES = "Carrera guardada. También la he cambiado en Ajustes, con sus mismos días de mantenimiento."
 
 
@@ -308,6 +319,12 @@ def rutas(planes: Planes, store: DataStore | None, ajustes: Ajustes, contexto: C
                 if r["hora"]:
                     sesion["hora"] = r["hora"]
             dia["lectura"] = [lectura(s["bloques"]) for s in dia["sesiones"]]  # unit 130: beside, in its order
+        propios: dict[str, list[dict[str, Any]]] = {}  # unit 132 (R-407): the own events of each day, by hour
+        for e in eventos.leer(planes._db_path, date.fromisoformat(vista["desde"]), date.fromisoformat(vista["hasta"])):
+            propios.setdefault(e["fecha"], []).append({k: e[k] for k in ("id", "titulo", "inicio", "fin", "nota",
+                                                                          "carrera")})
+        for dia in vista["dias"]:
+            dia["eventos"] = propios.get(dia["fecha"], [])
         return vista
 
     async def ver_semana(request: Request) -> Response:
@@ -552,6 +569,30 @@ def rutas(planes: Planes, store: DataStore | None, ajustes: Ajustes, contexto: C
     async def borrar_fase(request: Request) -> Response:
         return await _del_plan(request, lambda c, i: planes.borrar_fase(_de_fase(c, i)), "Esa fase ya no está en el plan.")
 
+    # -- unit 132: the own events of a day ------------------------------------------------------------------------------
+
+    def _datos_evento(cuerpo: dict, ident: int) -> dict[str, Any]:
+        return {"fecha": _texto(cuerpo, "fecha"), "titulo": _texto(cuerpo, "titulo"), "inicio": _texto(cuerpo, "inicio"),
+                "fin": _texto(cuerpo, "fin"), "nota": _texto(cuerpo, "nota"), "plan_id": ident,
+                "carrera": _texto(cuerpo, "carrera")}
+
+    def _evento_de(cuerpo: dict) -> int:
+        valor = cuerpo.get("evento")
+        if not isinstance(valor, int) or isinstance(valor, bool) or eventos.evento(planes._db_path, valor) is None:
+            raise LookupError(valor)
+        return valor
+
+    async def anadir_evento(request: Request) -> Response:
+        return await _del_plan(request, lambda c, i: eventos.anadir(planes._db_path, _datos_evento(c, i), ahora()),
+                               NO_ESTA)
+
+    async def cambiar_evento(request: Request) -> Response:
+        return await _del_plan(request, lambda c, i: eventos.cambiar(planes._db_path, _evento_de(c), _datos_evento(c, i)),
+                               EVENTO_NO_ESTA)
+
+    async def quitar_evento(request: Request) -> Response:
+        return await _del_plan(request, lambda c, i: eventos.quitar(planes._db_path, _evento_de(c)), EVENTO_NO_ESTA)
+
     def _incidencias(plan: dict | None) -> dict[str, Any]:
         if plan is None:
             return {"plan": None, "incidencias": []}
@@ -661,6 +702,9 @@ def rutas(planes: Planes, store: DataStore | None, ajustes: Ajustes, contexto: C
         Route("/api/plan/fase/anadir", anadir_fase, methods=["POST"]),
         Route("/api/plan/fase/cambiar", cambiar_fase, methods=["POST"]),
         Route("/api/plan/fase/borrar", borrar_fase, methods=["POST"]),
+        Route("/api/plan/evento/anadir", anadir_evento, methods=["POST"]),
+        Route("/api/plan/evento/cambiar", cambiar_evento, methods=["POST"]),
+        Route("/api/plan/evento/quitar", quitar_evento, methods=["POST"]),
         Route("/api/plan/incidencias", ver_incidencias),
         Route("/api/plan/incidencia/{id:int}/cerrar", cerrar_incidencia, methods=["POST"]),
     ]

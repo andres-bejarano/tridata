@@ -125,6 +125,12 @@ metrics, sleep, HRV, training load) of one triathlete.
   import a plan .md, give it in its parts to preparar_plan and, with their
   «sí», importar_plan. Weeks, phases and sessions of any plan, and the
   strategy of a race to the watch: preparar_cambio with its plan.
+- The athlete's own events of a day (the trip to a race: a bus, the
+  boarding, a flight) are in `eventos` of get_contexto (today to 14
+  days). Add, change or remove one with preparar_cambio (evento_anadir,
+  evento_cambiar, evento_quitar) and, with their «sí», hacer_cambio: the
+  app shows it in its day of the plan and puts it in their calendar
+  «TriData».
 - To read a new medical PDF, log with their recipes or
   see the profile of a route:
   get_analiticas_pendientes / preparar_transcripcion /
@@ -420,7 +426,8 @@ def _tools_del_equipo(server: MCPServer, equipo: Equipo) -> None:
         `anteriores` (the same race in other years: id, date, km, time and pace). The laps are not here: before
         judging a training or a race, open its laps with get_activity, and before talking about a race look at its
         `anteriores` (and their laps) and the `comparativa`. Unit 115: only the plan in course is here; any other
-        plan, with get_plan. Read-only."""
+        plan, with get_plan. Unit 132: `eventos`, the athlete's own events of today to 14 days ahead (the trip to a race),
+        with their id, hours, note and race. Read-only."""
         return texto_contexto(equipo)
 
     papeles = f"papel: who you are, one of {', '.join(PAPELES_PC)}."

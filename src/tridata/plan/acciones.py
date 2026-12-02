@@ -1084,7 +1084,7 @@ _SESION = ("texto: «título | bloque | bloque…», cada bloque como lo lee su 
 
 # unit 048: two sessions the same day can have the same title, so the one meant goes by its id
 # unit 076: the hour Andrés says, in words (G-38)
-_HORA = ("hora: la hora de empezar solo si Andrés la dice, en HH:MM de veinticuatro horas (las ocho de la tarde son "
+_HORA = ("hora: la hora de empezar solo si el atleta la dice, en HH:MM de veinticuatro horas (las ocho de la tarde son "
          "las veinte, dos puntos, cero cero); si no la dice, null, y al cambiar una sesión se queda la que tenía")
 
 _OBJETO = ("objeto: si ese día hay varias sesiones, su id tal como viene en esa sesión de \"plan\" (con # delante) o "
@@ -1141,14 +1141,14 @@ ACCIONES = [
            "carrera; campo: cómo partirla, tramos (los de la estrategia, y si no lo dice), km o minutos; valor: cada "
            f"cuántos km o minutos, o null con tramos; {_PLAN}.",
            _proponer_al_reloj, _rehacer_al_reloj, _aplicar_al_reloj),
-    Accion("abrir_incidencia", "abrir una incidencia en el plan en curso cuando Andrés cuenta una molestia, un dolor o "
+    Accion("abrir_incidencia", "abrir una incidencia en el plan en curso cuando el atleta cuenta una molestia, un dolor o "
            "un problema físico (sobrecarga, rampas…); pregúntale antes lo que falte. objeto: la zona (p. ej. tobillo); "
            "campo: el lado y la parte (p. ej. derecho, lateral), o null; desde: desde qué día lo nota, o null si es de "
            f"hoy; texto: qué pasó, en sus palabras; {_PLAN}.", _proponer_abrir, _rehacer_abrir, _aplicar_abrir),
     Accion("anadir_visita", "añadir a una incidencia abierta lo que le dijo el fisio o el médico en una visita. objeto: "
            "la zona de la incidencia, o null si solo hay una abierta; campo: quién (fisio, médico…); dia: el día de la "
            "visita, o null si es hoy; texto: qué le dijo.", _proponer_visita, _rehacer_visita, _aplicar_visita),
-    Accion("cerrar_incidencia", "cerrar una incidencia abierta cuando Andrés dice que ya está bien, con la lección que "
+    Accion("cerrar_incidencia", "cerrar una incidencia abierta cuando el atleta dice que ya está bien, con la lección que "
            "se lleva. objeto: la zona de la incidencia, o null si solo hay una abierta; texto: la lección.",
            _proponer_cerrar, _rehacer_cerrar, _aplicar_cerrar),
     Accion("nota_del_dia", "apuntar cómo fue un entreno o un día (sensaciones, pulso alto para el ritmo, piernas "
@@ -1156,7 +1156,7 @@ ACCIONES = [
            "el día, o null si es hoy; texto: la nota, en sus palabras.",
            _proponer_nota_dia, _rehacer_nota_dia, _aplicar_nota_dia),
     Accion("guardar_estrategia", "guardar en una carrera de un plan la estrategia por tramos que le has "
-           "propuesto con una ruta adjunta, cuando Andrés la quiere. objeto: el nombre de la carrera; texto: «tramo | "
+           "propuesto con una ruta adjunta, cuando el atleta la quiere. objeto: el nombre de la carrera; texto: «tramo | "
            "tramo | gel: …», cada tramo empezando por sus km («km», el primero, un guion y el último), su terreno, su "
            "ritmo («a» y los minutos y segundos por km separados por dos puntos) o «por esfuerzo», y su tiempo de "
            "paso («paso» y el tiempo desde la salida), para que luego pueda ir a su reloj con estrategia_al_reloj, y "

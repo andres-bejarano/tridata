@@ -254,7 +254,7 @@ def test_las_herramientas_piden_el_si(mundo):  # R1: the same rule of the «sí�
     for nombre in ("apuntar_toma", "apuntar_leche_cafes"):
         t = tools[nombre]
         assert not t.annotations.read_only_hint
-        assert "«sí»" in t.description and "Andrés" in t.description and "Hecho" in t.description
+        assert "«sí»" in t.description and "the athlete" in t.description and "Andrés" not in t.description and "Hecho" in t.description
     assert set(tools["apuntar_toma"].input_schema["required"]) == {"papel", "dia", "tomas"}
     assert set(tools["apuntar_leche_cafes"].input_schema["required"]) == {"papel", "dia", "ml"}
     comida = tools["apuntar_comida"]

@@ -43,7 +43,8 @@ def test_los_km_de_la_semana(servidor, abrir, capturar, oscuro):  # R5
     expect(semanas.nth(0)).not_to_contain_text(" km ·")
 
     # a week added with its km
-    p.locator("#plan-anadir-semana").click()
+    p.get_by_role("button", name="Más acciones del plan").click()  # unit 130: in «⋯»
+    p.locator("#plan-menu #plan-anadir-semana").click()
     form = p.locator("#plan-anadir-semana-form")
     form.locator("input[name=semana-previsto]").fill("5:30")
     form.locator("input[name=semana-km]").fill("45,5")
@@ -54,6 +55,7 @@ def test_los_km_de_la_semana(servidor, abrir, capturar, oscuro):  # R5
 
     # changed from «Cambiar semana»: its form brings the km it has
     semanas.nth(1).click()
+    p.get_by_role("button", name="Acciones de la semana").click()  # unit 130: in «⋯»
     p.locator("#plan-cambiar-semana").click()
     km = p.locator("#plan-cambiar-semana-form input[name=semana-km]")
     expect(km).to_have_value("40")

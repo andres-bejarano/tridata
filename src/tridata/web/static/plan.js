@@ -15,28 +15,36 @@
 // (GET /api/plan/sesion/ID.fit, the same session as a FIT file).
 // Unit 048: a day with two or more sessions shows one row per session (its title, only its blocks and its «Mandar a
 // mi Garmin»); with one, as before. An incident of the .md, whose state is not known, says «DEL PLAN · 23/9».
-// Unit 044 (REC-24): «⚠️ Incidencias (N)» opens Fitness › Plan › Incidencias (GET /api/plan/incidencias): the open
+// Unit 044 (REC-24): «Incidencias» opens Fitness › Plan › Incidencias (GET /api/plan/incidencias): the open
 // ones first, with since when, what happened, the visits to the physio or the doctor and the lesson; an open one is
 // closed by hand with «Cerrar con lección…» (POST /api/plan/incidencia/ID/cerrar). Opening one or adding a visit is
 // asked to the coach (unit 080). Each day of a week shows its notes («📝 FC alta para el ritmo»).
-// Unit 059: a race that was run says its time and km from Garmin unless Andrés wrote his own, and «Editar» opens, in
+// Unit 059: a race that was run says its time and km from Garmin unless Andrés wrote his own, and tapping it opens, in
 // its row, its name, date, target and time (POST /api/plan/carrera).
-// Unit 063: plans by hand. «➕ Nuevo plan» asks the name of the plan and its main race
-// (POST /api/plan/nuevo); the header renames the plan (POST /api/plan/ID/renombrar) or deletes it after a confirm()
+// Unit 063: plans by hand. «Nuevo plan» asks the name of the plan and its main race
+// (POST /api/plan/nuevo); the plan is renamed (POST /api/plan/ID/renombrar) or deleted after a confirm()
 // with its name (POST /api/plan/ID/borrar, then the current plan). «➕ Añadir carrera» under the races
 // (POST /api/plan/carrera/anadir); the form of a race also has «Hacer principal», «Pasar a otro plan» (a select with
 // the other plans) and «Quitar del plan» (with a confirm()): /api/plan/carrera/{principal,mover,quitar}. A plan
 // without a main race says «Sin carrera principal».
 // Unit 067 (REC-30): the plan by hand, saved at once (no card). In a week, each day of today or to come has
-// «➕ Añadir sesión» (title and blocks, one line per block: POST /api/plan/sesion/anadir); each session «Cambiar»
+// «Añadir sesión» (title and blocks, one line per block: POST /api/plan/sesion/anadir); each session «Editar»
 // (/sesion/cambiar), «Mover» (choose the day: /sesion/mover, the same session in its row, so Google Calendar keeps one
 // event) and «Borrar» after a confirm() (/sesion/borrar; if it was in Garmin and Garmin fails, «… sigue en tu reloj»).
 // A session of a day that is over only has «Mover» (to today or a day to come). The week has «Cambiar semana» and
-// «Borrar semana» (its confirm() says how many sessions go with it); the plan «➕ Añadir semana» (also an empty plan)
-// and «➕ Añadir fase» (name and weeks from–to, /api/plan/fase/*), and each phase is a header over its weeks with
+// «Borrar semana» (its confirm() says how many sessions go with it); the plan «Añadir semana» (also an empty plan)
+// and «Añadir fase» (name and weeks from–to, /api/plan/fase/*), and each phase is a header over its weeks with
 // «Editar» (rename, other weeks, «Borrar fase»: its weeks stay).
 // Unit 076 (R-218): adding or changing a session also takes its hour (optional, «HH:MM»; empty removes it), and a
 // session with one is shown «20:00 · Rodaje»; the server says how it goes if it is not an hour («25:00»).
+// Unit 130 (REC-68, R-403..R-406): the look of the approved mock-ups. The plan: a drop-down with every plan and «⋯»
+// with its actions (Cambiar nombre, Bajar .md, Nuevo plan, Añadir semana, Añadir fase, Incidencias, Borrar plan in
+// red); the card of the plan (the week in course, the days to the main race, the hours done of the planned); the races
+// in compact rows; the weeks in a chart of planned against done and a short list (today's and 4 near, «Ver las N
+// semanas»). A week: three figures, and one card per day with its date in a box, the strip of colours by zone and the
+// blocks with their repetitions grouped (`lectura` of GET /api/plan/semana/N), its state and «⋯» with Mover, Editar,
+// Mandar al Garmin, Borrar and Añadir sesión. «Mandar a mi Garmin» stays at sight too while it is not in the watch,
+// and the open incidents too («⚠️ Incidencias (N)» on the card of the plan). Never a «null»: no empty child is added.
 
 import { filaVuelta } from "./fitness.js"; // unit 107: the laps painted as in Fitness
 
@@ -44,17 +52,29 @@ const $ = (id) => document.getElementById(id);
 const enteras = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 0, useGrouping: "always" });
 const unDecimal = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const DIAS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+const DIAS_LARGOS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"];
+const SVG = "http://www.w3.org/2000/svg";
+const CERCANAS = 5; // unit 130: the weeks of the short list, today's among them
 
 let api = null; // app.js's `api` (it keeps the «sin conexión» notice)
 let peticion = 0; // drops a late answer
 let planVisto = null; // id of the plan on screen (null: the one of the current objective)
 let ultimo = null; // the last answer of GET /api/plan
 let semanaVista = null; // n of the week on screen (unit 042: repainted after sending a session)
+let todasLasSemanas = false; // unit 130: «Ver las N semanas» pressed
 
 function el(etiqueta, props = {}, ...hijos) {
   const nodo = document.createElement(etiqueta);
   Object.assign(nodo, props);
   for (const hijo of hijos) if (hijo !== null && hijo !== undefined && hijo !== false) nodo.append(hijo);
+  return nodo;
+}
+
+function svg(etiqueta, atributos = {}, ...hijos) {
+  const nodo = document.createElementNS(SVG, etiqueta);
+  for (const [clave, valor] of Object.entries(atributos)) nodo.setAttribute(clave, String(valor));
+  for (const hijo of hijos) if (hijo) nodo.append(hijo);
   return nodo;
 }
 
@@ -68,7 +88,17 @@ function rango(desde, hasta) {
   const a = fecha(desde), b = fecha(hasta);
   return a.getUTCMonth() === b.getUTCMonth() ? `${a.getUTCDate()}–${diaMes(hasta)}` : `${diaMes(desde)}–${diaMes(hasta)}`;
 }
+// unit 130: «19 – 25 oct», «30 nov – 6 dic»
+const diaYMes = (iso) => { const d = fecha(iso); return `${d.getUTCDate()} ${MESES[d.getUTCMonth()]}`; };
+function rangoLargo(desde, hasta) {
+  const a = fecha(desde), b = fecha(hasta);
+  return a.getUTCMonth() === b.getUTCMonth() ? `${a.getUTCDate()} – ${diaYMes(hasta)}` : `${diaYMes(desde)} – ${diaYMes(hasta)}`;
+}
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+const unDia = 24 * 3600 * 1000;
+const diasHasta = (iso) => Math.round((fecha(iso) - fecha(ultimo?.hoy ?? iso)) / unDia);
+// «66 h» for the hours of a whole plan; under ten, as Andrés writes them
+const horas = (s) => (s >= 10 * 3600 ? `${Math.round(s / 3600)} h` : hm(s));
 
 export function iniciarPlan(opciones) {
   ({ api } = opciones);
@@ -86,6 +116,7 @@ function aviso(texto, reintentar = null) {
 
 function ver(cual) {
   cajaIncidencias();
+  cerrarMenu();
   for (const v of ["vista", "semana", "incidencias"]) $(`plan-${v}`).hidden = v !== cual;
   window.scrollTo(0, 0);
 }
@@ -104,7 +135,59 @@ export async function cargarPlan() {
   ver("vista");
 }
 
-// -- the plan ------------------------------------------------------------------------------------------------------
+// -- unit 130: «⋯» and its menu ------------------------------------------------------------------------------------
+// One open at a time; tapping an item or anywhere outside closes it. `items`: {texto, alHacer, id, clase, peligro,
+// enlace} (an `enlace` is a link that downloads); null ones are left out.
+
+let menuAbierto = null;
+
+function cerrarMenu() {
+  if (!menuAbierto) return;
+  menuAbierto.menu.hidden = true;
+  menuAbierto.boton.setAttribute("aria-expanded", "false");
+  menuAbierto = null;
+}
+
+document.addEventListener("click", (evento) => {
+  if (menuAbierto && !menuAbierto.caja.contains(evento.target)) cerrarMenu();
+});
+
+function menuAcciones(etiqueta, items, id = null) {
+  const menu = el("div", { className: "menu-acciones", hidden: true });
+  if (id) menu.id = id;
+  for (const item of items.filter(Boolean)) {
+    const clase = `item-menu${item.clase ? ` ${item.clase}` : ""}${item.peligro ? " peligro" : ""}`;
+    const nodo = item.enlace
+      ? el("a", { className: clase, href: item.enlace, download: "", textContent: item.texto })
+      : el("button", { type: "button", className: clase, textContent: item.texto });
+    if (item.id) nodo.id = item.id;
+    nodo.addEventListener("click", () => { cerrarMenu(); item.alHacer?.(); });
+    menu.append(nodo);
+  }
+  const boton = el("button", { type: "button", className: "mas", textContent: "⋯", ariaLabel: etiqueta });
+  boton.setAttribute("aria-haspopup", "true");
+  boton.setAttribute("aria-expanded", "false");
+  const caja = el("div", { className: "caja-menu" }, boton, menu);
+  boton.addEventListener("click", () => {
+    const abrir = menu.hidden;
+    cerrarMenu();
+    if (!abrir) return;
+    menu.hidden = false;
+    boton.setAttribute("aria-expanded", "true");
+    menuAbierto = { menu, boton, caja };
+  });
+  return caja;
+}
+
+// a form toggled from a menu or a button: shown, its first field focused
+function alternar(formulario, ...otros) {
+  formulario.hidden = !formulario.hidden;
+  for (const o of otros) if (o) o.hidden = true;
+  if (!formulario.hidden) {
+    formulario.querySelector("input, textarea")?.focus();
+    formulario.scrollIntoView({ block: "nearest" });
+  }
+}
 
 // -- unit 063: plans by hand -----------------------------------------------------------------------------------------
 
@@ -133,8 +216,8 @@ async function enviar(ruta, cuerpo, error, boton, alAcabar = null) {
   pintarPlan(datos);
 }
 
-// «➕ Nuevo plan»: its name and its main race (name, date, target); the plan is seen at once
-function nuevoPlan() {
+// «Nuevo plan»: its name and its main race (name, date, target); the plan is seen at once
+function formNuevoPlan() {
   const [nombre, lNombre] = campo("Nombre del plan", { type: "text", required: true, name: "plan-nombre", placeholder: "Medio ironman 2027" });
   const [carrera, lCarrera] = campo("Carrera principal", { type: "text", required: true, name: "carrera-nombre" });
   const [dia, lDia] = campo("Fecha de la carrera", { type: "date", required: true, name: "carrera-fecha" });
@@ -143,40 +226,34 @@ function nuevoPlan() {
   const guardar = el("button", { type: "submit", className: "principal", textContent: "Crear plan" });
   const formulario = el("form", { id: "plan-nuevo-form", className: "tarjeta cerrar-incid", hidden: true },
     el("strong", { textContent: "Nuevo plan" }), lNombre, lCarrera, lDia, lObjetivo, error, guardar);
-  formulario.style.flexBasis = "100%";
   formulario.addEventListener("submit", (evento) => {
     evento.preventDefault();
     enviar("/api/plan/nuevo", { nombre: nombre.value,
       carrera: { nombre: carrera.value, fecha: dia.value, objetivo: objetivo.value } }, error, guardar,
     (datos) => { planVisto = datos.plan?.id ?? null; });
   });
-  const boton = el("button", { type: "button", id: "plan-nuevo-boton", textContent: "➕ Nuevo plan",
-    onclick: () => { formulario.hidden = !formulario.hidden; if (!formulario.hidden) nombre.focus(); } });
-  return [boton, formulario];
+  return formulario;
 }
 
-// the header of a plan: rename it and «Borrar plan»
-function gestionPlan(plan) {
+// «Cambiar nombre» of the plan
+function formRenombrar(plan) {
   const [nombre, lNombre] = campo("Nombre del plan", { type: "text", required: true, value: plan.nombre, name: "plan-nombre" });
   const error = cajaError();
   const guardar = el("button", { type: "submit", className: "principal", textContent: "Guardar nombre" });
-  const formulario = el("form", { id: "plan-renombrar-form", className: "cerrar-incid", hidden: true }, lNombre, guardar);
+  const formulario = el("form", { id: "plan-renombrar-form", className: "tarjeta cerrar-incid", hidden: true },
+    lNombre, error, guardar);
   formulario.addEventListener("submit", (evento) => {
     evento.preventDefault();
     enviar(`/api/plan/${plan.id}/renombrar`, { nombre: nombre.value }, error, guardar);
   });
-  const renombrar = el("button", { type: "button", className: "enlace-boton", id: "plan-renombrar", textContent: "Cambiar nombre",
-    onclick: () => { formulario.hidden = !formulario.hidden; if (!formulario.hidden) nombre.focus(); } });
-  const borrar = el("button", { type: "button", className: "enlace-boton", id: "plan-borrar", textContent: "Borrar plan" });
-  borrar.style.color = "var(--peligro)";
-  borrar.addEventListener("click", async () => {
-    const seguro = window.confirm(`¿Borrar el plan «${plan.nombre}» entero? Se borran sus carreras, semanas, sesiones, notas e incidencias, y no se puede deshacer: si quieres guardarlo, «Bajar .md» antes. Garmin y lo que ya has hecho no se tocan.`);
-    if (!seguro) return;
-    await enviar(`/api/plan/${plan.id}/borrar`, {}, error, borrar, () => { planVisto = null; });
-  });
-  const caja = el("div", { className: "gestion-plan" }, filaAcciones(renombrar, borrar), formulario, error);
-  caja.style.margin = "0 4px 10px";
-  return caja;
+  return formulario;
+}
+
+// «Borrar plan», after a confirm() with its name
+async function borrarPlan(plan, error) {
+  const seguro = window.confirm(`¿Borrar el plan «${plan.nombre}» entero? Se borran sus carreras, semanas, sesiones, notas e incidencias, y no se puede deshacer: si quieres guardarlo, «Bajar .md» antes. Garmin y lo que ya has hecho no se tocan.`);
+  if (!seguro) return;
+  await enviar(`/api/plan/${plan.id}/borrar`, {}, error, null, () => { planVisto = null; });
 }
 
 // «➕ Añadir carrera» under the races of the plan seen
@@ -186,7 +263,7 @@ function anadirCarrera(plan) {
   const [objetivo, lObjetivo] = campo("Objetivo", { type: "text", name: "objetivo" });
   const error = cajaError();
   const guardar = el("button", { type: "submit", className: "principal", textContent: "Añadir carrera" });
-  const formulario = el("form", { id: "plan-anadir-carrera-form", className: "tarjeta cerrar-incid", hidden: true },
+  const formulario = el("form", { id: "plan-anadir-carrera-form", className: "cerrar-incid", hidden: true },
     lNombre, lDia, lObjetivo, error, guardar);
   formulario.addEventListener("submit", (evento) => {
     evento.preventDefault();
@@ -194,160 +271,162 @@ function anadirCarrera(plan) {
       error, guardar);
   });
   const boton = el("button", { type: "button", className: "enlace-boton", id: "plan-anadir-carrera", textContent: "➕ Añadir carrera",
-    onclick: () => { formulario.hidden = !formulario.hidden; if (!formulario.hidden) nombre.focus(); } });
+    onclick: () => alternar(formulario) });
   return el("div", { className: "anadir-carrera" }, boton, formulario);
 }
 
+// -- the plan (unit 130: drop-down, «⋯», its card, races and weeks) --------------------------------------------------
+
 function pintarPlan(datos) {
   ultimo = datos;
+  cerrarMenu();
   const caja = $("plan-vista");
   const plan = datos.plan;
   if (!plan) {
+    const formulario = formNuevoPlan();
     caja.replaceChildren(
       el("p", { className: "tarjeta plan-vacio", textContent: "Aún no tienes plan. Crea uno con su carrera principal, o pásale tu .md al coach y lo importa él." }),
-      el("div", { className: "acciones-plan" }, ...nuevoPlan()));
+      el("div", { className: "acciones-plan" },
+        el("button", { type: "button", id: "plan-nuevo-boton", textContent: "➕ Nuevo plan", onclick: () => alternar(formulario) }),
+        formulario));
     return;
   }
-  const cabecera = el("div", { className: "plan-cab" }, el("h2", { id: "plan-nombre", textContent: plan.nombre }));
-  if (datos.planes.length > 1) {
-    const elegir = el("select", { id: "plan-elegir", ariaLabel: "Cambiar de plan" },
-      ...datos.planes.map((p) => el("option", { value: String(p.id), textContent: p.en_curso ? `${p.nombre} (en curso)` : p.nombre,
-        selected: p.id === plan.id })));
-    elegir.addEventListener("change", () => { planVisto = Number(elegir.value); cargarPlan(); });
-    cabecera.append(elegir);
-  }
+  const renombrar = formRenombrar(plan);
+  const nuevo = formNuevoPlan();
+  const semanas = formsSemanas(plan);
+  const error = cajaError();
+  const formularios = [renombrar, nuevo, semanas.semana, semanas.fase];
+  const abrir = (f) => () => alternar(f, ...formularios.filter((o) => o !== f));
+  const menu = menuAcciones("Más acciones del plan", [
+    { texto: "Cambiar nombre", id: "plan-renombrar", alHacer: abrir(renombrar) },
+    { texto: "Bajar .md", id: "plan-bajar", enlace: `/api/plan/${plan.id}.md` },
+    { texto: "Nuevo plan", id: "plan-nuevo-boton", alHacer: abrir(nuevo) },
+    { texto: "Añadir semana", id: "plan-anadir-semana", alHacer: abrir(semanas.semana) },
+    semanas.fase ? { texto: "Añadir fase", id: "plan-anadir-fase", alHacer: abrir(semanas.fase) } : null,
+    { texto: plan.abiertas ? `Incidencias (${plan.abiertas})` : "Incidencias", id: "plan-menu-incidencias",
+      alHacer: () => abrirIncidencias(plan.id) },
+    { texto: "Borrar plan", id: "plan-borrar", peligro: true, alHacer: () => borrarPlan(plan, error) },
+  ], "plan-menu");
   caja.replaceChildren(...[
-    cabecera,
-    gestionPlan(plan),
+    el("div", { className: "plan-elige" }, selectorPlan(datos), menu),
+    el("div", { className: "formularios-plan" }, ...formularios.filter(Boolean), error),
+    tarjetaCurso(plan),
     plan.carreras.some((c) => c.principal) ? null
       : el("p", { id: "plan-sin-principal", className: "tarjeta suave", textContent: "Sin carrera principal: este plan no cuenta para el plan en curso. Elige una con «Hacer principal»." }),
-    plan.carreras.length
-      ? el("ul", { id: "plan-carreras", className: "tarjeta lista-plan" }, ...plan.carreras.map(filaCarrera))
-      : null,
-    anadirCarrera(plan),
-    el("h3", { className: "titulo-bloque titulo-semanas", textContent: "Semanas · previsto frente a hecho" }),
-    plan.semanas.length
-      ? el("ul", { id: "plan-semanas", className: "tarjeta lista-plan" }, ...filasSemanas(plan))
-      : el("p", { className: "tarjeta suave", textContent: "Este plan no tiene semanas." }),
-    gestionSemanas(plan),
+    tarjetaCarreras(plan),
+    tarjetaSemanas(plan),
     el("p", { className: "suave nota-plan", textContent: "Lo hecho sale de Garmin: tiempo en movimiento y km de carrera a pie. Bici, natación y gimnasio, dentro de cada semana." }),
-    el("div", { className: "acciones-plan" }, ...nuevoPlan(),
-      el("a", { id: "plan-bajar", className: "boton", href: `/api/plan/${plan.id}.md`, download: "", textContent: "📄 Bajar .md" }),
-      el("button", { type: "button", id: "plan-incidencias-boton", textContent: `⚠️ Incidencias${plan.abiertas ? ` (${plan.abiertas})` : ""}`,
-        onclick: () => abrirIncidencias(plan.id) }))].filter(Boolean));
+  ].filter(Boolean));
 }
 
-// -- unit 067: weeks and phases by hand ------------------------------------------------------------------------------
+// the drop-down: the name of the plan seen at sight, the native list of every plan over it
+function selectorPlan(datos) {
+  const plan = datos.plan;
+  const elegir = el("select", { id: "plan-elegir", ariaLabel: "Cambiar de plan" },
+    ...datos.planes.map((p) => el("option", { value: String(p.id), textContent: p.nombre, selected: p.id === plan.id })));
+  elegir.addEventListener("change", () => { planVisto = Number(elegir.value); cargarPlan(); });
+  return el("label", { className: "selector-plan" },
+    el("small", { className: "suave", textContent: datos.planes.find((p) => p.id === plan.id)?.en_curso ? "Plan en curso" : "Plan" }),
+    el("span", { className: "nombre-plan" }, el("span", { id: "plan-nombre", textContent: plan.nombre }),
+      el("span", { className: "flecha-select", ariaHidden: "true", textContent: "▾" })),
+    elegir);
+}
 
-const unDia = 24 * 3600 * 1000;
-const masDias = (iso, n) => new Date(fecha(iso).getTime() + n * unDia).toISOString().slice(0, 10);
-// «4:30» from seconds, as the week's planned time is typed
-const hmm = (s) => (s ? `${Math.floor(s / 3600)}:${String(Math.round((s % 3600) / 60)).padStart(2, "0")}` : "");
-
-// the weeks of the plan, each phase a header over its weeks
-function filasSemanas(plan) {
-  const fases = plan.fases ?? [];
-  const filas = [];
-  for (const s of plan.semanas) {
-    const fase = fases.find((f) => f.desde_n === s.n);
-    if (fase) filas.push(filaFase(plan, fase));
-    filas.push(filaSemana(s));
+// the card of the plan: the week in course, the days to the main race with its target, the hours done of the planned
+function tarjetaCurso(plan) {
+  const semanas = plan.semanas;
+  const hoy = ultimo?.hoy ?? "";
+  const i = semanas.findIndex((s) => s.hoy);
+  let cuando = "Sin semanas";
+  if (i >= 0) cuando = `En curso · semana ${i + 1} de ${semanas.length}`;
+  else if (semanas.length && hoy < semanas[0].desde) cuando = `Empieza el ${diaYMes(semanas[0].desde)}`;
+  else if (semanas.length) cuando = "Terminado";
+  const cab = el("div", { className: "cab-tarjeta" }, el("span", { className: "eb", textContent: cuando }),
+    semanas.length ? el("small", { className: "suave", textContent: rangoLargo(semanas[0].desde, semanas[semanas.length - 1].hasta) }) : null);
+  const caja = el("section", { id: "plan-curso", className: "tarjeta tarjeta-plan" }, cab);
+  const principal = plan.carreras.find((c) => c.principal && c.fecha);
+  if (principal && principal.fecha >= hoy) {
+    const dias = diasHasta(principal.fecha);
+    caja.append(el("div", { className: "cuenta-atras" },
+      el("span", { className: "cifra-grande", textContent: dias === 0 ? "Hoy" : plural(dias, "día", "días") }),
+      el("span", { textContent: `para ${principal.nombre}${principal.objetivo ? ` · objetivo ${principal.objetivo}` : ""}` })));
   }
-  return filas;
+  const previsto = semanas.reduce((t, s) => t + (s.previsto_s ?? 0), 0);
+  const hecho = semanas.reduce((t, s) => t + (s.hecho?.carrera.segundos ?? 0), 0);
+  const aPie = semanas.reduce((t, s) => t + (s.hecho?.carrera.km ?? 0), 0);
+  if (previsto) {
+    const barra = el("span", { className: "barra-curso", ariaHidden: "true" });
+    barra.append(el("span", { style: `width:${Math.round(Math.min(1, hecho / previsto) * 100)}%` }));
+    caja.append(barra, el("small", { className: "suave",
+      textContent: `Hecho ${horas(hecho)} de ~${horas(previsto)} previstas${aPie ? ` · ${enteras.format(Math.round(aPie))} km a pie` : ""}` }));
+  }
+  if (plan.abiertas) {
+    caja.append(el("button", { type: "button", id: "plan-incidencias-boton", className: "chip-incidencias",
+      textContent: `⚠️ Incidencias (${plan.abiertas})`, onclick: () => abrirIncidencias(plan.id) }));
+  }
+  return caja;
 }
 
-function filaFase(plan, f) {
-  const [nombre, lNombre] = campo("Nombre de la fase", { type: "text", required: true, value: f.nombre, name: "fase-nombre" });
-  const [desde, lDesde] = campo("Desde la semana", { type: "number", min: 1, required: true, value: String(f.desde_n), name: "fase-desde" });
-  const [hasta, lHasta] = campo("Hasta la semana", { type: "number", min: 1, required: true, value: String(f.hasta_n), name: "fase-hasta" });
-  const error = cajaError();
-  const guardar = el("button", { type: "submit", className: "principal", textContent: "Guardar fase" });
-  const borrar = el("button", { type: "button", className: "enlace-boton borrar-fase", textContent: "Borrar fase" });
-  borrar.style.color = "var(--peligro)";
-  borrar.addEventListener("click", () => {
-    if (window.confirm(`¿Borrar la fase «${f.nombre}»? Sus semanas se quedan en el plan.`)) {
-      enviar("/api/plan/fase/borrar", { id: plan.id, fase: f.id }, error, borrar);
+function tarjetaCarreras(plan) {
+  return el("section", { className: "tarjeta tarjeta-plan tarjeta-carreras" },
+    el("span", { className: "eb", textContent: "Carreras" }),
+    plan.carreras.length
+      ? el("ul", { id: "plan-carreras", className: "lista-carreras" }, ...plan.carreras.map(filaCarrera))
+      : el("p", { className: "suave", textContent: "Este plan aún no tiene carreras." }),
+    plan.carreras.length ? el("small", { className: "suave", textContent: "Toca una carrera para ver o cambiar su objetivo." }) : null,
+    anadirCarrera(plan));
+}
+
+// «38:10» or «1:23:50» in seconds (null if it is not a time)
+function segundosDe(tiempo) {
+  const partes = String(tiempo ?? "").split(":").map(Number);
+  if (partes.length < 2 || partes.some((n) => !Number.isFinite(n))) return null;
+  return partes.reduce((t, n) => t * 60 + n, 0);
+}
+
+// the right of a race: its result (✓), the days to it (★ for the main one), or its state
+function resultadoCarrera(c) {
+  const caja = el("span", { className: "resultado-carrera" });
+  const hoy = ultimo?.hoy ?? "";
+  if (c.estado.startsWith("✅")) {
+    const tiempo = c.resultado?.tiempo ?? c.estado.slice(1).trim();
+    caja.classList.add("bien");
+    caja.append(el("strong", { textContent: `✓ ${tiempo}` }));
+    const distancia = c.resultado?.km;
+    const s = segundosDe(tiempo);
+    if (distancia) {
+      caja.append(el("small", { className: "suave", textContent: s ? `${mmss(s / distancia)}/km` : km(distancia),
+        title: c.resultado?.origen === "garmin" ? "Tiempo y km de tu Garmin" : "" }));
     }
-  });
-  const formulario = el("form", { className: "cerrar-incid form-fase", hidden: true }, lNombre, lDesde, lHasta, error,
-    filaAcciones(guardar, borrar));
-  formulario.addEventListener("submit", (evento) => {
-    evento.preventDefault();
-    enviar("/api/plan/fase/cambiar", { id: plan.id, fase: f.id, nombre: nombre.value, desde: Number(desde.value),
-      hasta: Number(hasta.value) }, error, guardar);
-  });
-  const editar = el("button", { type: "button", className: "enlace-boton editar-fase", textContent: "Editar",
-    ariaLabel: `Editar la fase ${f.nombre}`, onclick: () => { formulario.hidden = !formulario.hidden; } });
-  const cab = el("div", {}, el("strong", { className: "nombre-fase", textContent: f.nombre }),
-    el("small", { className: "suave", textContent: ` · S${f.desde_n}–S${f.hasta_n}` }), " ", editar);
-  return el("li", { className: "fase-plan" }, cab, formulario);
-}
-
-// «➕ Añadir semana» and «➕ Añadir fase» under the weeks of the plan seen
-function gestionSemanas(plan) {
-  const ultima = plan.semanas[plan.semanas.length - 1];
-  const sigue = ultima ? masDias(ultima.hasta, 1) : (ultimo?.hoy ?? "");
-  const [n, lN] = campo("Número", { type: "number", min: 1, required: true, name: "semana-n",
-    value: String(ultima ? Math.max(...plan.semanas.map((s) => s.n)) + 1 : 1) });
-  const [desde, lDesde] = campo("Desde", { type: "date", required: true, name: "semana-desde", value: sigue });
-  const [hasta, lHasta] = campo("Hasta", { type: "date", required: true, name: "semana-hasta", value: sigue ? masDias(sigue, 6) : "" });
-  desde.addEventListener("change", () => { if (desde.value) hasta.value = masDias(desde.value, 6); });
-  const [previsto, lPrevisto] = campo("Previsto (h:mm)", { type: "text", name: "semana-previsto", placeholder: "4:30" });
-  const [kmSemana, lKm] = campoKm("");
-  const [clave, lClave] = campo("Sesiones clave", { type: "text", name: "semana-clave", placeholder: "series + tirada" });
-  const error = cajaError();
-  const guardar = el("button", { type: "submit", className: "principal", textContent: "Añadir semana" });
-  const formSemana = el("form", { id: "plan-anadir-semana-form", className: "tarjeta cerrar-incid", hidden: true },
-    lN, lDesde, lHasta, lPrevisto, lKm, lClave, error, guardar);
-  formSemana.addEventListener("submit", (evento) => {
-    evento.preventDefault();
-    enviar("/api/plan/semana/anadir", { id: plan.id, n: Number(n.value), desde: desde.value, hasta: hasta.value,
-      previsto: previsto.value, km: kmSemana.value, clave: clave.value }, error, guardar);
-  });
-  const botonSemana = el("button", { type: "button", className: "enlace-boton", id: "plan-anadir-semana", textContent: "➕ Añadir semana",
-    onclick: () => { formSemana.hidden = !formSemana.hidden; if (!formSemana.hidden) n.focus(); } });
-  const caja = el("div", { className: "anadir-carrera gestion-semanas" }, filaAcciones(botonSemana), formSemana);
-  if (!plan.semanas.length) return caja;
-
-  const [nombre, lNombre] = campo("Nombre de la fase", { type: "text", required: true, name: "fase-nombre", placeholder: "Base" });
-  const primera = Math.min(...plan.semanas.map((s) => s.n));
-  const [faseDesde, lFaseDesde] = campo("Desde la semana", { type: "number", min: 1, required: true, name: "fase-desde", value: String(primera) });
-  const [faseHasta, lFaseHasta] = campo("Hasta la semana", { type: "number", min: 1, required: true, name: "fase-hasta", value: String(primera) });
-  const errorFase = cajaError();
-  const guardarFase = el("button", { type: "submit", className: "principal", textContent: "Añadir fase" });
-  const formFase = el("form", { id: "plan-anadir-fase-form", className: "tarjeta cerrar-incid", hidden: true },
-    lNombre, lFaseDesde, lFaseHasta, errorFase, guardarFase);
-  formFase.addEventListener("submit", (evento) => {
-    evento.preventDefault();
-    enviar("/api/plan/fase/anadir", { id: plan.id, nombre: nombre.value, desde: Number(faseDesde.value),
-      hasta: Number(faseHasta.value) }, errorFase, guardarFase);
-  });
-  const botonFase = el("button", { type: "button", className: "enlace-boton", id: "plan-anadir-fase", textContent: "➕ Añadir fase",
-    onclick: () => { formFase.hidden = !formFase.hidden; if (!formFase.hidden) nombre.focus(); } });
-  caja.firstChild.append(botonFase);
-  caja.append(formFase);
+  } else if (c.fecha && c.fecha >= hoy) {
+    const dias = diasHasta(c.fecha);
+    caja.append(el("strong", { textContent: `${c.principal ? "★ " : ""}${dias === 0 ? "hoy" : `en ${dias} d`}` }));
+  } else {
+    caja.append(el("strong", { textContent: c.estado && c.estado !== "pendiente" ? c.estado : "sin resultado" }));
+  }
   return caja;
 }
 
 function filaCarrera(c) {
-  const hecho = c.estado.startsWith("✅");
-  const estado = c.principal && c.estado === "pendiente" ? "⭐" : c.estado;
-  const deGarmin = c.resultado?.origen === "garmin";
-  const editar = el("button", { type: "button", className: "enlace-boton editar-carrera", textContent: "Editar",
-    ariaLabel: `Editar ${c.nombre}` });
   const formulario = formCarrera(c);
-  editar.addEventListener("click", () => {
-    formulario.hidden = !formulario.hidden;
-    if (!formulario.hidden) formulario.querySelector("input").focus();
+  const d = c.fecha ? fecha(c.fecha) : null;
+  const boton = el("button", { type: "button", className: "fila-carrera editar-carrera", ariaLabel: `Editar ${c.nombre}`,
+    title: c.principal ? "Carrera principal" : "" },
+    el("span", { className: "fecha-carrera", ariaHidden: "true" },
+      el("b", { textContent: d ? String(d.getUTCDate()) : "—" }), d ? MESES[d.getUTCMonth()] : "sin fecha"),
+    el("span", { className: "cuerpo-carrera" },
+      el("strong", { textContent: c.nombre }),
+      c.principal || c.objetivo
+        ? el("small", { className: "suave", textContent: c.principal ? `principal${c.objetivo ? ` · ${c.objetivo}` : ""}` : `objetivo ${c.objetivo}` })
+        : null),
+    resultadoCarrera(c));
+  boton.setAttribute("aria-expanded", "false");
+  boton.addEventListener("click", () => {
+    alternar(formulario);
+    boton.setAttribute("aria-expanded", String(!formulario.hidden));
   });
-  return el("li", { className: "carrera-plan" },
-    el("div", {},
-      el("strong", { textContent: c.fecha ? `${c.nombre} · ${diaMes(c.fecha)}` : c.nombre }),
-      c.objetivo ? el("small", { className: "suave", textContent: `${c.principal ? "objetivo principal" : "objetivo"} ${c.objetivo}` }) : null,
-      deGarmin ? el("small", { className: "suave", textContent: "tiempo y km de tu Garmin" }) : null),
-    el("span", { className: `estado-carrera${hecho ? " bien" : ""}`, textContent: estado,
-      title: c.principal ? "Carrera principal" : (deGarmin ? "Según tu Garmin" : "") }),
-    editar,
+  return el("li", { className: `carrera-plan${c.principal ? " principal" : ""}` },
+    boton,
     c.estrategia?.length ? el("details", { className: "estrategia-carrera" },
       el("summary", { textContent: "Estrategia por tramos" }),
       el("ul", {}, ...c.estrategia.map((linea) => el("li", { textContent: linea })))) : null,
@@ -367,7 +446,6 @@ function formCarrera(c) {
   const guardar = el("button", { type: "submit", className: "principal", textContent: "Guardar carrera" });
   const formulario = el("form", { className: "cerrar-incid form-carrera", hidden: true },
     lNombre, lDia, lObjetivo, lTiempo, error, guardar, accionesCarrera(c, error));
-  formulario.style.flexBasis = "100%";
   formulario.addEventListener("submit", async (evento) => {
     evento.preventDefault();
     guardar.disabled = true;
@@ -410,6 +488,106 @@ function accionesCarrera(c, error) {
   return acciones;
 }
 
+// -- unit 067: weeks and phases by hand ------------------------------------------------------------------------------
+
+const masDias = (iso, n) => new Date(fecha(iso).getTime() + n * unDia).toISOString().slice(0, 10);
+// «4:30» from seconds, as the week's planned time is typed
+const hmm = (s) => (s ? `${Math.floor(s / 3600)}:${String(Math.round((s % 3600) / 60)).padStart(2, "0")}` : "");
+
+// the weeks seen in the short list: today's (or the first, or the last) and the near ones, CERCANAS in all
+function semanasCercanas(semanas) {
+  if (todasLasSemanas || semanas.length <= CERCANAS) return new Set(semanas.map((s) => s.n));
+  let i = semanas.findIndex((s) => s.hoy);
+  if (i < 0) i = (ultimo?.hoy ?? "") < semanas[0].desde ? 0 : semanas.length - 1;
+  const desde = Math.max(0, Math.min(i - Math.floor(CERCANAS / 2), semanas.length - CERCANAS));
+  return new Set(semanas.slice(desde, desde + CERCANAS).map((s) => s.n));
+}
+
+// the weeks of the plan, each phase a header over its weeks; only the near ones until «Ver las N semanas»
+function filasSemanas(plan) {
+  const fases = plan.fases ?? [];
+  const vistas = semanasCercanas(plan.semanas);
+  const filas = [];
+  for (const s of plan.semanas) {
+    const fase = fases.find((f) => f.desde_n === s.n);
+    if (fase) {
+      const fila = filaFase(plan, fase);
+      fila.hidden = !plan.semanas.some((x) => x.n >= fase.desde_n && x.n <= fase.hasta_n && vistas.has(x.n));
+      filas.push(fila);
+    }
+    const fila = filaSemana(s);
+    fila.hidden = !vistas.has(s.n);
+    filas.push(fila);
+  }
+  return filas;
+}
+
+function filaFase(plan, f) {
+  const [nombre, lNombre] = campo("Nombre de la fase", { type: "text", required: true, value: f.nombre, name: "fase-nombre" });
+  const [desde, lDesde] = campo("Desde la semana", { type: "number", min: 1, required: true, value: String(f.desde_n), name: "fase-desde" });
+  const [hasta, lHasta] = campo("Hasta la semana", { type: "number", min: 1, required: true, value: String(f.hasta_n), name: "fase-hasta" });
+  const error = cajaError();
+  const guardar = el("button", { type: "submit", className: "principal", textContent: "Guardar fase" });
+  const borrar = el("button", { type: "button", className: "enlace-boton borrar-fase", textContent: "Borrar fase" });
+  borrar.style.color = "var(--peligro)";
+  borrar.addEventListener("click", () => {
+    if (window.confirm(`¿Borrar la fase «${f.nombre}»? Sus semanas se quedan en el plan.`)) {
+      enviar("/api/plan/fase/borrar", { id: plan.id, fase: f.id }, error, borrar);
+    }
+  });
+  const formulario = el("form", { className: "cerrar-incid form-fase", hidden: true }, lNombre, lDesde, lHasta, error,
+    filaAcciones(guardar, borrar));
+  formulario.addEventListener("submit", (evento) => {
+    evento.preventDefault();
+    enviar("/api/plan/fase/cambiar", { id: plan.id, fase: f.id, nombre: nombre.value, desde: Number(desde.value),
+      hasta: Number(hasta.value) }, error, guardar);
+  });
+  const editar = el("button", { type: "button", className: "enlace-boton editar-fase", textContent: "Editar",
+    ariaLabel: `Editar la fase ${f.nombre}`, onclick: () => alternar(formulario) });
+  const cab = el("div", { className: "cab-fase" }, el("strong", { className: "nombre-fase", textContent: f.nombre }),
+    el("small", { className: "suave", textContent: ` · S${f.desde_n}–S${f.hasta_n}` }), " ", editar);
+  return el("li", { className: "fase-plan" }, cab, formulario);
+}
+
+// the forms of «Añadir semana» and «Añadir fase» (opened from «⋯»); {semana, fase} (fase null without weeks)
+function formsSemanas(plan) {
+  const ultima = plan.semanas[plan.semanas.length - 1];
+  const sigue = ultima ? masDias(ultima.hasta, 1) : (ultimo?.hoy ?? "");
+  const [n, lN] = campo("Número", { type: "number", min: 1, required: true, name: "semana-n",
+    value: String(ultima ? Math.max(...plan.semanas.map((s) => s.n)) + 1 : 1) });
+  const [desde, lDesde] = campo("Desde", { type: "date", required: true, name: "semana-desde", value: sigue });
+  const [hasta, lHasta] = campo("Hasta", { type: "date", required: true, name: "semana-hasta", value: sigue ? masDias(sigue, 6) : "" });
+  desde.addEventListener("change", () => { if (desde.value) hasta.value = masDias(desde.value, 6); });
+  const [previsto, lPrevisto] = campo("Previsto (h:mm)", { type: "text", name: "semana-previsto", placeholder: "4:30" });
+  const [kmSemana, lKm] = campoKm("");
+  const [clave, lClave] = campo("Sesiones clave", { type: "text", name: "semana-clave", placeholder: "series + tirada" });
+  const error = cajaError();
+  const guardar = el("button", { type: "submit", className: "principal", textContent: "Añadir semana" });
+  const semana = el("form", { id: "plan-anadir-semana-form", className: "tarjeta cerrar-incid", hidden: true },
+    el("strong", { textContent: "Añadir semana" }), lN, lDesde, lHasta, lPrevisto, lKm, lClave, error, guardar);
+  semana.addEventListener("submit", (evento) => {
+    evento.preventDefault();
+    enviar("/api/plan/semana/anadir", { id: plan.id, n: Number(n.value), desde: desde.value, hasta: hasta.value,
+      previsto: previsto.value, km: kmSemana.value, clave: clave.value }, error, guardar);
+  });
+  if (!plan.semanas.length) return { semana, fase: null };
+
+  const [nombre, lNombre] = campo("Nombre de la fase", { type: "text", required: true, name: "fase-nombre", placeholder: "Base" });
+  const primera = Math.min(...plan.semanas.map((s) => s.n));
+  const [faseDesde, lFaseDesde] = campo("Desde la semana", { type: "number", min: 1, required: true, name: "fase-desde", value: String(primera) });
+  const [faseHasta, lFaseHasta] = campo("Hasta la semana", { type: "number", min: 1, required: true, name: "fase-hasta", value: String(primera) });
+  const errorFase = cajaError();
+  const guardarFase = el("button", { type: "submit", className: "principal", textContent: "Añadir fase" });
+  const fase = el("form", { id: "plan-anadir-fase-form", className: "tarjeta cerrar-incid", hidden: true },
+    el("strong", { textContent: "Añadir fase" }), lNombre, lFaseDesde, lFaseHasta, errorFase, guardarFase);
+  fase.addEventListener("submit", (evento) => {
+    evento.preventDefault();
+    enviar("/api/plan/fase/anadir", { id: plan.id, nombre: nombre.value, desde: Number(faseDesde.value),
+      hasta: Number(faseHasta.value) }, errorFase, guardarFase);
+  });
+  return { semana, fase };
+}
+
 function hechoCorto(h) {
   if (!h) return el("span", { className: "hecho-semana suave", textContent: "—" });
   const c = h.carrera;
@@ -427,7 +605,7 @@ const hastaUnDecimal = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1
 const kmPrevistos = (n) => `${hastaUnDecimal.format(n)} km`; // «45 km», «45,5 km»
 
 function filaSemana(s) {
-  const titulo = `${rango(s.desde, s.hasta)}${s.hoy ? " · hoy" : ""}`;
+  const titulo = `${rangoLargo(s.desde, s.hasta)}${s.hoy ? " · esta semana" : ""}`;
   const previsto = [s.previsto_s ? `prev. ~${hm(s.previsto_s)}` : null,
     s.previsto_km !== undefined && s.previsto_km !== null ? kmPrevistos(s.previsto_km) : null, s.clave || null]
     .filter(Boolean).join(" · ");
@@ -438,7 +616,7 @@ function filaSemana(s) {
     el("span", { className: "n-semana", textContent: `S${s.n}` }),
     el("span", { className: "cuerpo-semana" },
       el("strong", { textContent: titulo }),
-      el("small", { className: "suave", textContent: previsto }),
+      previsto ? el("small", { className: "suave", textContent: previsto }) : null,
       marcas.length ? el("small", { className: "marca-semana", textContent: marcas.join(" · ") }) : null,
       barra(s)),
     hechoCorto(s.hecho));
@@ -454,11 +632,71 @@ function barra(s) {
   return caja;
 }
 
+// unit 130 (R-404): the hours of each week, planned (an outline) against done (filled); today's in orange
+function graficaSemanas(semanas) {
+  const ancho = 334, alto = 92, base = 76;
+  const paso = ancho / semanas.length;
+  const barra = Math.max(3, Math.min(16, paso * 0.7));
+  const tope = Math.max(1, ...semanas.map((s) => Math.max(s.previsto_s ?? 0, s.hecho?.carrera.segundos ?? 0)));
+  const alto_ = (seg) => Math.round((seg / tope) * (base - 6));
+  const dibujo = svg("svg", { id: "plan-grafica", class: "grafica-plan", viewBox: `0 0 ${ancho} ${alto}`, width: "100%",
+    role: "img", "aria-label": `Horas por semana, previstas frente a hechas, de la S${semanas[0].n} a la S${semanas[semanas.length - 1].n}` });
+  dibujo.append(svg("line", { x1: 0, y1: base, x2: ancho, y2: base, class: "eje-plan" }));
+  semanas.forEach((s, i) => {
+    const x = i * paso + (paso - barra) / 2;
+    const hoy = s.hoy ? " hoy" : "";
+    if (s.hecho) {
+      const h = alto_(s.hecho.carrera.segundos);
+      dibujo.append(svg("rect", { x, y: base - h, width: barra, height: h, rx: 2, class: `barra-hecho${hoy}` }));
+    }
+    if (s.previsto_s) {
+      const h = alto_(s.previsto_s);
+      dibujo.append(svg("rect", { x, y: base - h, width: barra, height: h, rx: 2, class: `barra-previsto${hoy}` }));
+    }
+  });
+  const centro = (i) => i * paso + paso / 2;
+  const etiquetas = [[0, `S${semanas[0].n}`]];
+  const i = semanas.findIndex((s) => s.hoy);
+  if (semanas.length > 2) etiquetas.push([Math.floor(semanas.length / 2), `S${semanas[Math.floor(semanas.length / 2)].n}`]);
+  if (semanas.length > 1) etiquetas.push([semanas.length - 1, `S${semanas[semanas.length - 1].n}`]);
+  if (i >= 0) {
+    for (let k = etiquetas.length - 1; k >= 0; k--) if (Math.abs(centro(etiquetas[k][0]) - centro(i)) < 26) etiquetas.splice(k, 1);
+    etiquetas.push([i, "hoy"]);
+  }
+  for (const [k, texto] of etiquetas) {
+    const x = Math.min(ancho - 10, Math.max(10, centro(k)));
+    const t = svg("text", { x, y: alto - 2, "text-anchor": "middle", class: `etiqueta-plan${texto === "hoy" ? " hoy" : ""}` });
+    t.textContent = texto;
+    dibujo.append(t);
+  }
+  return dibujo;
+}
+
+function tarjetaSemanas(plan) {
+  const caja = el("section", { className: "tarjeta tarjeta-plan tarjeta-semanas" },
+    el("div", { className: "cab-tarjeta" }, el("span", { className: "eb", textContent: "Semanas" }),
+      plan.semanas.length ? el("small", { className: "suave leyenda-plan" },
+        el("i", { className: "muestra-previsto", ariaHidden: "true" }), " previsto · ",
+        el("i", { className: "muestra-hecho", ariaHidden: "true" }), " hecho") : null));
+  if (!plan.semanas.length) {
+    caja.append(el("p", { className: "suave", textContent: "Este plan no tiene semanas." }));
+    return caja;
+  }
+  const lista = el("ul", { id: "plan-semanas", className: "lista-semanas" }, ...filasSemanas(plan));
+  caja.append(graficaSemanas(plan.semanas), lista);
+  if (plan.semanas.length > CERCANAS) {
+    caja.append(el("button", { type: "button", className: "ver-semanas-plan",
+      textContent: todasLasSemanas ? "Ver menos semanas" : `Ver las ${plan.semanas.length} semanas`,
+      onclick: () => { todasLasSemanas = !todasLasSemanas; pintarPlan(ultimo); } }));
+  }
+  return caja;
+}
+
 // -- one week ------------------------------------------------------------------------------------------------------
 
 function cabecera(titulo, alVolver) {
   return el("div", { className: "plan-cabecera" },
-    el("button", { type: "button", className: "flecha", ariaLabel: "Volver al plan", textContent: "◀", onclick: alVolver }),
+    el("button", { type: "button", className: "flecha", ariaLabel: "Volver al plan", textContent: "‹", onclick: alVolver }),
     el("h2", { textContent: titulo }));
 }
 
@@ -476,24 +714,43 @@ async function abrirSemana(n) {
   ver("semana");
 }
 
+// unit 130 (R-405): three figures on top — done (of the planned), the run, the others
+function cifrasSemana(s) {
+  const h = s.hecho;
+  const sesiones = s.dias.reduce((t, d) => t + d.sesiones.length, 0);
+  const cifra = (nombre, grande, pie) => el("div", { className: "cifra-semana-plan" },
+    el("small", { className: "suave", textContent: nombre }), el("span", { className: "cifra-grande", textContent: grande }),
+    el("small", { className: "suave", textContent: pie }));
+  if (!h) {
+    return el("div", { className: "cifras-semana-plan" },
+      cifra("Hecho", "—", s.previsto_s ? `de ~${hm(s.previsto_s)}` : "por empezar"),
+      cifra("Carrera", "—", "aún no ha empezado"), cifra("Otros", "—", "por empezar"));
+  }
+  const c = h.carrera;
+  const otros = h.bici.n + h.natacion.n + h.gimnasio.n;
+  return el("div", { className: "cifras-semana-plan" },
+    cifra("Hecho", c.segundos ? hm(c.segundos) : "0'", s.previsto_s ? `de ~${hm(s.previsto_s)}` : (s.hoy ? "hasta hoy" : "sin previsto")),
+    cifra("Carrera", unDecimal.format(c.km), sesiones ? `km · ${c.n} de ${sesiones}` : `km · ${plural(c.n, "salida", "salidas")}`),
+    cifra("Otros", String(otros), `${h.bici.n} bici · ${h.natacion.n} nado · ${h.gimnasio.n} gym`));
+}
+
+// what was planned and the marks of what was done, in one line (nothing if there is nothing to say)
 function resumenSemana(s) {
   const partes = [];
   const h = s.hecho;
-  if (s.previsto_s) partes.push(el("strong", { textContent: `Prevista ~${hm(s.previsto_s)}` }));
+  if (s.previsto_s) partes.push(`Prevista ~${hm(s.previsto_s)}`);
   if (s.previsto_km !== undefined && s.previsto_km !== null) partes.push(`${kmPrevistos(s.previsto_km)} previstos`);
-  if (h) {
-    const c = h.carrera;
-    const hasta = s.hoy ? "hecha hasta hoy" : "hecha";
-    partes.push(`${hasta} ${c.segundos ? hm(c.segundos) : "nada"}${c.km ? ` · ${km(c.km)}` : ""}`,
-      `bici ${h.bici.n}`, `natación ${h.natacion.n}`, `gimnasio ${h.gimnasio.n}`);
-    if (c.tiempo_total) partes.push("alguna sin tiempo en movimiento: cuenta su tiempo total");
-    if (h.fuente === "plan") partes.push("carrera según el plan");
-  } else {
-    partes.push("aún no ha empezado");
-  }
-  const p = el("p", { className: "tarjeta resumen-semana" });
-  partes.forEach((x, i) => { if (i) p.append(" · "); p.append(x); });
-  return p;
+  if (s.clave) partes.push(s.clave);
+  if (h?.carrera.tiempo_total) partes.push("alguna sin tiempo en movimiento: cuenta su tiempo total");
+  if (h?.fuente === "plan") partes.push("carrera según el plan");
+  return partes.length ? el("p", { className: "resumen-semana suave", textContent: partes.join(" · ") }) : null;
+}
+
+const ZONAS = [["z2", "suave (Z2)"], ["z3", "ritmo (Z3)"], ["z4", "fuerte (Z4)"], ["z5", "muy fuerte (Z5)"], ["rec", "recuperar"], ["sin", "sin zona"]];
+
+function leyendaZonas() {
+  return el("div", { className: "leyenda-zonas", ariaHidden: "true" },
+    ...ZONAS.map(([clase, texto]) => el("span", {}, el("i", { className: `muestra ${clase}` }), texto)));
 }
 
 function lineaHecha(a) {
@@ -507,31 +764,74 @@ function lineaHecha(a) {
   return [boton, detalle];
 }
 
+// unit 130 (R-405, R-406): the strip of colours, one stretch per block as long as it lasts, and the blocks with their
+// repetitions grouped (in bold); a block without pace nor zone is grey
+function tira(lect) {
+  if (!lect?.tira.length) return null;
+  return el("div", { className: "tira", ariaHidden: "true" },
+    ...lect.tira.map((t) => el("span", { className: t.zona ?? "sin", style: `flex-grow:${Math.max(1, t.s)}` })));
+}
+
+function bloques(s, lect) {
+  const partes = lect?.partes ?? s.bloques.map((b) => ({ texto: b, grupo: false }));
+  if (!partes.length) return null;
+  return el("ul", { className: "bloques" },
+    ...partes.map((p) => el("li", {}, p.grupo ? el("strong", { textContent: p.texto }) : p.texto)));
+}
+
 function filaDia(d) {
-  const nombre = DIAS[fecha(d.fecha).getUTCDay()];
+  const dia = fecha(d.fecha);
+  const nombre = DIAS[dia.getUTCDay()];
   const varias = d.sesiones.length > 1; // unit 048: one row per session, each with its blocks and its watch
-  const titulo = varias ? `${d.sesiones.length} sesiones` : (d.sesiones[0] ? conHora(d.sesiones[0]) : "sin sesión prevista");
-  const nodo = el("li", { className: `dia-plan ${d.estado}` },
-    el("strong", { textContent: `${nombre} ${diaMes(d.fecha)} · ${titulo}` }));
+  const titulo = varias ? `${d.sesiones.length} sesiones` : (d.sesiones[0] ? conHora(d.sesiones[0]) : "Descanso");
   const reloj = d.reloj ?? [];
+  const lecturas = d.lectura ?? [];
+  const cuerpo = el("div", { className: "cuerpo-dia" },
+    el("strong", { className: "titulo-dia" }, el("span", { className: "solo-lector", textContent: `${nombre} ${diaMes(d.fecha)} · ` }), titulo));
+  const debajo = el("div", { className: "debajo-dia" }); // the forms, the width of the card
+  const items = [];
+  const estado = d.sesiones.length && !d.actividades.length
+    ? { no_hecho: "✗ no hecho", hoy: "hoy: aún nada en Garmin" }[d.estado] : null;
+  const chipEstado = estado ? el("span", { className: `estado-dia ${d.estado}`, textContent: estado }) : null;
   if (varias) {
-    nodo.append(el("ul", { className: "sesiones-dia" }, ...d.sesiones.map((s, i) => el("li", { className: "sesion-plan" },
-      el("span", { className: "titulo-sesion", textContent: conHora(s) }),
-      s.bloques.length ? el("ul", { className: "bloques" }, ...s.bloques.map((b) => el("li", { textContent: b }))) : null,
-      reloj[i] ? filaReloj(d, reloj[i]) : null,
-      reloj[i] ? accionesSesion(d, s, reloj[i]) : null))));
+    cuerpo.append(el("ul", { className: "sesiones-dia" }, ...d.sesiones.map((s, i) => {
+      const fila = el("li", { className: "sesion-plan" });
+      const acciones = reloj[i] ? accionesSesion(d, s, reloj[i]) : null;
+      const relojCaja = reloj[i] ? filaReloj(d, reloj[i]) : null;
+      fila.append(...[
+        el("div", { className: "cab-sesion" }, el("span", { className: "titulo-sesion", textContent: conHora(s) }),
+          acciones ? menuAcciones(`Acciones de ${s.titulo}`, acciones.items(relojCaja)) : null),
+        tira(lecturas[i]), bloques(s, lecturas[i]),
+        relojCaja ? el("div", { className: "estados-dia" }, relojCaja) : null,
+        acciones?.caja].filter(Boolean));
+      return fila;
+    })));
+    if (chipEstado) cuerpo.append(el("div", { className: "estados-dia" }, chipEstado));
+  } else if (d.sesiones.length) {
+    const s = d.sesiones[0];
+    const relojCaja = reloj[0] ? filaReloj(d, reloj[0]) : null;
+    cuerpo.append(...[tira(lecturas[0]), bloques(s, lecturas[0])].filter(Boolean));
+    if (chipEstado || relojCaja) cuerpo.append(el("div", { className: "estados-dia" }, ...[chipEstado, relojCaja].filter(Boolean)));
+    if (reloj[0]) {
+      const acciones = accionesSesion(d, s, reloj[0]);
+      items.push(...acciones.items(relojCaja));
+      debajo.append(acciones.caja);
+    }
   } else {
-    const bloques = d.sesiones[0]?.bloques ?? [];
-    if (bloques.length) nodo.append(el("ul", { className: "bloques" }, ...bloques.map((b) => el("li", { textContent: b }))));
-    if (reloj[0]) nodo.append(filaReloj(d, reloj[0]), accionesSesion(d, d.sesiones[0], reloj[0]));
+    cuerpo.append(el("small", { className: "suave", textContent: "sin sesión prevista" }));
   }
-  if (diaQueViene(d)) nodo.append(anadirSesion(d));
-  for (const a of d.actividades) nodo.append(...lineaHecha(a));
-  for (const n of d.notas ?? []) nodo.append(el("p", { className: "nota-dia", textContent: `📝 ${n}` }));
-  if (!d.actividades.length) {
-    const texto = { no_hecho: "no hecho", hoy: "hoy: aún nada en Garmin", pendiente: "—" }[d.estado];
-    nodo.append(el("span", { className: `estado-dia ${d.estado}`, textContent: texto }));
+  for (const a of d.actividades) cuerpo.append(...lineaHecha(a));
+  for (const n of d.notas ?? []) cuerpo.append(el("p", { className: "nota-dia", textContent: `📝 ${n}` }));
+  if (diaQueViene(d)) {
+    const anadir = anadirSesion(d);
+    items.push(anadir.item);
+    debajo.append(anadir.formulario);
   }
+  const nodo = el("li", { className: `dia-plan ${d.estado}` },
+    el("span", { className: "fecha-dia", ariaHidden: "true" }, nombre, el("b", { textContent: String(dia.getUTCDate()) })),
+    cuerpo,
+    items.length ? menuAcciones(`Acciones del ${DIAS_LARGOS[dia.getUTCDay()]}`, items) : el("span", { className: "sin-menu" }));
+  if (debajo.childElementCount) nodo.append(debajo);
   return nodo;
 }
 
@@ -555,10 +855,10 @@ async function enSemana(ruta, cuerpo, error, boton, n = undefined) {
 const conHora = (s) => (s.hora ? `${s.hora} · ${s.titulo}` : s.titulo);
 
 // title, blocks and hour of a session: [title input, blocks textarea, their labels, hour input, its label]
-function camposSesion(titulo = "", bloques = [], hora = "") {
+function camposSesion(titulo = "", bloquesSesion = [], hora = "") {
   const [entrada, lTitulo] = campo("Título", { type: "text", required: true, value: titulo, name: "sesion-titulo", placeholder: "Rodaje" });
-  const texto = el("textarea", { rows: 3, name: "sesion-bloques", value: bloques.join("\n"), placeholder: "45' a 5:30" });
-  texto.value = bloques.join("\n");
+  const texto = el("textarea", { rows: 3, name: "sesion-bloques", value: bloquesSesion.join("\n"), placeholder: "45' a 5:30" });
+  texto.value = bloquesSesion.join("\n");
   const lBloques = el("label", {}, el("small", { className: "suave", textContent: "Bloques (uno por línea)" }), texto);
   // a text, not type=time: what is typed reaches the server, which says how it goes («25:00» is not saved)
   const [enHora, lHora] = campo("Hora (opcional, HH:MM)", { type: "text", value: hora ?? "", name: "sesion-hora",
@@ -566,67 +866,67 @@ function camposSesion(titulo = "", bloques = [], hora = "") {
   return [entrada, texto, lTitulo, lBloques, enHora, lHora];
 }
 
+// «Añadir sesión» of a day of today or to come: {item of «⋯», its form}
 function anadirSesion(d) {
-  const [titulo, bloques, lTitulo, lBloques, hora, lHora] = camposSesion();
+  const [titulo, bloquesSesion, lTitulo, lBloques, hora, lHora] = camposSesion();
   const error = cajaError();
   const guardar = el("button", { type: "submit", className: "principal", textContent: "Guardar sesión" });
-  const formulario = el("form", { className: "cerrar-incid form-anadir-sesion", hidden: true }, lTitulo, lBloques, lHora, error, guardar);
+  const formulario = el("form", { className: "cerrar-incid form-anadir-sesion", hidden: true },
+    el("strong", { textContent: `Nueva sesión el ${diaMes(d.fecha)}` }), lTitulo, lBloques, lHora, error, guardar);
   formulario.addEventListener("submit", (evento) => {
     evento.preventDefault();
-    enSemana("/api/plan/sesion/anadir", { id: ultimo.plan.id, fecha: d.fecha, titulo: titulo.value, bloques: bloques.value,
+    enSemana("/api/plan/sesion/anadir", { id: ultimo.plan.id, fecha: d.fecha, titulo: titulo.value, bloques: bloquesSesion.value,
       hora: hora.value }, error, guardar);
   });
-  const boton = el("button", { type: "button", className: "enlace-boton anadir-sesion", textContent: "➕ Añadir sesión",
-    ariaLabel: `Añadir sesión el ${diaMes(d.fecha)}`,
-    onclick: () => { formulario.hidden = !formulario.hidden; if (!formulario.hidden) titulo.focus(); } });
-  return el("div", { className: "anadir-sesion-dia" }, boton, formulario);
+  return { item: { texto: "Añadir sesión", clase: "anadir-sesion", alHacer: () => alternar(formulario) }, formulario };
 }
 
-// «Cambiar», «Mover» and «Borrar» of a session (a day that is over: only «Mover», to today or a day to come)
+// «Mover», «Editar», «Mandar al Garmin» and «Borrar» of a session (a day that is over: only «Mover», to today or a day
+// to come): {items(relojCaja) of «⋯», caja with their forms and error}. No empty child: never a «null» (R-406).
 function accionesSesion(d, s, r) {
   const error = cajaError();
-  const caja = el("div", { className: "acciones-sesion" });
-  const acciones = filaAcciones();
   const viene = diaQueViene(d);
   let formCambiar = null;
   if (viene) {
-    const [titulo, bloques, lTitulo, lBloques, hora, lHora] = camposSesion(s.titulo, s.bloques, s.hora);
+    const [titulo, bloquesSesion, lTitulo, lBloques, hora, lHora] = camposSesion(s.titulo, s.bloques, s.hora);
     const guardar = el("button", { type: "submit", className: "principal", textContent: "Guardar cambios" });
-    formCambiar = el("form", { className: "cerrar-incid form-cambiar-sesion", hidden: true }, lTitulo, lBloques, lHora, guardar);
+    formCambiar = el("form", { className: "cerrar-incid form-cambiar-sesion", hidden: true },
+      el("strong", { textContent: `Editar «${s.titulo}»` }), lTitulo, lBloques, lHora, guardar);
     formCambiar.addEventListener("submit", (evento) => {
       evento.preventDefault();
-      enSemana("/api/plan/sesion/cambiar", { sesion: r.id, titulo: titulo.value, bloques: bloques.value, hora: hora.value },
+      enSemana("/api/plan/sesion/cambiar", { sesion: r.id, titulo: titulo.value, bloques: bloquesSesion.value, hora: hora.value },
         error, guardar);
     });
-    acciones.append(el("button", { type: "button", className: "enlace-boton cambiar-sesion", textContent: "Cambiar",
-      onclick: () => { formCambiar.hidden = !formCambiar.hidden; formMover.hidden = true; } }));
   }
   const [dia, lDia] = campo("Nuevo día", { type: "date", required: true, name: "sesion-dia", value: viene ? d.fecha : (ultimo?.hoy ?? ""),
     min: ultimo?.hoy ?? "" });
   const mover = el("button", { type: "submit", className: "principal", textContent: "Mover" });
-  const formMover = el("form", { className: "cerrar-incid form-mover-sesion", hidden: true }, lDia, mover);
+  const formMover = el("form", { className: "cerrar-incid form-mover-sesion", hidden: true },
+    el("strong", { textContent: `Mover «${s.titulo}»` }), lDia, mover);
   formMover.addEventListener("submit", (evento) => {
     evento.preventDefault();
     enSemana("/api/plan/sesion/mover", { sesion: r.id, fecha: dia.value }, error, mover);
   });
-  acciones.append(el("button", { type: "button", className: "enlace-boton mover-sesion", textContent: "Mover",
-    onclick: () => { formMover.hidden = !formMover.hidden; if (formCambiar) formCambiar.hidden = true; } }));
-  if (viene) {
-    const borrar = el("button", { type: "button", className: "enlace-boton borrar-sesion", textContent: "Borrar" });
-    borrar.style.color = "var(--peligro)";
-    borrar.addEventListener("click", () => {
-      const garmin = r.estado ? " También se quita de tu Garmin." : "";
-      if (window.confirm(`¿Borrar «${s.titulo}» del ${DIAS[fecha(d.fecha).getUTCDay()]} ${diaMes(d.fecha)}?${garmin}`)) {
-        enSemana("/api/plan/sesion/borrar", { sesion: r.id }, error, borrar);
-      }
-    });
-    acciones.append(borrar);
-  }
-  caja.append(acciones, formCambiar, formMover, error);
-  return caja;
+  const borrar = () => {
+    const garmin = r.estado ? " También se quita de tu Garmin." : "";
+    if (window.confirm(`¿Borrar «${s.titulo}» del ${DIAS[fecha(d.fecha).getUTCDay()]} ${diaMes(d.fecha)}?${garmin}`)) {
+      enSemana("/api/plan/sesion/borrar", { sesion: r.id }, error, null);
+    }
+  };
+  const alGarmin = r.estado !== "al_dia" && (d.estado === "hoy" || d.estado === "pendiente");
+  const items = (relojCaja) => [
+    { texto: "Mover", clase: "mover-sesion", alHacer: () => alternar(formMover, formCambiar) },
+    viene ? { texto: "Editar", clase: "cambiar-sesion", alHacer: () => alternar(formCambiar, formMover) } : null,
+    alGarmin && relojCaja ? { texto: "Mandar al Garmin", clase: "mandar-sesion",
+      alHacer: () => pedirTarjeta(r.id, relojCaja, relojCaja.querySelector(".mandar-garmin")) } : null,
+    viene ? { texto: "Borrar", clase: "borrar-sesion", peligro: true, alHacer: borrar } : null,
+  ];
+  const caja = el("div", { className: "acciones-sesion" }, ...[formCambiar, formMover, error].filter(Boolean));
+  return { items, caja };
 }
 
-// «Cambiar semana» (number, dates, planned time, km, key sessions) and «Borrar semana» of the week seen
+// «Cambiar semana» (number, dates, planned time, km, key sessions) and «Borrar semana» of the week seen:
+// {items of «⋯», caja with its form and error}
 function gestionSemana(s) {
   const plan = ultimo.plan;
   const [n, lN] = campo("Número", { type: "number", min: 1, required: true, value: String(s.n), name: "semana-n" });
@@ -637,28 +937,26 @@ function gestionSemana(s) {
   const [clave, lClave] = campo("Sesiones clave", { type: "text", value: s.clave ?? "", name: "semana-clave" });
   const error = cajaError();
   const guardar = el("button", { type: "submit", className: "principal", textContent: "Guardar semana" });
-  const formulario = el("form", { id: "plan-cambiar-semana-form", className: "cerrar-incid", hidden: true },
-    lN, lDesde, lHasta, lPrevisto, lKm, lClave, guardar);
+  const formulario = el("form", { id: "plan-cambiar-semana-form", className: "tarjeta cerrar-incid", hidden: true },
+    el("strong", { textContent: "Cambiar semana" }), lN, lDesde, lHasta, lPrevisto, lKm, lClave, guardar);
   formulario.addEventListener("submit", (evento) => {
     evento.preventDefault();
     enSemana("/api/plan/semana/cambiar", { id: plan.id, semana: s.n, n: Number(n.value), desde: desde.value,
       hasta: hasta.value, previsto: previsto.value, km: kmSemana.value, clave: clave.value }, error, guardar,
       Number(n.value));
   });
-  const cambiar = el("button", { type: "button", className: "enlace-boton", id: "plan-cambiar-semana", textContent: "Cambiar semana",
-    onclick: () => { formulario.hidden = !formulario.hidden; } });
-  const borrar = el("button", { type: "button", className: "enlace-boton", id: "plan-borrar-semana", textContent: "Borrar semana" });
-  borrar.style.color = "var(--peligro)";
-  borrar.addEventListener("click", () => {
+  const borrar = () => {
     const sesiones = s.dias.reduce((total, d) => total + d.sesiones.length, 0);
     const con = sesiones ? ` Se van ${plural(sesiones, "sesión", "sesiones")} con ella.` : "";
     if (window.confirm(`¿Borrar la semana ${s.n} del plan «${plan.nombre}»?${con}`)) {
-      enSemana("/api/plan/semana/borrar", { id: plan.id, semana: s.n }, error, borrar, null);
+      enSemana("/api/plan/semana/borrar", { id: plan.id, semana: s.n }, error, null, null);
     }
-  });
-  const caja = el("div", { className: "gestion-plan gestion-semana" }, filaAcciones(cambiar, borrar), formulario, error);
-  caja.style.margin = "0 4px 10px";
-  return caja;
+  };
+  return {
+    items: [{ texto: "Cambiar semana", id: "plan-cambiar-semana", alHacer: () => alternar(formulario) },
+      { texto: "Borrar semana", id: "plan-borrar-semana", peligro: true, alHacer: borrar }],
+    caja: el("div", { className: "gestion-semana" }, formulario, error),
+  };
 }
 
 // -- unit 042: the session to the watch -------------------------------------------------------------------------
@@ -667,11 +965,11 @@ function filaReloj(d, r) {
   const caja = el("div", { className: "reloj-sesion" });
   const fila = el("div", { className: "fila-reloj" });
   if (r.estado === "al_dia") fila.append(el("span", { className: "en-garmin", textContent: "⌚ en tu Garmin" }));
-  if (r.estado === "cambiada") fila.append(el("span", { className: "garmin-cambiada", textContent: "Cambiada desde que la mandaste a tu Garmin" }));
+  if (r.estado === "cambiada") fila.append(el("span", { className: "garmin-cambiada", textContent: "⚠ Cambiada tras mandarla a tu Garmin" }));
   // unit 061: what the last pass with Garmin could not do on its own («Ya no está en tu Garmin», several that day)
   if (r.aviso) fila.append(el("span", { className: "garmin-cambiada garmin-aviso", textContent: `⚠️ ${r.aviso}` }));
   if (r.estado !== "al_dia" && (d.estado === "hoy" || d.estado === "pendiente")) {
-    const boton = el("button", { type: "button", className: "enlace-boton", textContent: "Mandar a mi Garmin" });
+    const boton = el("button", { type: "button", className: "enlace-boton mandar-garmin", textContent: "Mandar a mi Garmin" });
     boton.addEventListener("click", () => pedirTarjeta(r.id, caja, boton));
     fila.append(boton);
   }
@@ -680,9 +978,9 @@ function filaReloj(d, r) {
 }
 
 async function pedirTarjeta(id, caja, boton) {
-  boton.disabled = true;
+  if (boton) boton.disabled = true;
   const { ok, datos } = await api(`/api/plan/sesion/${id}/garmin`, {});
-  boton.disabled = false;
+  if (boton) boton.disabled = false;
   caja.querySelector(".tarjeta-reloj, .aviso")?.remove();
   if (!ok) { caja.append(el("p", { className: "aviso", textContent: datos.error ?? "No he podido preparar la tarjeta." })); return; }
   caja.append(tarjetaReloj(id, datos.tarjeta, caja));
@@ -717,12 +1015,23 @@ function tarjetaReloj(id, t, caja, nota = null, fallo = null) {
 }
 
 function pintarSemana(s) {
-  $("plan-semana").replaceChildren(
-    cabecera(`S${s.n} · ${rango(s.desde, s.hasta)}${s.fase ? ` · ${s.fase}` : ""}`, volverAlPlan),
+  cerrarMenu();
+  const gestion = gestionSemana(s);
+  const plan = ultimo?.plan;
+  $("plan-semana").replaceChildren(...[
+    el("div", { className: "cab-semana" },
+      el("button", { type: "button", className: "flecha", ariaLabel: "Volver al plan", textContent: "‹", onclick: volverAlPlan }),
+      el("div", { className: "titulo-semana" },
+        el("span", { className: "eb", textContent: [`Semana ${s.n}`, plan?.nombre, s.fase].filter(Boolean).join(" · ") }),
+        el("h2", { textContent: rangoLargo(s.desde, s.hasta) })),
+      menuAcciones("Acciones de la semana", gestion.items)),
+    gestion.caja,
+    cifrasSemana(s),
     resumenSemana(s),
-    gestionSemana(s),
-    el("ul", { className: "tarjeta lista-plan dias" }, ...s.dias.map(filaDia)),
-    el("p", { className: "suave nota-plan", textContent: "Un día pasado sin nada en Garmin dice «no hecho», nunca un 0." }));
+    leyendaZonas(),
+    el("ul", { className: "dias-plan" }, ...s.dias.map(filaDia)),
+    el("p", { className: "suave nota-plan", textContent: "Un día pasado sin nada en Garmin dice «no hecho», nunca un 0." }),
+  ].filter(Boolean));
 }
 
 async function alternarDetalle(id, boton, caja) {
@@ -742,10 +1051,10 @@ function pintarDetalle(caja, d) {
   const resumen = [a.pulso_medio ? `pulso medio ${enteras.format(Math.round(a.pulso_medio))}` : null,
     a.cadencia ? `cadencia ${enteras.format(a.cadencia)} ${a.cadencia_unidad}` : null,
     a.subida_m ? `subida +${enteras.format(a.subida_m)} m` : null].filter(Boolean).join(" · ");
-  caja.replaceChildren(el("h3", { textContent: `Vueltas de ${a.nombre}` }),
+  caja.replaceChildren(...[el("h3", { textContent: `Vueltas de ${a.nombre}` }),
     resumen ? el("p", { className: "suave", textContent: resumen }) : null,
     d.vueltas.length ? el("ol", { className: "vueltas" }, ...d.vueltas.map(filaVuelta))
-      : el("p", { className: "suave", textContent: "Esta actividad no tiene vueltas." }));
+      : el("p", { className: "suave", textContent: "Esta actividad no tiene vueltas." })].filter(Boolean));
 }
 
 // -- unit 044: Fitness › Plan › Incidencias --------------------------------------------------------------------------
@@ -813,4 +1122,3 @@ function pintarIncidencias(datos) {
       : el("p", { className: "tarjeta suave", textContent: "No hay incidencias en tu plan. Si notas algo después de entrenar, díselo al coach y te propondrá abrir una." }),
     el("p", { className: "suave nota-plan", textContent: "Una incidencia se abre, y sus visitas se añaden, diciéndoselo al coach." }));
 }
-

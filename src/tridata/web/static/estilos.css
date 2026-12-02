@@ -695,8 +695,8 @@ button.candidato { min-height: 48px; text-align: left; padding: 8px 12px; white-
 .sin-corte { white-space: nowrap; }
 
 /* -- unit 031: Fitness (fitness.js) and Ajustes › Pulso y zonas -------------------------------------------------- */
-:root { --ctl: #1f5be0; --atl: #d4621a; --tsb: #9db8f2; }
-:root[data-tema="oscuro"] { --ctl: #6e9bff; --atl: #ff9a4d; --tsb: #2f5794; }
+:root { --ctl: #1f5be0; --atl: #a23bd6; }
+:root[data-tema="oscuro"] { --ctl: #6e9bff; --atl: #c77dff; }
 .intro-fitness { margin: -4px 4px 10px; }
 .bloque-fitness { display: block; padding: 14px 16px; }
 .cifras-carga { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 4px; }
@@ -704,14 +704,6 @@ button.candidato { min-height: 48px; text-align: left; padding: 8px 12px; white-
 .cifra-carga span, .cifra-carga small { display: block; color: var(--suave); font-size: .85rem; }
 .cifra-carga strong { display: block; font-size: 1.6rem; line-height: 1.2; }
 .cifra-carga strong.bien { color: var(--bien); }
-.grafica-carga { padding: 6px 0 0; }
-.grafica .linea-ctl { fill: none; stroke: var(--ctl); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.grafica .linea-atl { fill: none; stroke: var(--atl); stroke-width: 2; stroke-dasharray: 4 3; stroke-linejoin: round; }
-.grafica .barra-tsb { fill: var(--tsb); }
-.grafica .barra-tsb.negativa { fill: var(--pista); stroke: var(--tsb); stroke-width: 1; }
-.leyenda-grafica .ley-ctl { color: var(--ctl); font-weight: 800; }
-.leyenda-grafica .ley-atl { color: var(--atl); font-weight: 800; }
-.leyenda-grafica .ley-tsb { color: var(--tsb); }
 .pulso-fitness { margin: 6px 0 0; }
 .pulso-fitness.aviso { margin: 8px 0 0; }
 .titulo-bloque { font-size: 1.15rem; margin: 18px 4px 8px; }
@@ -1259,8 +1251,6 @@ button.hecha[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .cambio-forma { font-size: .85rem; font-weight: 650; color: var(--suave); }
 .cambio-forma.sube { color: var(--bien); }
 .frase-forma { margin: 6px 0 0; font-size: .9rem; }
-.analisis-forma { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--borde); }
-.analisis-forma > p { margin: 4px 0; font-size: .85rem; }
 .cifras-periodo-fila, #fitness-resumen-cifras { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
 #fitness-resumen-cifras:has(.vacio-periodo) { display: block; }
 .cifras-periodo { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--borde); }
@@ -1278,3 +1268,85 @@ button.hecha[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .marca-zapatilla.bien { color: var(--suave); background: transparent; border-color: var(--borde); }
 .cab-zapatilla { justify-content: space-between; }
 .duracion-actividad { flex: none; font-size: 1.05rem; font-weight: 700; }
+
+/* -- unit 125 (REC-65, R-391..R-394): the screen of Tu forma (`#fitness/forma`, fitness.js + grafica.js), as
+   Intervals.icu. The state of the day and the bands of the freshness in the same five colours: the band a fill, the
+   state as text in a darker (light) or brighter (dark) tone of it, legible on its card. --------------------------- */
+:root {
+  --banda-pasado: #f5d76e; --banda-fresco: #9fd3fa; --banda-neutro: #d5d9e0; --banda-mejorando: #a6e08f; --banda-riesgo: #f7a1a3;
+  --estado-pasado: #8a6a00; --estado-fresco: #1565a8; --estado-neutro: #4a5568; --estado-mejorando: #3f6b0c; --estado-riesgo: #c62828;
+}
+:root[data-tema="oscuro"] {
+  --banda-pasado: #8a7420; --banda-fresco: #2f6f9c; --banda-neutro: #4a515c; --banda-mejorando: #3f7a2a; --banda-riesgo: #8f3a3d;
+  --estado-pasado: #f0c419; --estado-fresco: #6cc0ff; --estado-neutro: #c3cad4; --estado-mejorando: #c6f432; --estado-riesgo: #ff6b6b;
+}
+#fitness-forma:not([data-vista="forma"]) .solo-forma { display: none !important; }
+#fitness-forma[data-vista="forma"] > :not(.solo-forma) { display: none !important; }
+#fitness:has(#fitness-forma[data-vista="forma"]:not([hidden])) > .titulo-pantalla,
+#fitness:has(#fitness-forma[data-vista="forma"]:not([hidden])) > #fitness-partes { display: none; }
+#fitness-carga { cursor: pointer; }
+.tu-forma-pantalla { display: grid; gap: 12px; min-width: 0; }
+.tu-forma-pantalla > .cab-subpantalla { margin: 0; }
+.tu-forma-pantalla > .tarjeta { margin: 0; }
+.dia-forma { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 16px; text-align: center; }
+.fecha-forma { font-size: .85rem; }
+.estado-grande { font-family: var(--letra-cifra); font-size: 2.75rem; font-weight: 700; line-height: 1.05; }
+.estado-grande.pasado, #forma-tsb.pasado { color: var(--estado-pasado); }
+.estado-grande.fresco, #forma-tsb.fresco { color: var(--estado-fresco); }
+.estado-grande.neutro, #forma-tsb.neutro { color: var(--estado-neutro); }
+.estado-grande.mejorando, #forma-tsb.mejorando { color: var(--estado-mejorando); }
+.estado-grande.riesgo, #forma-tsb.riesgo { color: var(--estado-riesgo); }
+.cifras-dia-forma { width: 100%; margin: 6px 0 0; }
+.cifras-dia-forma .cifra-carga { border: 0; padding: 0; }
+.cifras-dia-forma .cifra-carga span { padding-bottom: 3px; border-bottom: 3px solid var(--borde); }
+.cifras-dia-forma .raya-ctl span { border-color: var(--ctl); }
+.cifras-dia-forma .raya-atl span { border-color: var(--atl); }
+.cifras-dia-forma .raya-tsb span { border-color: var(--suave); }
+.cifras-dia-forma .cifra-carga strong { font-family: var(--letra-cifra); font-size: 1.9rem; }
+.aviso-forma { margin: 8px 0 0; font-size: .85rem; text-align: left; }
+.periodo-forma { margin: 0; }
+.desde-forma { margin: -4px 4px 0; font-size: .85rem; }
+.grafica-forma { padding: 10px 8px 6px; }
+.leyenda-forma { display: flex; align-items: center; gap: 8px; padding-left: 44px; font-size: .8rem; color: var(--suave); }
+.ley-punto::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 50%; vertical-align: -1px; }
+.ley-ctl::before { background: var(--ctl); }
+.ley-atl::before { background: var(--atl); }
+.ley-bandas { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 10px; }
+.ley-banda::before, .muestra-banda { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; vertical-align: -1px; }
+.ley-banda.banda-pasado::before, .muestra-banda.banda-pasado { background: var(--banda-pasado); }
+.ley-banda.banda-fresco::before, .muestra-banda.banda-fresco { background: var(--banda-fresco); }
+.ley-banda.banda-neutro::before, .muestra-banda.banda-neutro { background: var(--banda-neutro); }
+.ley-banda.banda-mejorando::before, .muestra-banda.banda-mejorando { background: var(--banda-mejorando); }
+.ley-banda.banda-riesgo::before, .muestra-banda.banda-riesgo { background: var(--banda-riesgo); }
+.info-forma { flex: none; width: 44px; height: 44px; border: 1px solid var(--borde); border-radius: 50%; background: var(--tarjeta); color: var(--acento); font: inherit; font-weight: 800; font-size: .95rem; cursor: pointer; }
+.info-forma[aria-expanded="true"] { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); }
+.formula-forma { margin: 8px 4px; padding: 10px 12px; border-radius: 12px; background: var(--acento-suave); font-size: .88rem; line-height: 1.45; overflow-wrap: anywhere; }
+.formula-forma p { margin: 0 0 6px; }
+.formula-forma p:last-child { margin-bottom: 0; }
+.cuenta-forma { padding: 6px 8px; border-radius: 8px; background: var(--tarjeta); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8rem; }
+.bandas-formula { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.grafica.grafica-forma-dias { padding: 6px 0 0; }
+.grafica-forma-dias svg { touch-action: pan-y; cursor: crosshair; }
+.grafica-forma-dias svg:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; border-radius: 6px; }
+.grafica .area-ctl { fill: var(--ctl); fill-opacity: .14; }
+.grafica .area-entre { fill: var(--atl); fill-opacity: .28; }
+.grafica .linea-ctl { fill: none; stroke: var(--ctl); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.grafica .linea-atl { fill: none; stroke: var(--atl); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.grafica .banda-forma { fill-opacity: .6; }
+.grafica .banda-pasado { fill: var(--banda-pasado); }
+.grafica .banda-fresco { fill: var(--banda-fresco); }
+.grafica .banda-neutro { fill: var(--banda-neutro); }
+.grafica .banda-mejorando { fill: var(--banda-mejorando); }
+.grafica .banda-riesgo { fill: var(--banda-riesgo); }
+.grafica .linea-cero-forma { stroke: var(--suave); stroke-width: 1; stroke-dasharray: 2 3; }
+.grafica .linea-tsb { fill: none; stroke: var(--texto); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.grafica .raya-dia { stroke: var(--texto); stroke-width: 1.5; }
+.grafica .punto-dia { stroke: var(--tarjeta); stroke-width: 2; }
+.grafica .punto-ctl { fill: var(--ctl); }
+.grafica .punto-atl { fill: var(--atl); }
+.grafica .punto-tsb { fill: var(--texto); }
+.grafica .toque-dia { fill: transparent; }
+.del-dia-forma { padding: 6px 16px 10px; }
+.del-dia-forma h3 { margin: 8px 0 4px; font-size: .8rem; font-weight: 650; color: var(--suave); text-transform: uppercase; letter-spacing: .08em; }
+.del-dia-forma > #forma-actividades > p { margin: 6px 0; padding-top: 8px; border-top: 1px solid var(--borde); }
+.carga-actividad { flex: none; font-family: var(--letra-cifra); font-size: 1.1rem; font-weight: 600; }

@@ -50,12 +50,11 @@ def test_elegir_fechas_y_comparar(servidor, abrir, ir_a, capturar, oscuro):  # E
     sufijo = "-oscuro" if oscuro else "-claro"
     p = abrir(servidor, "/#dia", oscuro=oscuro)
     ir_a(p, "fitness")
-    barras = p.locator("#fitness-grafica svg .barra-tsb")
     rango = p.locator("#fitness-rango")
-    # unit 123 (R-383): it opens in 3 months; the chart of the load is behind «Analizar ›»
+    # unit 123 (R-383): it opens in 3 months. Unit 125 (R-391): the chart of the load is on the screen of Tu forma,
+    # with a period of its own (test_tu_forma_125_e2e); here, the 13 weeks
     expect(rango.locator('button[aria-pressed="true"]')).to_have_text("3 meses")
-    p.locator("#fitness-analizar").click()
-    expect(barras).to_have_count(91)
+    expect(p.locator("#fitness-grafica-semanas g.semana")).to_have_count(13)
     expect(p.locator("#fitness-forma")).not_to_contain_text("El anterior")  # unit 108 (C-332)
     expect(p.locator("#fitness-forma table")).to_have_count(0)
     expect(p.locator("#fitness-fechas")).to_be_hidden()
@@ -87,17 +86,13 @@ def test_elegir_fechas_y_comparar(servidor, abrir, ir_a, capturar, oscuro):  # E
     expect(semanas).to_have_count(7)
     capturar(p, f"fitness-fechas-malas{sufijo}")
 
-    # back in Fitness, the load and the summary are of those dates
+    # back in Fitness, the summary is of those dates
     p.locator("#fitness-volver").click()
-    expect(barras).to_have_count(45)
-    expect(p.locator("#fitness-grafica svg .barra-tsb").first).to_have_attribute("data-dia", "2026-09-01")
-    expect(p.locator("#fitness-grafica svg .barra-tsb").last).to_have_attribute("data-dia", "2026-10-15")
-    expect(p.locator("#fitness-rango-texto")).to_have_text("del 1/9 al 15/10")
     expect(p.locator("#fitness-resumen-titulo")).to_have_text("Del 1/9–15/10/2026")
 
     # back to «6 semanas»
     rango.get_by_role("button", name="6 semanas").click()
-    expect(barras).to_have_count(42)
+    expect(p.locator("#fitness-grafica-semanas g.semana")).to_have_count(6)
     expect(p.locator("#fitness-fechas")).to_be_hidden()
     expect(p.locator("#fitness-forma table")).to_have_count(0)
     _sin_scroll(p, "fitness 6 semanas bici")

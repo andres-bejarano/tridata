@@ -22,6 +22,9 @@ this PC (as the trainings done), lasting what its blocks say (read as the watch 
 a block says no duration). The event keeps that hour in `tridata_hora`, so a session that loses it goes back to all
 day, while an hour Andrés put in Google to a session without one (R3) stays.
 
+Unit 119 (R1): the icon of a session (and so the sport it is compared by with what was done) is its saved sport
+(`plan_sesion.deporte`, unit 113); only a session without one (or `otro`) reads it from its title.
+
 Idempotent: a second pass in a row writes nothing. Only the type, the day and the blocks go to Google: no plan name,
 no incidents, no figure of heart rate (G-59); of a training, only its sport, hour, duration and distance: no heart
 rate, kcal, load, pace, training effect, name of the activity or place (G-59 widened, R2). It does not touch the code
@@ -69,7 +72,14 @@ def _plano(texto: str) -> str:
     return sin_tildes.lower()
 
 
-def _icono(titulo: str) -> str:
+# unit 119 (R1): the icon of the sport saved in the session (`plan_sesion.deporte`, unit 113)
+_ICONO_DEL_DEPORTE = {clave: icono for _, icono, clave in _DEPORTES}
+
+
+def _icono(titulo: str, deporte: str | None = None) -> str:
+    """The icon of the session: its saved sport (unit 119, R1); without one (or `otro`), read from its title."""
+    if deporte in _ICONO_DEL_DEPORTE:
+        return _ICONO_DEL_DEPORTE[deporte]
     plano = _plano(titulo)
     return next((icono for patron, icono in _ICONOS if patron.search(plano)), "🏃")
 
@@ -100,12 +110,14 @@ def duracion(bloques: list[str]) -> timedelta:
 def cuerpo_del_evento(sesion_id: str, sesion: dict[str, Any], zona: str | None = None) -> dict[str, Any]:
     """The event of one session: its type in the title, its day (all day) and its blocks. Nothing else (R5).
 
+    Unit 119 (R1): the type is the sport saved in the session (`deporte`), and only without one the title says it.
+
     Unit 076: with its `hora`, from that hour in `zona` (the one of this PC) for as long as its blocks last
     (`duracion`), with that hour kept in `tridata_hora`; without it, all day as always."""
     dia = date.fromisoformat(sesion["fecha"])
     titulo = _sin_pulso(sesion["titulo"]) or sesion["titulo"]
     bloques = [b for b in (_sin_pulso(b) for b in sesion.get("bloques") or []) if b]
-    cuerpo: dict[str, Any] = {"summary": f"{_icono(titulo)} {titulo}", "description": "\n".join(bloques),
+    cuerpo: dict[str, Any] = {"summary": f"{_icono(titulo, sesion.get('deporte'))} {titulo}", "description": "\n".join(bloques),
                               "start": {"date": dia.isoformat()}, "end": {"date": (dia + timedelta(days=1)).isoformat()},
                               "extendedProperties": {"private": {CLAVE: sesion_id}}}
     hora = sesion.get("hora")
@@ -126,10 +138,11 @@ def _previstas(planes: Planes, ident: int | None, zona: str | None = None) -> di
     if ident is None:
         return {}
     with planes._connect() as conn:  # the same SQLite of `Planes`, as the cards of the 041 do
-        filas = conn.execute("SELECT orden, fecha, titulo, bloques, hora FROM plan_sesion WHERE plan_id = ? "
+        filas = conn.execute("SELECT orden, fecha, titulo, bloques, hora, deporte FROM plan_sesion WHERE plan_id = ? "
                              "ORDER BY fecha, orden", (ident,)).fetchall()
     return {f"{ident}-{f['orden']}": cuerpo_del_evento(f"{ident}-{f['orden']}", {
-        "fecha": f["fecha"], "titulo": f["titulo"], "bloques": json.loads(f["bloques"]), "hora": f["hora"]}, zona)
+        "fecha": f["fecha"], "titulo": f["titulo"], "bloques": json.loads(f["bloques"]), "hora": f["hora"],
+        "deporte": f["deporte"]}, zona)
         for f in filas}
 
 

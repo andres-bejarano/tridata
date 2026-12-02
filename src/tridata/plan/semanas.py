@@ -74,8 +74,10 @@ def hecho(store: DataStore | None, desde: date, hasta: date, hoy: date,
 
 
 # unit 059 (R5): what a race is by its name; the types of the sports are the ones of the calendar (`_DEPORTES`)
-_A_PIE = re.compile(r"\b(\d+(?:[.,]\d+)?\s?k|media|maraton|behobia|trail)\b")
-_TRIATLON = re.compile(r"\b(triatlon|half|ironman)\b")
+# unit 119 (R6): the names in English too; «half» is a triathlon only when no running word goes with it
+_A_PIE = re.compile(r"\b(\d+(?:[.,]\d+)?\s?k|media|maraton|marathon|behobia|trail|run|running)\b")
+_CORRER = re.compile(r"\b(maraton|marathon|run|running)\b")
+_TRIATLON = re.compile(r"\b(triatlon|triathlon|half|ironman)\b")
 MULTIDEPORTE = ("multi_sport", "triathlon")
 _TIPOS = {clave: tipos for tipos, _, clave in _DEPORTES}
 _RESISTENCIA = _TIPOS["carrera"] + _TIPOS["bici"] + _TIPOS["natacion"]
@@ -96,7 +98,7 @@ def _de_garmin(nombre: str, actividades: list[dict]) -> dict[str, Any] | None:
     """The result of the race `nombre` among the activities of its day (R1, R5), or None if none is of its sport."""
     plano = _plano(nombre)
     a_pie = bool(_A_PIE.search(plano))
-    if _TRIATLON.search(plano) and "maraton" not in plano:
+    if _TRIATLON.search(plano) and not _CORRER.search(plano):
         multi = [a for a in actividades if a.get("activity_type") in MULTIDEPORTE]
         if multi:
             elegidas = [max(multi, key=_metros)]

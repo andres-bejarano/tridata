@@ -9,7 +9,7 @@ plan: that round trip is the promise of R7.
 Unit 048 (R-133): under each incident opened in the app (unit 044) go its state («Estado: abierta», or «cerrada el
 X»), each visit («Visita fecha · quién: qué dijo») and its lesson, as sub-items of its line. The incidents of the .md
 have no state and say nothing more, so a plan without incidents of the app gives the same .md as before. They come
-from `Planes.incidencias`, given or read from the same SQLite as `store` (the app keeps the plans there).
+from `Planes.incidencias`, given (unit 119, R4: «Bajar .md» gives them) or read from the same SQLite as `store`.
 
 Unit 059 (R4): under the table of the races goes the strategy of each one that has it («Estrategia de Behobia:» and
 a line per stretch), and a time written by hand is its «Estado» («✅ 1:12:30»), so imported again it still wins.
@@ -64,8 +64,9 @@ def _hecho(s: dict, store: DataStore | None, hoy: date) -> tuple[str, str]:
 
 
 def _vivas(plan: dict, store: DataStore | None) -> list[dict]:
-    """The incidents of the app of this plan, read from the SQLite of `store` ([] without one)."""
-    ruta = getattr(store, "_db_path", None)
+    """The incidents of the app of this plan, read from the SQLite of `store` ([] without one). Only when the caller
+    does not give them (unit 119, R4: «Bajar .md» gives them; this uses the public `db_path` of the store)."""
+    ruta = store.db_path if store is not None else None
     if ruta is None or not ruta.exists():
         return []
     return [x for x in Planes(ruta).incidencias(plan["id"]) if not x["importada"]]

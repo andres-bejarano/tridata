@@ -1,135 +1,141 @@
-<p align="center">
-  <img src="src/tridata/web/static/icono-512.png" width="112" alt="Logo de TriData">
-</p>
+<p align="center"><sub><b>English</b> · <a href="README.es.md">Español</a></sub></p>
 
 <h1 align="center">TriData</h1>
 
 <p align="center">
-  <b>Tu entrenamiento, tu comida y tu recuperación en un solo sitio, con un equipo de IA que lo ve todo a la vez.</b><br>
-  Datos de Garmin · kcal del día · carga de entrenamiento · coach, nutricionista y fisio en tu PC · app en el móvil.<br>
-  <sub>Local, privado y sin cuotas: todo vive en tu ordenador.</sub>
+  <b>Your training, your food and your recovery in one place, with an AI team that sees it all at once.</b><br>
+  Garmin data · daily calories · training load · coach, nutritionist and physio with the AI you choose · phone app.<br>
+  <sub>Local, private, no subscriptions: everything lives on your computer.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/today.png" width="200" alt="Hoy: kcal que quedan, entreno y cómo llegas">
-  <img src="docs/screenshots/nutrition.png" width="200" alt="Nutrición: presupuesto de kcal y comidas del día">
-  <img src="docs/screenshots/fitness.png" width="200" alt="Fitness: carga, última actividad y recuperación">
+  <img src="docs/screenshots/today.png" width="200" alt="Today: how you arrive, today's training and the calories left">
+  <img src="docs/screenshots/nutrition.png" width="200" alt="Nutrition: the day's target and meals by section">
+  <img src="docs/screenshots/fitness.png" width="200" alt="Fitness: your form and your weeks">
 </p>
-<p align="center"><sub>Capturas de las pruebas automáticas, con datos inventados.</sub></p>
+<p align="center"><sub>Real screenshots of the app, taken by <code>scripts/capturas_readme.py</code> over made-up data. The app speaks Spanish.</sub></p>
 
 ---
 
-## Qué es
+## What it is
 
-Tu reloj sabe cómo entrenas. Tu app de comida sabe lo que comes. Tu analítica está en un cajón.
-**Ninguno ve el cuadro completo**, y por eso los consejos que recibes son genéricos.
+Your watch knows how you train. Your food app knows what you eat. Your blood test is in a drawer.
+**None of them sees the whole picture**, so the advice you get is generic.
 
-TriData lo junta todo en tu ordenador y le pone encima un **equipo**: entrenador, nutricionista y
-fisio. El equipo lee tus entrenos, tus comidas, tu sueño y tus análisis **a la vez**, y razona
-contigo con tus números de verdad.
+TriData brings it all together on your computer and puts a **team** on top: a coach, a nutritionist
+and a physio. The team reads your workouts, your meals, your sleep and your tests **at the same
+time**, and reasons with you using your real numbers.
 
-> «Quiero bajar de 45 minutos en un 10K el 3 de diciembre, pero esta semana he dormido mal y estoy en déficit.»
+> "I want to break 45 minutes in a 10K in six weeks, but this week I slept badly and I'm in a calorie deficit."
 >
-> Con TriData ese plan se negocia, no se recibe.
+> With TriData that plan is negotiated, not handed to you.
 
-Son tres piezas que trabajan juntas:
+Three pieces work together:
 
-| Pieza | Dónde vive | Qué hace |
+| Piece | Where it lives | What it does |
 |---|---|---|
-| 🖥️ **La app** | En tu PC | Se trae cada día tus datos de Garmin, guarda lo que comes y calcula tu carga y tus kcal. |
-| 📱 **El móvil** | En tu pantalla de inicio | La misma app, instalada como una más. Apuntas la comida y miras cómo vas desde cualquier sitio. |
-| 🤖 **El equipo** | Claude Code, en tu PC | Coach, nutricionista y fisio. Ven todo tu contexto, te proponen y cambian cosas **solo cuando dices «sí»**. Le hablas también desde el móvil. |
+| 🖥️ **The app** | On your PC | Pulls your Garmin data every day, stores what you eat and works out your load and your calories. |
+| 📱 **The phone** | On your home screen | The same app, installed like any other. Log your food and check how you're doing from anywhere. |
+| 🤖 **The team** | Your AI app, on your PC | Coach, nutritionist and physio. They see your whole context and change things **only when you say "yes"**. Works with any app that speaks MCP (see which ones below). |
 
-## Puntos fuertes
+## Highlights
 
-- **Todo tu contexto, de una vez.** Entrenos con vueltas y clima, carga (CTL / ATL / TSB), zonas
-  de pulso, sueño, VFC, pulso en reposo, comidas, peso, analíticas y prueba de esfuerzo. Nada de
-  copiar y pegar entre apps.
-- **Cuenta calorías de verdad.** Tu presupuesto del día sale de tu gasto basal, tus pasos de
-  Garmin y el déficit que elijas. Apuntas por secciones, con recetas con versiones, tara de la olla
-  y más de 80 alimentos comunes ya cargados. El balance y el peso se ven entre las fechas que quieras.
-- **Analiza tu entrenamiento.** Forma, fatiga y frescura con la fórmula a la vista. Tus semanas
-  apiladas por deporte en horas, km, carga o zonas, filtrables por natación, bici o carrera. Cada
-  sesión con sus vueltas, su ritmo y su pulso.
-- **Un equipo que actúa, no solo opina.** Apunta comida, peso, cafés y suplementos. Cambia el plan,
-  importa un plan en Markdown, lee el PDF de tu última analítica y prepara una carrera sobre el
-  perfil real del recorrido. Siempre te enseña antes lo que va a guardar y espera tu «sí».
-- **Plan, reloj y calendario.** Lleva tu plan semana a semana, manda las sesiones a tu reloj
-  Garmin y las pone en tu Google Calendar.
-- **Privado de verdad.** Un único fichero SQLite en tu PC, con copia verificada antes de cada
-  sincronización. Sin nube nuestra, sin cuenta y sin telemetría. Tus datos de salud nunca llegan a
-  este repositorio.
-- **Sin cuotas.** La app no llama a ninguna IA de pago ni necesita clave de API. El equipo usa tu
-  propia suscripción de Claude.
+- **All your context, at once.** Workouts with laps and weather, load (CTL / ATL / TSB), heart-rate
+  zones, sleep, HRV, resting heart rate, meals, weight, blood tests and stress test. No copying and
+  pasting between apps.
+- **Real calorie counting.** Your daily target comes from your basal expenditure, your Garmin steps
+  and the deficit level you choose. Log by meal, with macros, recipes with versions, pot tare and
+  more than 80 common foods preloaded. Balance and weight between any two dates.
+- **Analyse your training.** **Your form**: fitness, fatigue and freshness over time, with the formula
+  one tap away. **Your weeks**: hours, km, load or zones by sport, compared with the previous period
+  or with a year ago. **The heart rate of each session**, second by second over your zones (in
+  Garmin's colours) and against what the plan asked for.
+- **A team that acts, not just talks.** It logs food, weight, coffees and supplements. It changes the
+  plan, imports a plan written in Markdown, reads the PDF of your latest blood test and prepares a
+  race over the real course profile. It always shows you what it will save first and waits for your "yes".
+- **Plan, watch and calendar.** Follows your plan week by week, sends the sessions to your Garmin
+  watch and, if you want, puts them in your Google Calendar.
+- **Light or dark.** Built for the phone, with a dark theme in Settings.
+- **Truly private, no subscriptions.** A single SQLite file on your PC, with a verified copy before
+  every sync. No cloud of ours, no account, no telemetry. The app calls no paid AI and needs no API
+  key: the team uses the AI app you already have.
 
-## ¿Es para mí?
+## Screenshots
 
-Sí, si tienes un **reloj Garmin**, entrenas en serio (triatlón, carrera, bici o natación) y quieres
-que alguien mire **todo** junto contigo.
+| | | |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/weeks.png" width="180" alt="Your weeks"><br><sub>**Your weeks** — hours, km and zones, compared with any period</sub> | <img src="docs/screenshots/heart-rate.png" width="180" alt="Heart-rate analysis, dark theme"><br><sub>**Heart-rate analysis** — your pulse against the plan, by time or km</sub> | <img src="docs/screenshots/form.png" width="180" alt="Your form"><br><sub>**Your form** — fitness, fatigue and freshness, with the formula one tap away</sub> |
+| <img src="docs/screenshots/settings.png" width="180" alt="Settings, dark theme"><br><sub>**Settings** — your data, your team and Google Calendar, light or dark</sub> | <img src="docs/screenshots/today.png" width="180" alt="Today"><br><sub>**Today** — how you arrive, the day's training and food</sub> | <img src="docs/screenshots/nutrition.png" width="180" alt="Nutrition"><br><sub>**Nutrition** — your calorie target and meals by section</sub> |
 
-> ⚠️ **Siendo sinceros:** hoy instalarlo pide algo de soltura con la terminal. Hay que clonar un
-> repositorio, rellenar un fichero de configuración y dejar dos servicios en marcha. Si alguna vez
-> has instalado un programa con `pip`, puedes hacerlo: calcula **una tarde tranquila**. Está
-> probado en **Linux**. En macOS debería funcionar con pequeños cambios (los servicios), y en
-> Windows, con WSL.
+## Is it for me?
 
-Necesitas:
+Yes, if you have a **Garmin watch**, train seriously (triathlon, running, cycling or swimming) and
+want someone to look at **everything** together with you. **Garmin is required**: it's where the
+workouts, sleep, HRV and steps come from.
 
-- Un **PC que esté encendido** cuando quieras usar la app (es el servidor).
-- **Python 3.10 o superior** y `git`.
-- Tu cuenta de **Garmin Connect**.
-- **Tailscale** (gratis), para ver la app en el móvil fuera de casa.
-- Una suscripción de **Claude** con **Claude Code**, para el equipo.
-- Opcional: una cuenta de **Google**, para el calendario.
+> ⚠️ **To be honest:** installing it today takes some comfort with the terminal. You clone a
+> repository, fill in a configuration file and leave two services running. If you have ever
+> installed a program with `pip`, you can do it: plan for **a quiet afternoon**. It is tested on
+> **Linux**. On macOS it should work with small changes (the services), and on Windows, with WSL.
 
-## Instalación paso a paso
+You need:
 
-### 1. Bajar e instalar
+- A **PC that is on** whenever you want to use the app (it is the server).
+- **Python 3.10 or later** and `git`.
+- Your **Garmin Connect** account.
+- **Tailscale** (free), to see the app on your phone, Android or iPhone, also away from home.
+- For the team: an **AI app that supports local MCP servers**, for example Claude Code
+  (see [Use it with your AI](#use-it-with-your-ai)).
+- Optional: a **Google** account, for the calendar.
+
+## Install step by step
+
+### 1. Download and install
 
 ```bash
-git clone https://github.com/andres-bejarano/tridata.git
+git clone <this repository's URL>   # GitHub's green "Code" button
 cd tridata
 python3 -m venv .venv && source .venv/bin/activate
-pip install -e ".[app]"   # la app
-pip install -e ".[mcp]"   # el servidor MCP del equipo
+pip install -e ".[app]"   # the app
+pip install -e ".[mcp]"   # the team's MCP server
 ```
 
-### 2. Configurar Garmin y tus datos
+### 2. Connect Garmin and your data
 
 ```bash
 cp .env.example .env
 ```
 
-Abre `.env` y rellena lo que pide. `.env` no se sube nunca a git.
+Open `.env` (the template is [`.env.example`](.env.example)) and fill in what it asks for. `.env` never goes into git.
 
-- `GARMIN_EMAIL` y `GARMIN_PASSWORD`: tu cuenta de Garmin Connect. Solo se usan para hablar con Garmin.
-- `TRIDATA_HR_MAX` y `TRIDATA_HR_REST`: tu pulso máximo y en reposo. Con ellos se calcula la carga.
-- `TRIDATA_BASAL_KCAL` y `TRIDATA_KCAL_POR_PASO`: tu gasto basal y las kcal por paso. Solo se leen
-  el primer día; después se cambian en **Ajustes**.
-- Opcional, `TRIDATA_DOCS`: tu carpeta de papeles de deporte, fuera del repositorio (por ejemplo, una carpeta
-  de tu Drive sincronizada en el PC). Los PDF de tus analíticas van en su `health/` (se leen ahí y nunca se
-  copian) y los GPX de tus carreras, p. ej., en su `routes/`: el coach no lee ningún fichero fuera de ella.
-  `tridata backup` deja en su `tridata-backup/` una copia comprimida al día (las 14 últimas, como mucho un
-  borrado al día) y ninguna credencial entra en ella. Sustituye a la antigua `TRIDATA_MEDICOS_DIR`.
+- `GARMIN_EMAIL` and `GARMIN_PASSWORD`: your Garmin Connect account. Only used to talk to Garmin.
+- `TRIDATA_HR_MAX` and `TRIDATA_HR_REST`: your maximum and resting heart rate. The load is computed from them.
+- `TRIDATA_BASAL_KCAL` and `TRIDATA_KCAL_POR_PASO`: your basal expenditure and calories per step. Only
+  read on the first day; after that you change them in **Settings**.
+- Optional, `TRIDATA_DOCS`: your folder of sport papers, outside the repository (for example, a cloud
+  folder synced to your PC). The PDFs of your blood tests go in its `health/` (read there, never
+  copied) and the GPX files of your races, e.g., in its `routes/`: the team reads no file outside it.
+  `tridata backup` leaves a compressed copy a day in its `tridata-backup/` (the last 14), and no
+  credential goes into it.
 
-### 3. Traer tu historia de Garmin
+### 3. Bring in your Garmin history
 
 ```bash
 tridata sync --since 2026-01-01
 ```
 
-Pon la fecha desde la que quieras datos. La primera vez tarda: Garmin limita las peticiones y
-TriData espera cuando hace falta.
+Use the date you want data from. The first time takes a while: Garmin rate-limits requests and
+TriData waits when it has to.
 
-### 4. Arrancar la app
+### 4. Start the app
 
 ```bash
 tridata web
 ```
 
-Abre <http://127.0.0.1:8765> en el navegador del PC. Ya funciona.
+Open <http://127.0.0.1:8765> in your PC's browser. It works.
 
-Para que arranque sola con el PC, crea `~/.config/systemd/user/tridata-web.service` (cambia las dos rutas por las tuyas):
+To start it with your PC, create `~/.config/systemd/user/tridata-web.service` (change both paths to yours):
 
 ```ini
 [Unit]
@@ -137,8 +143,8 @@ Description=TriData web
 After=network-online.target
 
 [Service]
-WorkingDirectory=/ruta/a/tridata
-ExecStart=/ruta/a/tridata/.venv/bin/tridata web
+WorkingDirectory=/path/to/tridata
+ExecStart=/path/to/tridata/.venv/bin/tridata web
 Restart=on-failure
 RestartSec=10
 
@@ -150,13 +156,13 @@ WantedBy=default.target
 systemctl --user daemon-reload && systemctl --user enable --now tridata-web.service
 ```
 
-### 5. Sincronizar cada día, sin acordarte
+### 5. Sync every day, without thinking about it
 
-`daily_update.sh` hace una copia de seguridad, trae lo nuevo de Garmin (vueltas y clima
-incluidos) y deja las exportaciones al día. Un temporizador lo lanza cada hora de 08:00 a 14:00
-hasta que sale bien, y también al encender el PC si estaba apagado.
+`daily_update.sh` makes a backup, pulls what's new from Garmin (laps and weather included) and
+refreshes the exports. A timer runs it every hour from 08:00 to 14:00 until it succeeds, and also
+when the PC starts if it was off.
 
-Desde la carpeta de TriData y con su entorno activado (el del `pip install -e .`), sin editar nada:
+From the TriData folder, with its environment active (the one of `pip install -e .`), without editing anything:
 
 ```bash
 mkdir -p ~/.config/systemd/user
@@ -165,46 +171,77 @@ sed -e "s#@RAIZ@#$PWD#" -e "s#@TRIDATA@#$(command -v tridata)#" .config/systemd/
 systemctl --user daemon-reload && systemctl --user enable --now tridata-sync.timer
 ```
 
-El log (`sync.log`) y las exportaciones (`exports/`) quedan en esta misma carpeta. Si mueves la
-carpeta o cambias de entorno, vuelve a lanzar estas líneas.
+The log (`sync.log`) and the exports (`exports/`) stay in that same folder. If you move the folder
+or change environment, run these lines again.
 
-### 6. La app en tu móvil
+## On your phone, with Tailscale
 
-La app la sirve tu PC. Para verla desde el móvil, también fuera de casa, sin abrir puertos ni
-exponerla a internet, usa **Tailscale**: una red privada entre tus dispositivos.
+Your PC serves the app. To see it on your phone, also away from home, without opening ports or
+exposing it to the internet, use **Tailscale**: a private network between your devices. **Android
+or iPhone, it doesn't matter**: the steps are the same.
 
-1. Instala Tailscale en el PC (<https://tailscale.com/download>) y entra con tu cuenta.
-2. En el PC, publica la app **solo dentro de tu red de Tailscale**:
+1. Install Tailscale on the PC (<https://tailscale.com/download>) and sign in.
+2. On the PC, publish the app **only inside your Tailscale network**:
    ```bash
    sudo tailscale serve --bg 8765
    ```
-   Te dará una dirección del tipo `https://tu-pc.tu-red.ts.net`.
-3. Instala la app de **Tailscale** en el móvil y entra con **la misma cuenta**.
-4. Abre esa dirección en el móvil y añádela a la pantalla de inicio:
+   It gives you an address like `https://your-pc.your-tailnet.ts.net`.
+3. Install the **Tailscale** app on your phone and sign in with **the same account**.
+4. Open that address on the phone and add it to the home screen:
 
 | 📱 iPhone | 🤖 Android |
 |---|---|
-| Ábrela en **Safari** (en iPhone tiene que ser Safari). | Ábrela en **Chrome**. |
-| Toca **Compartir** (el cuadrado con la flecha hacia arriba). | Toca el menú **⋮** de arriba a la derecha. |
-| Baja y elige **Añadir a pantalla de inicio**. | Elige **Instalar aplicación** (o **Añadir a pantalla de inicio**). |
-| Toca **Añadir**. | Confirma con **Instalar**. |
+| Open it in **Safari**. | Open it in **Chrome**. |
+| Tap **Share** (the square with the arrow pointing up). | Tap the **⋮** menu at the top right. |
+| Scroll down and choose **Add to Home Screen**. | Choose **Install app** (or **Add to Home screen**). |
+| Tap **Add**. | Confirm with **Install**. |
 
-Aparece el icono de TriData. Se abre a pantalla completa, como una app más.
+The TriData icon appears. It opens full screen, like any other app.
 
-> Si cambia el icono y en el móvil sigue saliendo el viejo, borra el acceso directo y vuelve a añadirlo.
+> If the icon changes and the phone still shows the old one, remove the shortcut and add it again.
 
-### 7. Tu equipo: coach, nutricionista y fisio
+## Google Calendar (optional)
 
-El equipo es **Claude Code** hablando con TriData por su **servidor MCP**, que viene instalado
-desde el paso 1.
+If you want, your plan's sessions and the workouts you've done show up in a «TriData» calendar in your
+Google account. Without setting it up, **Ajustes › Google Calendar** (Settings) says «sin conectar» (not connected) and
+nothing talks to Google.
 
-1. Instala Claude Code (<https://claude.com/claude-code>) y entra con tu cuenta de Claude.
-2. Conéctale TriData para todas tus carpetas:
-   ```bash
-   claude mcp add --scope user tridata -- /ruta/a/tridata/.venv/bin/tridata-mcp
-   ```
-3. Crea una carpeta para tu equipo, por ejemplo `~/coach`, con un `AGENTS.md` que diga quién eres
-   y cómo quieres que te hable. Una base para empezar:
+1. At <https://console.cloud.google.com>, create a project and, in the **Library**, enable the
+   **Google Calendar API** (a new project doesn't have it enabled).
+2. An **External** consent screen, with yourself as a test user. You don't type the permission in: the
+   app asks for it when it connects, and only over the calendars it creates.
+3. Create **OAuth credentials of type "Desktop app"** and download the JSON **outside** the repository.
+4. In `.env`, set `TRIDATA_GOOGLE_CLIENTE=/path/to/client.json`, restart `tridata web` and, **from the PC**,
+   tap **Ajustes › Google Calendar › Conectar Google Calendar** (Settings › Connect). The permission is saved in `~/.tridata/google-token.json`.
+
+> In **Testing** mode, Google expires the permission after **7 days** and you have to connect again. To
+> stop that, **publish the app** ("In production") without asking for verification: it asks for a home page
+> and a privacy policy, and when connecting it warns about an "unverified app" (accept it: it's yours).
+> «Desconectar» (Disconnect) in Settings revokes the permission and deletes it from the PC.
+
+## Use it with your AI
+
+The team isn't tied to one model. TriData ships an **MCP server** (`tridata-mcp`), and MCP is an open
+standard: any AI app that speaks it can read your training, food and recovery and, with your "yes",
+write to it. The server runs **on your PC** and connects over *stdio*: the AI app starts it as a local
+process. So it works with any app that supports **local MCP servers**.
+
+What each one's official documentation says today (checked on **2 December 2026**):
+
+| App | Local MCP server? | How to connect TriData | Source |
+|---|---|---|---|
+| **Claude Code** | ✅ Yes | `claude mcp add --scope user tridata -- /path/to/tridata/.venv/bin/tridata-mcp` | [Claude Code · MCP](https://code.claude.com/docs/en/mcp) |
+| **Claude Desktop** (macOS, Windows, Linux) | ✅ Yes | In `claude_desktop_config.json`, under `mcpServers`: `"tridata": {"command": "/path/to/tridata/.venv/bin/tridata-mcp"}` | [Connect to local MCP servers](https://modelcontextprotocol.io/docs/develop/connect-local-servers) |
+| **ChatGPT** | ⚠️ Not directly | ChatGPT connects to **remote** servers by URL (SSE or streaming HTTP). For one on your PC, OpenAI offers **Secure MCP Tunnel**: a `tunnel-client` that runs next to it and can launch a stdio command. It depends on your account's or workspace's permissions. | [Developer mode](https://developers.openai.com/api/docs/guides/developer-mode) · [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) |
+| **Gemini CLI** | ✅ Yes | `gemini mcp add tridata /path/to/tridata/.venv/bin/tridata-mcp` | [Gemini CLI · MCP servers](https://geminicli.com/docs/tools/mcp-server/) |
+| **VS Code** (GitHub Copilot) | ✅ Yes | **MCP: Add Server** → **Command (stdio)** → the path of `tridata-mcp` | [VS Code · MCP servers](https://code.visualstudio.com/docs/copilot/customization/mcp-servers) |
+
+### Your team, step by step (with Claude Code)
+
+1. Install Claude Code (<https://claude.com/claude-code>) and connect TriData with the line in the table.
+2. Create a folder for your team, for example `~/coach`, with an `AGENTS.md` saying who you are and
+   how you want to be spoken to. A starting point (the app speaks Spanish, so does this one; write
+   yours in your language):
    ```markdown
    # Mi equipo: entrenador, nutricionista y fisio
 
@@ -215,109 +252,99 @@ desde el paso 1.
 
    Sobre mí: objetivo, próxima carrera, molestias…
    ```
-   Añade también `CLAUDE.md` con una sola línea, `@AGENTS.md`.
-4. Ábrelo: `cd ~/coach && claude`. Prueba: *«¿cómo voy esta semana?»*.
-5. **Desde el móvil:** activa **Remote Control** en esa sesión de Claude Code (mira la
-   documentación de Claude Code) y háblale desde la app de Claude.
+   Also add a `CLAUDE.md` with a single line, `@AGENTS.md`. With another app, put that same text
+   wherever that app reads its instructions.
+3. Open it: `cd ~/coach && claude`. Try: *"how am I doing this week?"*.
+4. **From your phone:** turn on **Remote Control** in that Claude Code session (see the Claude Code
+   documentation) and talk to it from the Claude app.
 
-Herramientas del equipo:
+The team's tools:
 
-- **Solo leen:** `get_contexto`, `list_activities`, `get_activity`, `get_daily_metrics`,
+- **Read only:** `get_contexto`, `list_activities`, `get_activity`, `get_daily_metrics`,
   `get_training_load`, `get_weekly_summary`, `get_records`, `get_recetas`, `get_rutas`,
-  `get_perfil_ruta`, `get_analiticas_pendientes`, `preparar_cambio`, `preparar_plan` y
+  `get_perfil_ruta`, `get_analiticas_pendientes`, `preparar_cambio`, `preparar_plan` and
   `preparar_transcripcion`.
-- **Escriben, siempre tras tu «sí»:** `hacer_cambio`, `apuntar_comida`, `apuntar_peso`,
-  `apuntar_toma`, `apuntar_leche_cafes`, `importar_plan` y `guardar_transcripcion`.
+- **Write, always after your "yes":** `hacer_cambio`, `apuntar_comida`, `apuntar_peso`,
+  `apuntar_toma`, `apuntar_leche_cafes`, `importar_plan` and `guardar_transcripcion`.
 
-Cada cambio deja una nota en **Ajustes › Lo que ha hecho el coach**.
+Every change leaves a note in **Ajustes › Lo que ha hecho el coach** (Settings › What the coach has done).
 
-### 8. Opcional: Google Calendar
+## What's in the app
 
-Para que tus sesiones aparezcan en tu calendario:
-
-1. En <https://console.cloud.google.com>, crea un proyecto y activa la **Google Calendar API**.
-2. En la pantalla de consentimiento OAuth, déjala en modo **Prueba** y añade tu Gmail como
-   **usuario de prueba**.
-3. Crea unas credenciales **OAuth de tipo «App de escritorio»** y descarga el JSON **fuera** del repositorio.
-4. En `.env`, apunta `TRIDATA_GOOGLE_CLIENTE=/ruta/al/client.json` y conecta desde **Ajustes › Google Calendar**.
-   El permiso se guarda en `~/.tridata/google-token.json`.
-
-> En modo **Prueba**, Google caduca el permiso cada **7 días**: cuando pase, vuelve a conectar
-> desde Ajustes. Solo pide permiso sobre los calendarios que crea la propia app.
-
-## Qué hay en la app
-
-| Pantalla | Qué ves |
+| Screen | What you see |
 |---|---|
-| **Hoy** | De un vistazo: kcal que te quedan, el entreno del día y cómo llegas (sueño, VFC, pulso en reposo, frescura). |
-| **Nutrición** | El día por secciones, el balance y el peso entre dos fechas, tus recetas y la suplementación. |
-| **Fitness** | Forma, fatiga y frescura con su fórmula; tus semanas por deporte (horas, km, carga, zonas); la última sesión con vueltas y clima; tu plan. |
-| **Ajustes** | Gasto basal, kcal por paso, déficit, pulso y zonas (con su origen), carreras, Google Calendar y lo que ha hecho el coach. |
+| **Today** (Hoy) | At a glance: how you arrive (sleep, HRV, freshness and resting HR), today's training, the food with its macros, the week by sport, your next race and your weight. |
+| **Nutrition** (Nutrición) | The day's target, meals by section, balance and weight between two dates, your recipes and supplements. |
+| **Fitness** | Your form (fitness, fatigue and freshness, with its formula), your weeks by sport, the heart-rate analysis of each session and your plan. |
+| **Settings** (Ajustes) | Your data, basal expenditure, calories per step, deficit level, heart rate and zones (with their source), races, dark theme, Google Calendar and what the coach has done. |
 
-La carga es **TRIMP de Banister calculado con el pulso** (con tu máximo y tu reposo), no el TSS
-de potencia. CTL y ATL son medias exponenciales de 42 y 7 días.
+The load is **Banister TRIMP computed from heart rate** (with your maximum and resting HR), not
+power-based TSS. CTL and ATL are 42- and 7-day exponential averages.
 
-## Privacidad
+## Privacy
 
-- Todo vive en `~/.tridata/data.sqlite3`, en tu PC, con copia verificada antes de cada
-  sincronización (en `tridata-backup/` de `TRIDATA_DOCS`, comprimida; sin ella, en `~/.tridata/backups/`).
-- La app no llama a ninguna IA. Lo que preguntas al equipo pasa por **tu** sesión de Claude Code.
-  Ese proveedor recibe lo que el equipo lee para contestarte.
-- Con Tailscale, la app solo se ve desde tus dispositivos: nada queda abierto a internet.
-- `tridata comprobar-privados` revisa el código, el historial de git y los logs buscando los
-  valores de tus analíticas. Solo imprime cuántas veces aparecen, nunca los valores.
+- Everything lives in `~/.tridata/data.sqlite3`, on your PC, with a verified copy before every
+  sync (in `tridata-backup/` of `TRIDATA_DOCS`, compressed; without it, in `~/.tridata/backups/`).
+- The app calls no AI. What you ask the team goes through **your** AI app, and its provider
+  receives what the team reads to answer you.
+- With Tailscale, the app is only visible from your devices: nothing is left open to the internet.
+- `tridata comprobar-privados` checks the code, the git history and the logs for the values of your
+  blood tests. It only prints how many times they appear, never the values.
+- The project's privacy policy, including what it does with your Google account: [docs/privacy.html](docs/privacy.html).
 
-## Comandos
+## Commands
 
-| Comando | Hace |
+| Command | Does |
 |---|---|
-| `tridata web` | Arranca la app (`--host` y `--port` para cambiar dónde escucha). |
-| `tridata sync` | Trae lo nuevo de Garmin (`--since` para rellenar historia, `--revalidate-days` para revisar días recientes). |
-| `tridata backup` | Copia verificada de los datos: un `.tar.gz` en `tridata-backup/` de `TRIDATA_DOCS` (sin ella, en `~/.tridata/backups/`). |
-| `tridata export` y `export-*` | Exportaciones en Markdown o JSON: métricas, carrera, bici, natación, fuerza, carga y nutrición. |
-| `tridata show-laps` | Las vueltas de una actividad. |
-| `tridata comprobar-privados` | Busca tus valores de salud donde no deben estar. |
-| `tridata-mcp` | El servidor MCP del equipo. |
+| `tridata web` | Starts the app (`--host` and `--port` to change where it listens). |
+| `tridata sync` | Pulls what's new from Garmin (`--since` to backfill history, `--revalidate-days` to recheck recent days). |
+| `tridata backup` | Verified copy of the data: a `.tar.gz` in `tridata-backup/` of `TRIDATA_DOCS` (without it, in `~/.tridata/backups/`). |
+| `tridata export` and `export-*` | Markdown or JSON exports: metrics, running, cycling, swimming, strength, load and nutrition. |
+| `tridata show-laps` | The laps of an activity. |
+| `tridata comprobar-privados` | Looks for your health values where they shouldn't be. |
+| `tridata-mcp` | The team's MCP server. |
 
-## Para desarrollar
+## Development
 
 ```bash
 pip install -e ".[dev]"
-scripts/check.sh        # ruff + mypy, toda la batería de tests, gitleaks y pip-audit
+scripts/check.sh        # ruff + mypy, the whole test suite, gitleaks and pip-audit
 ```
 
-Los tests se escriben antes que el código, corren con un `HOME` temporal, no llaman a servicios
-de pago y nunca usan datos de salud reales. Las pantallas del móvil tienen sus propias pruebas en
-un Chromium de verdad: `pip install -e ".[dev,e2e]" && python -m playwright install chromium`,
-y después `pytest tests/e2e`.
+Tests are written before the code, run with a temporary `HOME`, call no paid services and never use
+real health data. The phone screens have their own tests in a real Chromium:
+`pip install -e ".[dev,e2e]" && python -m playwright install chromium`, then `pytest tests/e2e`.
+The screenshots of this README are rebuilt with `PYTHONPATH=src python scripts/capturas_readme.py`
+(made-up data, never yours).
 
 ```
 src/tridata/
-├── cli.py                # el comando `tridata`
+├── cli.py                # the `tridata` command
 ├── garmin_client.py      # Garmin Connect
-├── sync.py               # sincronización incremental, reintentos y revisión
-├── storage.py            # el almacén SQLite local
-├── metrics.py            # TRIMP por pulso, CTL / ATL / TSB
-├── fitness.py · hoy.py   # lo que enseñan Fitness y Hoy
-├── nutricion/            # comidas, presupuesto de kcal, balance, peso y recetas
-├── plan/ · calendario/   # el plan, el reloj y Google Calendar
-├── conversaciones/       # el contexto del equipo y lo que hace desde el PC
+├── sync.py               # incremental sync, retries and rechecks
+├── storage.py            # the local SQLite store
+├── metrics.py            # heart-rate TRIMP, CTL / ATL / TSB
+├── fitness.py · hoy.py   # what Fitness and Today show
+├── nutricion/            # meals, calorie target, balance, weight and recipes
+├── plan/ · calendario/   # the plan, the watch and Google Calendar
+├── conversaciones/       # the team's context and what it does from the PC
 ├── mcp_server.py         # `tridata-mcp`
-└── web/                  # la app (Starlette + HTML, CSS y JS sin frameworks)
+└── web/                  # the app (Starlette + HTML, CSS and JS, no frameworks)
 ```
 
-## Lo que viene
+## Roadmap
 
-- [x] Datos de Garmin, comida y kcal, recetas, balance y peso
-- [x] Hoy y Fitness: carga, semanas por deporte y recuperación
-- [x] El equipo en el PC: entrenador, nutricionista y fisio, con tu «sí»
-- [x] Plan, reloj Garmin y Google Calendar
-- [ ] Análisis por periodos tipo TrainingPeaks: elegir semanas o meses, compararlos y bajar a cada sesión
-- [ ] El pulso segundo a segundo dentro de cada sesión
-- [ ] Macros y micronutrientes
-- [ ] Versión de escritorio para analizar en pantalla grande
-- [ ] Instalación más sencilla para cualquiera
+- [x] Garmin data, food and calories, recipes, balance and weight
+- [x] Today and Fitness: load, weeks by sport and recovery
+- [x] The team on the PC: coach, nutritionist and physio, with your "yes"
+- [x] Plan, Garmin watch and Google Calendar
+- [x] Analysis by period: pick weeks or months and compare them
+- [x] Heart rate second by second inside each session
+- [x] Macros in the day's food
+- [ ] Micronutrients
+- [ ] Desktop version for analysing on a big screen
+- [ ] Simpler install for anyone
 
-## Licencia
+## License
 
-MIT. Mira [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).

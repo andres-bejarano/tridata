@@ -47,6 +47,18 @@ def _importado_por_el_coach(servidor) -> int:
     return confirmar(propuesta, {}, Planes(servidor.db), datetime(2026, 10, 21, 9, 0))
 
 
+def _menu_del_plan(p, item: str) -> None:
+    """Unit 130 (R-403): the actions of the plan live in its «⋯»."""
+    p.get_by_role("button", name="Más acciones del plan").click()
+    p.locator(f"#plan-menu {item}").click()
+
+
+def _en_su_menu(dia, item: str) -> None:
+    """Unit 130 (R-405): the actions of a day and its session live in its «⋯»."""
+    dia.locator(".caja-menu > .mas").first.click()
+    dia.locator(f".menu-acciones {item}").click()
+
+
 def _sin_scroll(p, pantalla: str) -> None:
     ancho = p.evaluate("document.documentElement.scrollWidth")
     assert ancho <= 390, f"{pantalla}: horizontal scroll ({ancho}px)"
@@ -80,13 +92,13 @@ def test_recorrido_del_plan(servidor, abrir, ir_a, capturar, oscuro):  # E2E-6 �
     carreras = p.locator("#plan-carreras li")
     expect(carreras).to_have_count(4)
     expect(carreras.first).to_contain_text("10K de ejemplo")
-    expect(carreras.first).to_contain_text("✅ 38:10")
+    expect(carreras.first).to_contain_text("✓ 38:10")  # unit 130: the result in its compact row
     semanas = p.locator("#plan-semanas .semana")
     expect(semanas).to_have_count(11)
     hoy = p.locator("#plan-semanas .semana.hoy")
     expect(hoy).to_have_count(1)
     expect(hoy).to_contain_text("S9")
-    expect(hoy).to_contain_text("hoy")
+    expect(hoy).to_contain_text("esta semana")  # unit 130
     expect(hoy).to_contain_text("48'")  # done up to today in moving time: the run of today, 2900 s
     expect(hoy).to_contain_text("9,0 km")
     expect(p.locator("#plan-bajar")).to_have_attribute("href", "/api/plan/1.md")
@@ -97,7 +109,8 @@ def test_recorrido_del_plan(servidor, abrir, ir_a, capturar, oscuro):  # E2E-6 �
     semanas.filter(has_text="S8").click()
     semana = p.locator("#plan-semana")
     expect(semana).to_be_visible()
-    expect(semana.locator("h2")).to_contain_text("S8 · 12–18/10")
+    expect(semana.locator("h2")).to_contain_text("12 – 18 oct")  # unit 130: «Semana 8 · …» over it
+    expect(semana.locator(".cab-semana")).to_contain_text("Semana 8")
     dias = semana.locator(".dia-plan")
     expect(dias).to_have_count(7)
     expect(dias.nth(1)).to_contain_text("40' suaves")
@@ -143,7 +156,7 @@ def test_el_plan_a_mano(servidor, abrir, capturar, oscuro):  # unit 067 · REC-3
     expect(vista).to_contain_text("Este plan no tiene semanas.")
 
     # two weeks, the second one with the dates it proposes (the day after the first)
-    p.locator("#plan-anadir-semana").click()
+    _menu_del_plan(p, "#plan-anadir-semana")
     semana = p.locator("#plan-anadir-semana-form")
     semana.locator("input[name=semana-desde]").fill("2026-10-19")
     semana.locator("input[name=semana-desde]").dispatch_event("change")
@@ -151,14 +164,14 @@ def test_el_plan_a_mano(servidor, abrir, capturar, oscuro):  # unit 067 · REC-3
     semana.locator("input[name=semana-previsto]").fill("4:30")
     semana.get_by_role("button", name="Añadir semana").click()
     expect(p.locator("#plan-semanas .semana")).to_have_count(1)
-    p.locator("#plan-anadir-semana").click()
+    _menu_del_plan(p, "#plan-anadir-semana")
     expect(p.locator("#plan-anadir-semana-form input[name=semana-n]")).to_have_value("2")
     expect(p.locator("#plan-anadir-semana-form input[name=semana-desde]")).to_have_value("2026-10-26")
     p.locator("#plan-anadir-semana-form").get_by_role("button", name="Añadir semana").click()
     expect(p.locator("#plan-semanas .semana")).to_have_count(2)
 
     # the phase «Base» over both
-    p.locator("#plan-anadir-fase").click()
+    _menu_del_plan(p, "#plan-anadir-fase")
     fase = p.locator("#plan-anadir-fase-form")
     fase.locator("input[name=fase-nombre]").fill("Base")
     fase.locator("input[name=fase-hasta]").fill("2")
@@ -170,12 +183,13 @@ def test_el_plan_a_mano(servidor, abrir, capturar, oscuro):  # unit 067 · REC-3
     # a session on Friday 23/10, at once
     p.locator("#plan-semanas .semana").filter(has_text="S1").click()
     s1 = p.locator("#plan-semana")
-    expect(s1.locator("h2")).to_contain_text("S1 · 19–25/10 · Base")
+    expect(s1.locator("h2")).to_contain_text("19 – 25 oct")  # unit 130
+    expect(s1.locator(".cab-semana")).to_contain_text("Semana 1 · Prueba a mano 27 · Base")
     dias = s1.locator(".dia-plan")
     expect(dias).to_have_count(7)
     expect(dias.nth(0).locator(".anadir-sesion")).to_have_count(0)  # Monday is over: no «Añadir sesión»
     viernes = dias.nth(4)
-    viernes.locator(".anadir-sesion").click()
+    _en_su_menu(viernes, ".anadir-sesion")
     viernes.locator("input[name=sesion-titulo]").fill("Rodaje")
     viernes.locator("textarea[name=sesion-bloques]").fill("45' a 5:30")
     viernes.get_by_role("button", name="Guardar sesión").click()
@@ -183,11 +197,11 @@ def test_el_plan_a_mano(servidor, abrir, capturar, oscuro):  # unit 067 · REC-3
     expect(dias.nth(4)).to_contain_text("45' a 5:30")
 
     # changed to 50' and moved to Saturday: the same session, the Friday free
-    dias.nth(4).locator(".cambiar-sesion").click()
+    _en_su_menu(dias.nth(4), ".cambiar-sesion")
     dias.nth(4).locator(".form-cambiar-sesion textarea").fill("50' a 5:30")
     dias.nth(4).get_by_role("button", name="Guardar cambios").click()
     expect(dias.nth(4)).to_contain_text("50' a 5:30")
-    dias.nth(4).locator(".mover-sesion").click()
+    _en_su_menu(dias.nth(4), ".mover-sesion")
     dias.nth(4).locator(".form-mover-sesion input[name=sesion-dia]").fill("2026-10-24")
     dias.nth(4).locator(".form-mover-sesion button[type=submit]").click()
     expect(dias.nth(5)).to_contain_text("Sáb 24/10 · Rodaje")
@@ -198,10 +212,10 @@ def test_el_plan_a_mano(servidor, abrir, capturar, oscuro):  # unit 067 · REC-3
 
     # deleted: cancelling keeps it, confirming takes it out
     p.once("dialog", lambda d: d.dismiss())
-    dias.nth(5).locator(".borrar-sesion").click()
+    _en_su_menu(dias.nth(5), ".borrar-sesion")
     expect(dias.nth(5)).to_contain_text("Rodaje")
     p.once("dialog", lambda d: d.accept())
-    dias.nth(5).locator(".borrar-sesion").click()
+    _en_su_menu(dias.nth(5), ".borrar-sesion")
     expect(dias.nth(5)).to_contain_text("sin sesión prevista")
 
     s1.get_by_role("button", name="Volver al plan").click()
@@ -223,7 +237,7 @@ def test_la_hora_de_una_sesion_a_mano(servidor, abrir, capturar, oscuro):  # uni
     nuevo.locator("input[name=carrera-fecha]").fill("2027-03-07")
     nuevo.get_by_role("button", name="Crear plan").click()
     expect(p.locator("#plan-nombre")).to_have_text("Prueba de hora 27")
-    p.locator("#plan-anadir-semana").click()
+    _menu_del_plan(p, "#plan-anadir-semana")
     semana = p.locator("#plan-anadir-semana-form")
     semana.locator("input[name=semana-desde]").fill("2026-10-19")
     semana.locator("input[name=semana-desde]").dispatch_event("change")
@@ -234,7 +248,7 @@ def test_la_hora_de_una_sesion_a_mano(servidor, abrir, capturar, oscuro):  # uni
     dias = p.locator("#plan-semana .dia-plan")
     expect(dias).to_have_count(7)
     viernes = dias.nth(4)
-    viernes.locator(".anadir-sesion").click()
+    _en_su_menu(viernes, ".anadir-sesion")
     viernes.locator("input[name=sesion-titulo]").fill("Rodaje")
     viernes.locator("textarea[name=sesion-bloques]").fill("45' a 5:30")
     viernes.locator("input[name=sesion-hora]").fill("19:30")
@@ -242,7 +256,7 @@ def test_la_hora_de_una_sesion_a_mano(servidor, abrir, capturar, oscuro):  # uni
     expect(dias.nth(4)).to_contain_text("Vie 23/10 · 19:30 · Rodaje")
 
     # a bad hour is not saved and says how it goes
-    dias.nth(4).locator(".cambiar-sesion").click()
+    _en_su_menu(dias.nth(4), ".cambiar-sesion")
     cambiar = dias.nth(4).locator(".form-cambiar-sesion")
     expect(cambiar.locator("input[name=sesion-hora]")).to_have_value("19:30")
     cambiar.locator("input[name=sesion-hora]").fill("25:00")
@@ -251,7 +265,7 @@ def test_la_hora_de_una_sesion_a_mano(servidor, abrir, capturar, oscuro):  # uni
     expect(dias.nth(4)).to_contain_text("Vie 23/10 · 19:30 · Rodaje")
 
     # moved to Saturday: it keeps its hour
-    dias.nth(4).locator(".mover-sesion").click()
+    _en_su_menu(dias.nth(4), ".mover-sesion")
     dias.nth(4).locator(".form-mover-sesion input[name=sesion-dia]").fill("2026-10-24")
     dias.nth(4).locator(".form-mover-sesion button[type=submit]").click()
     expect(dias.nth(5)).to_contain_text("Sáb 24/10 · 19:30 · Rodaje")
@@ -259,7 +273,7 @@ def test_la_hora_de_una_sesion_a_mano(servidor, abrir, capturar, oscuro):  # uni
     capturar(p, f"plan-sesion-con-hora{sufijo}", completa=True)
 
     # cleared: only the title
-    dias.nth(5).locator(".cambiar-sesion").click()
+    _en_su_menu(dias.nth(5), ".cambiar-sesion")
     dias.nth(5).locator(".form-cambiar-sesion input[name=sesion-hora]").fill("")
     dias.nth(5).get_by_role("button", name="Guardar cambios").click()
     expect(dias.nth(5)).to_contain_text("Sáb 24/10 · Rodaje")

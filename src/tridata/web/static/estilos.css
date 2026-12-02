@@ -1374,3 +1374,143 @@ button.hecha[aria-expanded="true"] .chev { transform: rotate(90deg); }
 #objetivo-hoy .info-objetivo { flex: none; width: 44px; height: 44px; min-height: 0; margin: 0; padding: 0; border-radius: 50%; border: 1px solid var(--borde); background: transparent; color: var(--acento); font: inherit; font-weight: 700; font-style: italic; cursor: pointer; }
 #objetivo-hoy .info-objetivo[aria-expanded="true"] { background: var(--acento); border-color: var(--acento); color: var(--acento-texto, #fff); }
 .objetivo-notas[hidden] { display: none; }
+
+/* -- 130 · Plan: Fitness › Plan with the look of the approved mock-ups (plan.js; REC-68, R-403..R-406) ---------- */
+/* «⋯» and its menu (the plan, a week, a day, a session) */
+.caja-menu { position: relative; flex: none; }
+.caja-menu > .mas { width: 48px; min-height: 48px; height: 100%; padding: 0; border-radius: 14px; font-size: 1.25rem; font-weight: 700; color: var(--acento); background: var(--tarjeta); }
+.dia-plan .caja-menu > .mas, .sesion-plan .caja-menu > .mas { width: 44px; min-height: 44px; height: 44px; border: 0; border-radius: 10px; background: var(--pista); color: var(--suave); font-size: 1.05rem; }
+.menu-acciones { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 200px; max-width: calc(100vw - 40px); display: grid; padding: 6px; border: 1px solid var(--borde); border-radius: 14px; background: var(--tarjeta); box-shadow: 0 8px 28px rgba(11, 27, 51, .18); }
+.menu-acciones .item-menu { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: var(--texto); font: inherit; font-weight: 500; text-align: left; text-decoration: none; white-space: nowrap; }
+.menu-acciones .item-menu:hover, .menu-acciones .item-menu:focus-visible { background: var(--pista); }
+.menu-acciones .item-menu.peligro { color: var(--peligro); border-top: 1px solid var(--borde); border-radius: 0 0 10px 10px; margin-top: 4px; }
+.eb { font-size: .75rem; letter-spacing: .12em; text-transform: uppercase; color: var(--suave); font-weight: 600; }
+.cifra-grande { font-family: var(--letra-cifra); font-weight: 700; line-height: 1; }
+.tarjeta-plan { border-radius: 18px; padding: 14px 16px; gap: 10px; }
+.cab-tarjeta { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.cab-tarjeta small { margin: 0; font-size: .8rem; }
+
+/* the drop-down of the plan and its «⋯» */
+.plan-elige { display: flex; gap: 8px; align-items: stretch; margin: 0 0 10px; }
+.selector-plan { position: relative; flex: 1; min-width: 0; display: grid; gap: 0; padding: 8px 14px; border: 1px solid var(--borde); border-radius: 14px; background: var(--tarjeta); cursor: pointer; }
+.selector-plan small { margin: 0; font-size: .75rem; }
+.nombre-plan { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 1.05rem; font-weight: 700; }
+#plan-nombre { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flecha-select { flex: none; color: var(--acento); }
+.selector-plan select { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; opacity: 0; cursor: pointer; }
+.formularios-plan { display: grid; gap: 0; }
+.formularios-plan > form { margin-bottom: 10px; }
+
+/* the card of the plan in course */
+.cuenta-atras { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.cuenta-atras .cifra-grande { font-size: 2.6rem; }
+.cuenta-atras span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.barra-curso { display: block; height: 8px; border-radius: 999px; background: var(--pista); overflow: hidden; }
+.barra-curso > span { display: block; height: 100%; background: var(--acento); border-radius: 999px; }
+.tarjeta-plan > small { margin: 0; font-size: .85rem; }
+.chip-incidencias { justify-self: start; min-height: 44px; padding: 0 14px; border-radius: 999px; border-color: var(--alerta); background: var(--alerta-fondo); color: var(--alerta); font-size: .9rem; }
+
+/* the races, compact */
+.lista-carreras { list-style: none; margin: 0; padding: 0; display: grid; }
+.lista-carreras > li.carrera-plan { display: block; padding: 0; border-top: 1px solid var(--borde); }
+.lista-carreras > li.carrera-plan:first-child { border-top: 0; }
+.fila-carrera { width: 100%; display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 60px; padding: 8px 0; border: 0; border-radius: 12px; background: transparent; color: var(--texto); font-weight: 400; text-align: left; }
+.carrera-plan.principal { margin: 2px -10px; border-top: 0; }
+.carrera-plan.principal .fila-carrera { padding: 8px 10px; background: var(--alerta-fondo); }
+.carrera-plan.principal + li { border-top: 0; }
+.fecha-carrera { display: grid; justify-items: center; padding: 4px 0; border-radius: 10px; background: var(--fondo); color: var(--suave); font-size: .7rem; line-height: 1.15; }
+.carrera-plan.principal .fecha-carrera { background: var(--tarjeta); }
+.fecha-carrera b { font-family: var(--letra-cifra); font-size: 1.4rem; color: var(--texto); line-height: 1; }
+.cuerpo-carrera { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.cuerpo-carrera small { margin: 0; font-size: .82rem; }
+.resultado-carrera { display: grid; justify-items: end; gap: 1px; text-align: right; font-variant-numeric: tabular-nums; }
+.resultado-carrera small { margin: 0; font-size: .75rem; }
+.resultado-carrera.bien strong { color: var(--bien); }
+.carrera-plan.principal .resultado-carrera strong { color: var(--alerta); }
+.carrera-plan .form-carrera, .carrera-plan .estrategia-carrera { margin: 0 0 10px; }
+.tarjeta-carreras > small { margin: 0; font-size: .82rem; }
+.tarjeta-carreras .anadir-carrera { display: grid; gap: 6px; }
+
+/* the weeks: the chart planned against done and the short list */
+.leyenda-plan { display: inline-flex; align-items: center; gap: 4px; }
+.leyenda-plan i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; }
+.leyenda-plan .muestra-previsto { border: 1.5px solid var(--acento); }
+.leyenda-plan .muestra-hecho { background: var(--acento); }
+.grafica-plan { display: block; height: auto; overflow: visible; }
+.grafica-plan .eje-plan { stroke: var(--borde); }
+.grafica-plan .barra-hecho { fill: var(--acento); }
+.grafica-plan .barra-previsto { fill: none; stroke: var(--acento); stroke-width: 1.5; }
+.grafica-plan .barra-hecho.hoy { fill: var(--zona-4); }
+.grafica-plan .barra-previsto.hoy { stroke: var(--zona-4); }
+.grafica-plan .etiqueta-plan { fill: var(--suave); font-size: 10px; font-family: var(--letra); }
+.grafica-plan .etiqueta-plan.hoy { fill: var(--alerta); font-weight: 600; }
+.lista-semanas { list-style: none; margin: 0; padding: 0; display: grid; }
+.lista-semanas > li { border-top: 1px solid var(--borde); }
+.lista-semanas > li:first-child, .lista-semanas > li.fase-plan + li { border-top: 0; }
+.lista-semanas button.semana { padding: 10px 0; border-radius: 12px; align-items: center; }
+.lista-semanas button.semana.hoy { margin: 0 -10px; width: calc(100% + 20px); padding: 10px; }
+.lista-semanas .n-semana { font-family: var(--letra-cifra); font-size: 1.15rem; }
+.lista-semanas button.semana.hoy .barra-semana > span { background: var(--zona-4); }
+.lista-semanas .fase-plan { padding: 8px 0 4px; }
+.cab-fase { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; }
+.cab-fase .nombre-fase { font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--suave); }
+button.ver-semanas-plan { min-height: 44px; border-radius: 12px; color: var(--acento); font-size: .92rem; }
+
+/* one week: its head, three figures, the legend of the zones and one card per day */
+.cab-semana { display: flex; align-items: center; gap: 12px; margin: 4px 0 12px; }
+.cab-semana .flecha, .plan-cabecera .flecha { flex: none; width: 48px; height: 48px; padding: 0; border-radius: 12px; font-size: 1.4rem; color: var(--acento); }
+.titulo-semana { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.titulo-semana .eb { overflow-wrap: anywhere; letter-spacing: .08em; }
+.titulo-semana h2 { margin: 0; font-size: 1.25rem; display: block; }
+.gestion-semana { display: grid; }
+.gestion-semana > form { margin-bottom: 10px; }
+.cifras-semana-plan { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+.cifra-semana-plan { display: grid; gap: 2px; min-width: 0; padding: 10px 12px; border: 1px solid var(--borde); border-radius: 14px; background: var(--tarjeta); }
+.cifra-semana-plan small { margin: 0; font-size: .75rem; overflow-wrap: anywhere; }
+.cifra-semana-plan .cifra-grande { font-size: 1.7rem; }
+.resumen-semana.suave { margin: 0 4px 8px; font-size: .85rem; font-weight: 400; }
+.leyenda-zonas { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0 4px 10px; font-size: .75rem; color: var(--suave); }
+.leyenda-zonas span { display: inline-flex; align-items: center; gap: 5px; }
+.muestra { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.muestra.z1, .tira > .z1 { background: var(--zona-1); }
+.muestra.z2, .tira > .z2 { background: var(--zona-2); }
+.muestra.z3, .tira > .z3 { background: var(--zona-3); }
+.muestra.z4, .tira > .z4 { background: var(--zona-4); }
+.muestra.z5, .tira > .z5 { background: var(--zona-5); }
+.muestra.rec, .tira > .rec { background: var(--zona-1); opacity: .55; }
+.muestra.sin, .tira > .sin { background: var(--suave); opacity: .3; }
+.dias-plan { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 10px; }
+.dias-plan > li.dia-plan { display: grid; grid-template-columns: 46px minmax(0, 1fr) 44px; gap: 6px 10px; align-items: start; padding: 12px 14px; border: 1px solid var(--borde); border-radius: 16px; background: var(--tarjeta); box-shadow: var(--sombra); }
+.dias-plan > li.dia-plan.hoy { border-color: var(--acento); }
+.fecha-dia { display: grid; justify-items: center; line-height: 1.1; font-size: .75rem; color: var(--suave); }
+.fecha-dia b { font-family: var(--letra-cifra); font-size: 1.55rem; color: var(--texto); }
+.cuerpo-dia { display: grid; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.cuerpo-dia > small { margin: 0; font-size: .85rem; }
+.titulo-dia { font-size: 1rem; }
+.sin-menu { width: 44px; }
+.debajo-dia { grid-column: 1 / -1; display: grid; gap: 8px; min-width: 0; }
+.debajo-dia > form, .acciones-sesion > form, .gestion-semana > form { padding: 12px; border: 1px solid var(--borde); border-radius: 12px; background: var(--fondo); }
+.acciones-sesion { display: grid; gap: 8px; }
+.acciones-sesion:empty { display: none; }
+.acciones-sesion .aviso { margin: 0; }
+.tira { display: flex; height: 10px; gap: 2px; border-radius: 5px; overflow: hidden; }
+.tira > span { min-width: 3px; flex-basis: 0; }
+.dia-plan .bloques { margin: 0; padding: 0; list-style: none; font-size: .88rem; color: var(--suave); }
+.dia-plan .bloques li { display: inline; }
+.dia-plan .bloques li + li::before { content: " · "; }
+.dia-plan .bloques strong { color: var(--texto); font-weight: 650; }
+.estados-dia { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.estados-dia .reloj-sesion { display: contents; }
+.estados-dia .fila-reloj { display: contents; }
+.estados-dia .tarjeta-reloj, .estados-dia .reloj-sesion > .aviso { flex-basis: 100%; }
+.estado-dia, .en-garmin, .garmin-cambiada { display: inline-flex; align-items: center; min-height: 28px; padding: 3px 10px; border-radius: 999px; font-size: .82rem; font-weight: 600; }
+.estado-dia.no_hecho { color: var(--peligro); background: color-mix(in srgb, var(--peligro) 12%, transparent); }
+.estado-dia.hoy { color: var(--suave); background: var(--pista); font-weight: 500; }
+.en-garmin { color: var(--acento); background: var(--acento-suave); }
+.garmin-cambiada { color: var(--alerta); background: var(--alerta-fondo); }
+.estados-dia .mandar-garmin { min-height: 44px; padding: 0 12px; border: 1px solid var(--acento); border-radius: 999px; color: var(--acento); font-size: .85rem; font-weight: 600; text-decoration: none; }
+.dia-plan button.hecha { min-height: 44px; padding: 8px 10px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--bien) 12%, transparent); color: var(--bien); font-size: .85rem; }
+.dia-plan .sesiones-dia { gap: 10px; }
+.dia-plan .sesion-plan { gap: 6px; padding: 0 0 0 10px; border-left: 3px solid var(--borde); }
+.cab-sesion { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dia-plan .nota-dia { font-size: .85rem; }

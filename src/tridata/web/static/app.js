@@ -668,15 +668,10 @@ function textoObjetivo(o, gasto) {
 
 // -- unit 008: bar, breakdown, Garmin and today's controls -----------------------
 
-// Unit 122 (R-377): «A 65 kcal del objetivo» / «562 kcal por encima del objetivo» (`cola` "" for the bar of now).
-function frase(objetivo, comido, cola) {
+// P-20261202-bd4a6935 (form «A»): the figure at the end of a bar row, «a 65» while short of it and «+562» past it.
+function cifraBarra(objetivo, comido) {
   const resto = Math.round(objetivo - comido);
-  return resto < 0 ? `${kcalEnteras(-resto)} kcal por encima${cola}` : `A ${kcalEnteras(resto)} kcal${cola}`;
-}
-
-// The title of a bar: «Objetivo del día · A 65 kcal del objetivo», the second part stronger.
-function tituloBarra(id, nombre, texto) {
-  $(id).replaceChildren(`${nombre} · `, el("strong", { textContent: texto }));
+  return resto < 0 ? `+${kcalEnteras(-resto)}` : `a ${kcalEnteras(resto)}`;
 }
 
 // Unit 122 (R-377, R7): two bars on the same scale, each with the eaten kcal against its objective. The first is the
@@ -692,8 +687,8 @@ function pintarBarra(dia) {
   const ancho = (n) => `${Math.min(Math.max(n, 0) / escala * 100, 100)}%`;
   const pasado = Math.round(b.objetivo_kcal - b.comido_kcal) < 0;
   $("barra").classList.toggle("pasada", pasado);
-  tituloBarra("barra-titulo", "Objetivo del día", frase(b.objetivo_kcal, b.comido_kcal, " del objetivo"));
-  $("barra-cifras").textContent = `comido ${kcalEnteras(b.comido_kcal)} de ${kcalEnteras(b.objetivo_kcal)} kcal`;
+  $("barra-titulo").textContent = cifraBarra(b.objetivo_kcal, b.comido_kcal);
+  $("barra-cifras").textContent = `Comido ${kcalEnteras(b.comido_kcal)} kcal`;
   $("barra-relleno").style.width = ancho(b.comido_kcal);
   $("barra-pista").style.setProperty("--meta", ancho(b.objetivo_kcal));
   const planeado = dia.planeado_kcal > 0 ? Math.min(dia.planeado_kcal, escala - b.comido_kcal) : 0;
@@ -701,7 +696,7 @@ function pintarBarra(dia) {
   $("barra-planeado").style.left = ancho(b.comido_kcal);
   $("barra-planeado").style.width = ancho(planeado);
   $("barra-leyenda-planeado").hidden = !(planeado > 0);
-  $("barra").title = `${dia.objetivo.texto} Comido ${kcal(b.comido_kcal)} de ${kcal(b.objetivo_kcal)}.`;
+  $("barra").title = `${dia.objetivo.texto} Objetivo del día ${kcal(b.objetivo_kcal)}; comido ${kcal(b.comido_kcal)}.`;
   $("barra-limite").hidden = !lim;
   if (lim) {
     $("barra-limite").style.left = `calc(${ancho(lim.kcal)} - 2px)`;
@@ -712,8 +707,7 @@ function pintarBarra(dia) {
   if (!r) return;
   const pasadoAhora = Math.round(r.objetivo_kcal - r.comido_kcal) < 0;
   $("barra-ahora").classList.toggle("pasada", pasadoAhora);
-  tituloBarra("barra-ahora-titulo", "Ahora, sin suponer", frase(r.objetivo_kcal, r.comido_kcal, ""));
-  $("barra-ahora-cifras").textContent = `objetivo con lo hecho: ${kcalEnteras(r.objetivo_kcal)} kcal`;
+  $("barra-ahora-titulo").textContent = cifraBarra(r.objetivo_kcal, r.comido_kcal);
   $("barra-ahora-relleno").style.width = ancho(r.comido_kcal);
   $("barra-ahora-relleno").parentElement.style.setProperty("--meta", ancho(r.objetivo_kcal));
   const h = r.hecho;
@@ -964,6 +958,12 @@ function enlazarControles() {
     cambiarObjetivo({ porcentaje: n }, "objetivo-error");
   });
   $("objetivo-mantenimiento").addEventListener("click", () => cambiarObjetivo({ porcentaje: 0 }, "objetivo-error"));
+  // P-20261202-bd4a6935: the explanations of the objective fold behind an «i», like those of Tu forma
+  $("objetivo-info").addEventListener("click", () => {
+    const abrir = $("objetivo-notas").hidden;
+    $("objetivo-notas").hidden = !abrir;
+    $("objetivo-info").setAttribute("aria-expanded", String(abrir));
+  });
   $("objetivo-plan").addEventListener("click", () => cambiarObjetivo({ porcentaje: null }, "objetivo-error"));
   $("niveles-guardar").addEventListener("click", () => {
     const niveles = comoNiveles($("niveles-texto").value);

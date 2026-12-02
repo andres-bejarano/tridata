@@ -71,8 +71,8 @@ def test_te_quedan_en_grande_y_nivel_que_miras(servidor, abrir):  # R1, R2
     expect(p.locator("#queda .otro")).to_have_count(0)
     assert _niveles(p) == ["−10 % · a 1.040 kcal", "Mant. · a 1.240 kcal", "+10 % · a 1.440 kcal"]
     # the bar: eaten, then the planned striped, and its legend
-    expect(p.locator("#barra-titulo")).to_have_text("Objetivo del día · A 1.040 kcal del objetivo")
-    expect(p.locator("#barra-cifras")).to_have_text("comido 760 de 1.800 kcal")
+    expect(p.locator("#barra-titulo")).to_have_text("a 1.040")  # P-20261202-bd4a6935: «Objetivo · a N»
+    expect(p.locator("#barra-cifras")).to_have_text("Comido 760 kcal")
     expect(p.locator("#barra-leyenda-planeado")).to_have_text("planeado")
     relleno = p.locator("#barra-relleno").bounding_box()
     rayado = p.locator("#barra-planeado").bounding_box()

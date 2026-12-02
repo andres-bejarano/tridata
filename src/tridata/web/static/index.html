@@ -344,25 +344,27 @@
           <span id="queda-texto">Objetivo del día</span>
           <span id="nivel-activo" class="nivel-activo">Nivel</span>
         </div>
-        <p class="cifra num"><span id="queda-antes">A</span> <span id="queda-cifra">—</span> <small id="queda-despues">kcal del objetivo</small></p>
-        <p id="queda-objetivo" class="marca-objetivo" hidden>objetivo del día</p>
+        <p class="cifra num solo-lector"><span id="queda-antes">A</span> <span id="queda-cifra">—</span> <small id="queda-despues">kcal del objetivo</small></p>
+        <p id="queda-objetivo" class="marca-objetivo solo-lector" hidden>objetivo del día</p>
         <div id="barras" class="barras" role="button" tabindex="0" aria-haspopup="dialog" aria-label="Ajustar el día: el gasto y el objetivo">
-          <section id="barra" class="barra" aria-label="Lo comido frente al objetivo del día">
-            <p class="barra-cab"><span id="barra-titulo"></span></p>
+          <!-- P-20261202-bd4a6935 (Andrés chose «A»): one tight row per bar — the word, the bar and the figure. -->
+          <section id="barra" class="barra fila-barra" aria-label="Lo comido frente al objetivo del día">
+            <span class="barra-nombre">Objetivo</span>
             <div class="barra-pista" id="barra-pista">
               <div class="barra-planeado" id="barra-planeado" hidden></div>
               <div class="barra-relleno" id="barra-relleno"></div>
               <div class="barra-limite" id="barra-limite" hidden></div>
             </div>
-            <p class="barra-pie"><span id="barra-cifras" class="barra-cifras num"></span></p>
+            <span id="barra-titulo" class="barra-cifra num"></span>
             <p id="barra-leyenda-planeado" class="barra-leyenda" hidden><span class="ley-plan" aria-hidden="true"></span> planeado</p>
             <p id="barra-aviso" class="aviso" hidden></p>
           </section>
-          <section id="barra-ahora" class="barra ahora" aria-label="Lo comido frente al objetivo de lo hecho ahora" hidden>
-            <p class="barra-cab"><span id="barra-ahora-titulo"></span></p>
+          <section id="barra-ahora" class="barra fila-barra ahora" aria-label="Lo comido frente al objetivo de lo hecho ahora" hidden>
+            <span class="barra-nombre">Actual</span>
             <div class="barra-pista"><div class="barra-relleno" id="barra-ahora-relleno"></div></div>
-            <p class="barra-pie"><span id="barra-ahora-cifras" class="barra-cifras num"></span></p>
+            <span id="barra-ahora-titulo" class="barra-cifra num"></span>
           </section>
+          <p class="barra-pie solo-lector"><span id="barra-cifras" class="barra-cifras num"></span></p>
         </div>
         <button id="abrir-hoja" type="button" class="ajustar" aria-haspopup="dialog">
           <span>⚙︎ Ajustar el día</span><span id="ajustar-resumen" class="resumen"></span>
@@ -435,24 +437,28 @@
         <div id="gasto-avisos"></div>
       </article>
 
-      <article id="objetivo-hoy" class="tarjeta bloque">
-        <div class="dato-fila"><h4 id="objetivo-titulo">Objetivo de hoy</h4><strong id="objetivo-valor" class="num"></strong></div>
+      <!-- P-20261202-bd4a6935: «Objetivo de hoy», compact — the kcal first, the three actions in one row of chips and
+           the explanations small underneath. Same actions and ids as before. -->
+      <article id="objetivo-hoy" class="tarjeta bloque objetivo-compacto">
+        <div class="dato-fila"><h4 id="objetivo-titulo">Objetivo de hoy</h4><span class="cab-objetivo"><strong id="objetivo-valor" class="pastilla-objetivo"></strong><button id="objetivo-info" type="button" class="info-objetivo" aria-expanded="false" aria-controls="objetivo-notas" aria-label="Qué significa">i</button></span></div>
         <p id="objetivo-kcal" class="objetivo-kcal num"></p>
-        <p id="objetivo-actual" class="suave"></p>
-        <p id="objetivo-dia" class="objetivo-dia suave" hidden></p>
-        <p id="retraso" class="fuerte" hidden></p>
-        <div class="botones">
-          <button id="abrir-pct" type="button" class="boton">Cambiar %</button>
-          <button id="objetivo-mantenimiento" type="button" class="boton">Mantenimiento</button>
+        <div class="botones fichas">
+          <button id="abrir-pct" type="button" class="ficha">Cambiar %</button>
+          <button id="objetivo-mantenimiento" type="button" class="ficha">Mantenimiento</button>
+          <button id="objetivo-plan" type="button" class="ficha">Volver al plan</button>
         </div>
         <div id="caja-pct" class="desplegable" hidden>
           <label class="campo"><span id="objetivo-pct-etiqueta">% de hoy (con signo)</span>
             <input id="objetivo-pct" type="text" inputmode="decimal" autocomplete="off"></label>
           <button id="objetivo-guardar" type="button" class="principal">Cambiar el de hoy</button>
         </div>
-        <button id="objetivo-plan" type="button" class="boton ancho">Volver al plan</button>
         <p id="objetivo-error" class="aviso" hidden></p>
-        <p id="plan" class="suave"></p>
+        <p id="retraso" class="fuerte" hidden></p>
+        <div id="objetivo-notas" class="objetivo-notas" hidden>
+          <p id="objetivo-actual" class="suave"></p>
+          <p id="objetivo-dia" class="objetivo-dia suave" hidden></p>
+          <p id="plan" class="suave"></p>
+        </div>
       </article>
 
       <article id="previsto" class="tarjeta bloque">

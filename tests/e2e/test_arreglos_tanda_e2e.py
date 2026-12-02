@@ -93,6 +93,7 @@ def test_mirando_otro_dia_se_queda_pero_los_nombres_se_ponen_al_dia(servidor, ab
     p.clock.set_system_time(datetime(2026, 10, 21, 23, 58))
     _listo(p)
     p.locator("#anterior").click()
+    expect(p.locator("#fecha")).to_have_text("martes 20 de octubre")  # unit 122: painted before tapping again
     p.locator("#anterior").click()
     expect(p.locator("#fecha")).to_have_text("lunes 19 de octubre")
 

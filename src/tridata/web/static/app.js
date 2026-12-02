@@ -485,8 +485,8 @@ function cabeceraSeccion(clave, alimentos) {
   const abrir = el("button", { type: "button", className: "seccion-abrir" },
     el("span", { className: "seccion-nombre", textContent: NOMBRE_SECCION[clave] }),
     el("span", { className: "seccion-cuantas", textContent: n ? `${n} ${n === 1 ? "cosa" : "cosas"}` : "" }));
-  abrir.setAttribute("aria-expanded", String(abierta));
-  const cabecera = el("div", { className: `seccion-cab${abierta ? " abierta" : ""}` }, abrir,
+  if (n) abrir.setAttribute("aria-expanded", String(abierta)); // an empty section has nothing to fold
+  const cabecera = el("div", { className: "seccion-cab" }, abrir,
     el("span", { className: "seccion-kcal num", textContent: `${kcalEnteras(suma)} kcal` }),
     el("span", { className: "seccion-chev", ariaHidden: "true" }));
   cabecera.dataset.seccion = clave;

@@ -56,6 +56,7 @@ def test_cinco_pestanas_y_nutricion_dia(servidor, abrir, capturar, oscuro):  # R
     expect(p.locator("section#dia")).to_be_visible()
     expect(p.locator("#queda-cifra")).not_to_have_text("—")
     expect(p.locator("#barra")).to_be_visible()
+    p.locator("#lista-dia .seccion-abrir").first.click()  # unit 122 (R-379): the sections come folded
     expect(p.locator("#lista-dia .fila", has_text="Avena")).to_be_visible()
     expect(p.locator("#partes")).to_be_visible()
     assert _textos(p.locator("#partes a")) == PARTES

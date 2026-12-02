@@ -1118,7 +1118,8 @@ button.hecha[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .lista .seccion-hora { grid-column: 2; margin: 0; }
 .seccion-chev { grid-column: 4; width: 9px; height: 9px; justify-self: center; border: solid var(--suave); border-width: 0 2px 2px 0;
   transform: rotate(45deg) translate(-2px, -2px); transition: transform .15s; }
-.seccion-cab.abierta .seccion-chev { transform: rotate(-135deg) translate(-2px, -2px); }
+.seccion-abrir[aria-expanded="true"] ~ .seccion-chev { transform: rotate(-135deg) translate(-2px, -2px); }
+.seccion-abrir:not([aria-expanded]) ~ .seccion-chev { visibility: hidden; }
 .lista .seccion-vacia, .lista .seccion-cab .editor-hora { grid-column: 1 / -1; }
 .lista > .seccion-cab.destino .seccion-nombre, .lista > .seccion-cab.destino .seccion-kcal { color: var(--acento); }
 

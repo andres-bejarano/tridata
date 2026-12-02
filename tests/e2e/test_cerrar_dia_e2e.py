@@ -99,6 +99,7 @@ def test_ayer_cerrado_con_garmin(servidor, abrir, capturar, oscuro):  # R3, R8 �
     capturar(p, f"cierre-garmin{sufijo}")
 
     p.locator("#siguiente").click()
+    expect(p.locator("#titulo")).to_have_text("Hoy")  # unit 122: painted before tapping again
     p.locator("#siguiente").click()  # tomorrow: a future day has no close
     expect(p.locator("#titulo")).to_have_text("Mañana")
     expect(p.get_by_role("button", name="Cerrar el día")).to_have_count(0)

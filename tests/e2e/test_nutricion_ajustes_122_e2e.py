@@ -255,6 +255,7 @@ def test_balance_en_claro(servidor, abrir, capturar):  # R4 · R-380, C-480
     capturar(p, "122-balance-de-hoy")
     # Monday, closed with Garmin: the balance of the day with the real expenditure
     p.locator("#anterior").click()
+    expect(p.locator("body")).to_have_attribute("data-dia", (HOY - timedelta(days=1)).isoformat())
     p.locator("#anterior").click()
     expect(p.locator("body")).to_have_attribute("data-dia", (HOY - timedelta(days=2)).isoformat())
     expect(cierre.locator("#cierre-balance")).to_contain_text("Balance del día")

@@ -81,6 +81,7 @@ def test_barra_de_dos_capas(arrancar, abrir, capturar, oscuro):  # R10, R11 · R
     if not oscuro:
         capturar(p, "ayer-una-capa")
     p.locator("#siguiente").click()
+    expect(p.locator("#titulo")).to_have_text("Hoy")  # unit 122: painted before tapping again
     p.locator("#siguiente").click()
     expect(p.locator("#titulo")).to_have_text("Mañana")
     expect(ahora).to_be_hidden()

@@ -42,6 +42,7 @@ def _con_lentejas(servidor, abrir) -> tuple:
     servidor.registro.mover_seccion(lentejas["id"], "cena")
     p = abrir(servidor)
     expect(p.locator("#queda-cifra")).not_to_have_text("—")
+    p.locator("#lista-dia .seccion-cab[data-seccion='cena'] .seccion-abrir").click()  # unit 122 (R-379): folded
     _fila(p, "Lentejas de prueba").click()
     return p, p.locator("#lista-dia .tarjeta"), lentejas, receta, rec
 

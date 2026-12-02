@@ -43,6 +43,10 @@ Unit 102 (REC-46 of `ver-fitness`, R-291): `zapatillas`, the shoes in use with t
 mark and where the km come from (Strava or said by Andrés) with its date and weekday; only when there are some, read
 without creating anything (`zapatillas.leer_sin_crear`).
 
+Unit 132 (R-409): `eventos`, the own events of the athlete from today to `DIAS_EVENTOS` ahead (the trip to a race),
+each with its id, day and weekday, title, hours (none: all day), note and race; only when there are some, read without
+creating anything (`plan.eventos.leer`).
+
 Unit 100 (R-280..R-282): only the last `DIAS_CON_ALIMENTOS` days (today and the 13 before) carry their foods
 (`comidas`), their `horas_comidas` and their whole `suplementacion`; the earlier days of the 8 weeks carry everything
 else but, of the supplementation, only the caffeine of the day. Their detail is asked by dates (`detalle_dias`, the
@@ -90,7 +94,7 @@ from ..nutricion.peso import RegistroPeso
 from ..nutricion.recetas import normalizar
 from ..nutricion.registro import DIAS_MACROS, MACROS, SECCIONES, RegistroComidas, sin_macros_desde
 from ..nutricion.suplementacion import horas_de_secciones, leer_productos, leer_todo, resumen_dia
-from ..plan import ABIERTA, Planes
+from ..plan import ABIERTA, Planes, eventos as eventos_propios
 from ..plan import semanas as semanas_del_plan
 from ..storage import DataStore
 from ..sync import ALL_SPORT_TYPES, CYCLING_TYPES, RUNNING_TYPES, SWIMMING_TYPES
@@ -98,13 +102,15 @@ from ..zapatillas import (carreras_para_el_contexto, leer_sin_crear as zapatilla
                           pendientes_sin_crear)
 
 DIAS_DIA_A_DIA = 56  # the last 8 weeks day by day; the earlier ones by week (S-39)
+DIAS_EVENTOS = 14  # unit 132 (R-409): the own events of today and the 14 days ahead
 DIAS_CON_ALIMENTOS = 14  # unit 100 (R-280): today and the 13 before carry each food; the earlier ones, by dates
 VE_SIEMPRE = ("comidas", "peso", "entrenos", "sueño", "pulso", "HRV")
 _DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 # unit 054 (R7): what «TriData» of Google Calendar carries, so the team does not promise what does not happen
 CALENDARIO_CONECTADO = (f"las sesiones previstas del plan en curso (todas, también las de días pasados, como eventos de "
-                        f"todo el día) y los entrenos hechos según Garmin desde el {DESDE_HECHOS.isoformat()} (a su "
-                        f"hora, solo deporte, duración y distancia); la app los pone sola al arrancar y cada 10 "
+                        f"todo el día), los entrenos hechos según Garmin desde el {DESDE_HECHOS.isoformat()} (a su "
+                        f"hora, solo deporte, duración y distancia) y sus eventos propios (a su hora, con su título, su "
+                        f"nota y su carrera); la app los pone sola al arrancar y cada 10 "
                         f"minutos, y los entrenos nuevos llegan en la vuelta siguiente a cada sincronización con Garmin")
 CALENDARIO_SIN_CONECTAR = "nada: Andrés no ha conectado Google Calendar (se conecta en Ajustes › Google Calendar)"
 
@@ -164,6 +170,9 @@ apuntar_zapatilla; con esas mismas, accion alta da de alta una zapatilla nueva y
 zapatilla corrió una carrera; \
 "carreras_sin_zapatilla", sus carreras de Garmin que no se sabe con qué zapatilla corrió (no suman a ninguna hasta \
 que lo diga): pregúntaselo y, con su «sí», apúntalo con accion carrera; \
+"eventos", sus eventos propios de hoy a catorce días (el viaje a una carrera: buses, embarque, vuelos), cada uno con \
+su id, su día, su título, sus horas (sin horas, de todo el día), su nota y su carrera; se apuntan, cambian y quitan \
+con evento_anadir, evento_cambiar y evento_quitar, y la app los pone en su calendario «TriData»; \
 "google_calendar", si su Google Calendar está conectado y qué lleva su calendario «TriData». Tú no puedes poner ni \
 quitar nada allí: lo pone la app sola. Si te pregunta si algo está en el calendario, contesta con lo que dice \
 "google_calendar" y nunca que «debería aparecer»; si algo falta, puede tocar «Sincronizar ahora» en Ajustes › \
@@ -367,6 +376,13 @@ def detalle_dias(registro: RegistroComidas, desde: date, hasta: date) -> list[di
         salida.append(_limpio({"fecha": dia, "dia": _dia(dia),
                                **_detalle(dia, comidas, secciones, tomas_de, horas_de, leche_de)}))
     return salida
+
+
+def _eventos(db_path: Any, hoy: date) -> list[dict[str, Any]]:
+    """Unit 132 (R-409): the own events of today to `DIAS_EVENTOS` ahead, read without creating anything."""
+    return [_limpio({"id": e["id"], "fecha": e["fecha"], "dia": _dia(e["fecha"]), "titulo": e["titulo"],
+                     "inicio": e["inicio"], "fin": e["fin"], "nota": e["nota"] or None, "carrera": e["carrera"]})
+            for e in eventos_propios.leer(db_path, hoy, hoy + timedelta(days=DIAS_EVENTOS))]
 
 
 def _entreno(store: DataStore, a: dict[str, Any]) -> dict[str, Any]:
@@ -682,6 +698,9 @@ def montar(*, registro: RegistroComidas, pesos: RegistroPeso, ajustes: Ajustes, 
     sin_zapatilla = pendientes_sin_crear(registro.db_path, hoy)  # unit 103 (S-100): read only too
     if sin_zapatilla:
         datos_json["carreras_sin_zapatilla"] = carreras_para_el_contexto(sin_zapatilla)
+    propios = _eventos(registro.db_path, hoy)  # unit 132 (R-409): read only, the same SQLite
+    if propios:
+        datos_json["eventos"] = propios
     plan, incidencias = plan_en_curso(planes, store, hoy)
     if plan is not None:
         datos_json["plan"] = plan

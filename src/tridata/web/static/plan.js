@@ -45,6 +45,11 @@
 // blocks with their repetitions grouped (`lectura` of GET /api/plan/semana/N), its state and «⋯» with Mover, Editar,
 // Mandar al Garmin, Borrar and Añadir sesión. «Mandar a mi Garmin» stays at sight too while it is not in the watch,
 // and the open incidents too («⚠️ Incidencias (N)» on the card of the plan). Never a «null»: no empty child is added.
+// Unit 132 (REC-69, R-407, C-514, C-519): the athlete's own events of a day (the trip to a race) in the card of the day,
+// ordered by hour («📅 13:00–14:30 · Bus al aeropuerto», with its note and race below); «⋯ › Añadir evento» of a day
+// of today or to come asks title, start and end (or «Todo el día»), note and race of the plan (POST
+// /api/plan/evento/anadir); tapping an event opens the same form to change it (/evento/cambiar) or remove it after a
+// confirm() (/evento/quitar). The server says why it does not save one (an end before the start, an empty title).
 
 import { filaVuelta } from "./fitness.js"; // unit 107: the laps painted as in Fitness
 
@@ -820,12 +825,20 @@ function filaDia(d) {
   } else {
     cuerpo.append(el("small", { className: "suave", textContent: "sin sesión prevista" }));
   }
+  const propios = (d.eventos ?? []).map((e) => filaEvento(d, e)); // unit 132: a row more of the day, by hour
+  if (propios.length) {
+    cuerpo.append(el("ul", { className: "sesiones-dia eventos-dia" }, ...propios.map((p) => p.fila)));
+    debajo.append(...propios.map((p) => p.formulario));
+  }
   for (const a of d.actividades) cuerpo.append(...lineaHecha(a));
   for (const n of d.notas ?? []) cuerpo.append(el("p", { className: "nota-dia", textContent: `📝 ${n}` }));
   if (diaQueViene(d)) {
     const anadir = anadirSesion(d);
     items.push(anadir.item);
     debajo.append(anadir.formulario);
+    const evento = formEvento(d);
+    items.push({ texto: "Añadir evento", clase: "anadir-evento", alHacer: () => alternar(evento.formulario) });
+    debajo.append(evento.formulario);
   }
   const nodo = el("li", { className: `dia-plan ${d.estado}` },
     el("span", { className: "fecha-dia", ariaHidden: "true" }, nombre, el("b", { textContent: String(dia.getUTCDate()) })),
@@ -879,6 +892,75 @@ function anadirSesion(d) {
       hora: hora.value }, error, guardar);
   });
   return { item: { texto: "Añadir sesión", clase: "anadir-sesion", alHacer: () => alternar(formulario) }, formulario };
+}
+
+// -- unit 132: the own events of a day ---------------------------------------------------------------------------
+
+const horasEvento = (e) => (e.inicio && e.fin ? `${e.inicio}–${e.fin}` : "Todo el día");
+
+// the form of an event: new on day `d` (`e` null) or that one, to change or remove; {formulario}
+function formEvento(d, e = null) {
+  const [titulo, lTitulo] = campo("Título", { type: "text", required: true, value: e?.titulo ?? "", name: "evento-titulo",
+    placeholder: "Bus al aeropuerto" });
+  const [dia, lDia] = campo("Día", { type: "date", required: true, value: d.fecha, name: "evento-dia" });
+  const todo = el("input", { type: "checkbox", name: "evento-todo", checked: Boolean(e) && !e.inicio });
+  const lTodo = el("label", { className: "evento-todo" }, todo, " Todo el día");
+  Object.assign(lTodo.style, { display: "flex", alignItems: "center", justifyContent: "flex-start", gap: "10px", minHeight: "44px" });
+  // the inputs of a form are the width of the card: a checkbox, its own size
+  Object.assign(todo.style, { flex: "0 0 auto", width: "22px", height: "22px", minHeight: "0", margin: "0", padding: "0" });
+  // texts, not type=time: what is typed reaches the server, which says how it goes (as the hour of a session)
+  const [inicio, lInicio] = campo("Inicio (HH:MM)", { type: "text", value: e?.inicio ?? "", name: "evento-inicio",
+    placeholder: "13:00", inputMode: "numeric", autocomplete: "off" });
+  const [fin, lFin] = campo("Fin (HH:MM)", { type: "text", value: e?.fin ?? "", name: "evento-fin",
+    placeholder: "14:30", inputMode: "numeric", autocomplete: "off" });
+  const horas = el("div", { className: "horas-evento" }, lInicio, lFin);
+  Object.assign(horas.style, { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" });
+  const verHoras = () => { horas.style.display = todo.checked ? "none" : "grid"; }; // an inline display beats [hidden]
+  todo.addEventListener("change", verHoras);
+  verHoras();
+  const [nota, lNota] = campo("Nota (opcional)", { type: "text", value: e?.nota ?? "", name: "evento-nota",
+    placeholder: "asiento 12A" });
+  const carreras = ultimo?.plan?.carreras ?? [];
+  const carrera = el("select", { name: "evento-carrera" }, el("option", { value: "", textContent: "Ninguna" }),
+    ...carreras.map((c) => el("option", { value: c.nombre, textContent: c.nombre, selected: c.nombre === e?.carrera })));
+  const lCarrera = el("label", {}, el("small", { className: "suave", textContent: "Carrera (opcional)" }), carrera);
+  const error = cajaError();
+  const guardar = el("button", { type: "submit", className: "principal", textContent: e ? "Guardar evento" : "Añadir evento" });
+  const quitar = e ? el("button", { type: "button", className: "enlace-boton quitar-evento", textContent: "Quitar evento" }) : null;
+  const formulario = el("form", { className: `cerrar-incid form-evento${e ? " form-cambiar-evento" : " form-anadir-evento"}`, hidden: true },
+    el("strong", { textContent: e ? `Evento «${e.titulo}»` : `Nuevo evento el ${diaMes(d.fecha)}` }),
+    lTitulo, e ? lDia : null, lTodo, horas, lNota, carreras.length ? lCarrera : null, error,
+    e ? filaAcciones(guardar, quitar) : guardar);
+  formulario.addEventListener("submit", (evento) => {
+    evento.preventDefault();
+    const cuerpo = { id: ultimo.plan.id, fecha: e ? dia.value : d.fecha, titulo: titulo.value,
+      inicio: todo.checked ? "" : inicio.value, fin: todo.checked ? "" : fin.value, nota: nota.value, carrera: carrera.value };
+    if (e) cuerpo.evento = e.id;
+    enSemana(e ? "/api/plan/evento/cambiar" : "/api/plan/evento/anadir", cuerpo, error, guardar);
+  });
+  quitar?.addEventListener("click", () => {
+    if (window.confirm(`¿Quitar «${e.titulo}» del ${DIAS[fecha(d.fecha).getUTCDay()]} ${diaMes(d.fecha)}? También se borra de tu calendario.`)) {
+      enSemana("/api/plan/evento/quitar", { id: ultimo.plan.id, evento: e.id }, error, quitar);
+    }
+  });
+  return { formulario };
+}
+
+// one event in the card of its day: its hours and title (tapping it opens its form), its note and race; {fila, formulario}
+function filaEvento(d, e) {
+  const { formulario } = formEvento(d, e);
+  const boton = el("button", { type: "button", className: "evento-dia", textContent: `📅 ${horasEvento(e)} · ${e.titulo}` });
+  Object.assign(boton.style, { minHeight: "44px", padding: "0", border: "0", background: "transparent", color: "inherit",
+    font: "inherit", fontWeight: "600", textAlign: "left", overflowWrap: "anywhere", cursor: "pointer" });
+  boton.setAttribute("aria-expanded", "false");
+  boton.addEventListener("click", () => {
+    alternar(formulario);
+    boton.setAttribute("aria-expanded", String(!formulario.hidden));
+  });
+  const extra = [e.nota, e.carrera ? `Carrera: ${e.carrera}` : null].filter(Boolean).join(" · ");
+  const fila = el("li", { className: "sesion-plan evento-plan" }, boton,
+    extra ? el("small", { className: "suave", textContent: extra }) : null);
+  return { fila, formulario };
 }
 
 // «Mover», «Editar», «Mandar al Garmin» and «Borrar» of a session (a day that is over: only «Mover», to today or a day

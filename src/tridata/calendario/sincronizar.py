@@ -25,6 +25,11 @@ day, while an hour Andrés put in Google to a session without one (R3) stays.
 Unit 119 (R1): the icon of a session (and so the sport it is compared by with what was done) is its saved sport
 (`plan_sesion.deporte`, unit 113); only a session without one (or `otro`) reads it from its title.
 
+Unit 132 (R-408, R-410, C-515, C-516, C-518): each own event of the athlete (`plan.eventos`, the trip to a race) is one
+event tied by `tridata_evento` (its id): its title, at its hours in `zona` (all day without them), its note and the name
+of its race as description, and nothing else. Changed in the app, it changes; removed, it is deleted, whatever its
+day; never two. Its table is only read (the pass creates nothing in the base).
+
 Idempotent: a second pass in a row writes nothing. Only the type, the day and the blocks go to Google: no plan name,
 no incidents, no figure of heart rate (G-59); of a training, only its sport, hour, duration and distance: no heart
 rate, kcal, load, pace, training effect, name of the activity or place (G-59 widened, R2). It does not touch the code
@@ -41,8 +46,8 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from ..plan import Planes
-from ..plan import reloj
+from ..plan import Planes, reloj
+from ..plan import eventos as eventos_propios
 from ..storage import DataStore
 from ..sync import CYCLING_TYPES, GYM_TYPES, RUNNING_TYPES, SWIMMING_TYPES
 from . import DESDE_HECHOS, SIN_CONECTAR, Calendario, ErrorCalendario
@@ -50,6 +55,7 @@ from . import DESDE_HECHOS, SIN_CONECTAR, Calendario, ErrorCalendario
 CLAVE = "tridata_sesion"
 CLAVE_HORA = "tridata_hora"  # unit 076: the hour TriData gave the event of a session («» or absent: none)
 UNA_HORA = timedelta(hours=1)  # unit 076: a session whose blocks do not say how long it lasts (C-270)
+CLAVE_EVENTO = eventos_propios.CLAVE  # unit 132: the id of an own event of the athlete
 CLAVE_HECHO = "tridata_actividad"  # unit 054; since 057, `<day>/<sport>`: what was done of one sport that day
 MINIMO_BICI_S = 50 * 60  # unit 056: a shorter ride is a commute, not a training: it does not go to the calendar
 HECHO = "Hecho según Garmin"
@@ -326,6 +332,39 @@ def _cambio(evento: dict, cuerpo: dict) -> dict:
     return cambio
 
 
+# -- unit 132: the own events of the athlete ------------------------------------------------------------------------
+
+def cuerpo_del_propio(evento: dict[str, Any], zona: str | None = None) -> dict[str, Any]:
+    """The event of «TriData» of one own event: its title, its hours in `zona` (all day without them) and, as
+    description, its note and «Carrera: <its race>». Nothing else (R-410)."""
+    dia = date.fromisoformat(evento["fecha"])
+    descripcion = "\n".join(x for x in (evento.get("nota") or "",
+                                         f"Carrera: {evento['carrera']}" if evento.get("carrera") else "") if x)
+    cuerpo: dict[str, Any] = {"summary": evento["titulo"], "description": descripcion,
+                              "start": {"date": dia.isoformat()}, "end": {"date": (dia + timedelta(days=1)).isoformat()},
+                              "extendedProperties": {"private": {CLAVE_EVENTO: str(evento["id"])}}}
+    if evento.get("inicio") and evento.get("fin"):
+        extra = {"timeZone": zona} if zona else {}
+        for lado, hora in (("start", evento["inicio"]), ("end", evento["fin"])):
+            horas, minutos = (int(x) for x in str(hora).split(":"))
+            leida = datetime(dia.year, dia.month, dia.day, horas, minutos)
+            momento = leida.replace(tzinfo=ZoneInfo(zona)) if zona else leida.astimezone()
+            cuerpo[lado] = {"dateTime": momento.isoformat(), **extra}
+    return cuerpo
+
+
+def _propios(planes: Planes, zona: str | None) -> dict[str, dict[str, Any]]:
+    """`{its id: its event}` of every own event (read only: without its table, none)."""
+    ruta = getattr(planes, "_db_path", None)  # the same SQLite of `Planes`
+    return {str(e["id"]): cuerpo_del_propio(e, zona) for e in eventos_propios.leer(ruta)} if ruta is not None else {}
+
+
+def _cambio_propio(evento: dict, cuerpo: dict) -> dict:
+    """What to patch so it says what the event of the app says; an empty description Google leaves out is empty."""
+    return _cambio_hecho({**evento, "description": evento.get("description") or "",
+                          "summary": evento.get("summary") or ""}, cuerpo)
+
+
 def _del_plan(sesion: str, ident: int | None) -> bool:
     return ident is not None and sesion.split("-", 1)[0] == str(ident)
 
@@ -348,12 +387,15 @@ def sincronizar(planes: Planes, calendario: Calendario, hoy: date, store: DataSt
     calendario.asegurar()  # «TriData» is still there (Andrés may have deleted it: then a new one)
     por_sesion: dict[str, list[dict]] = {}
     por_actividad: dict[str, list[dict]] = {}
+    por_propio: dict[str, list[dict]] = {}  # unit 132
     for evento in calendario.eventos():
         privado = (evento.get("extendedProperties") or {}).get("private") or {}
         if privado.get(CLAVE):  # an event of Andrés's own in «TriData» is not touched
             por_sesion.setdefault(privado[CLAVE], []).append(evento)
         elif privado.get(CLAVE_HECHO):
             por_actividad.setdefault(privado[CLAVE_HECHO], []).append(evento)
+        elif privado.get(CLAVE_EVENTO):  # unit 132: one of the own events of the app; without a key, not touched
+            por_propio.setdefault(privado[CLAVE_EVENTO], []).append(evento)
 
     resumen = {"creados": 0, "cambiados": 0, "borrados": 0}
     actuales: dict[str, dict] = {}
@@ -403,8 +445,36 @@ def sincronizar(planes: Planes, calendario: Calendario, hoy: date, store: DataSt
         if cambio:
             calendario.cambiar(actual["id"], cambio)
             resumen["cambiados"] += 1
+
+    _pasar_propios(calendario, _propios(planes, zona), por_propio, resumen)  # unit 132
     return resumen
 
 
-__all__ = ["CLAVE", "CLAVE_HECHO", "CLAVE_HORA", "cuerpo_del_evento", "cuerpo_del_hecho", "duracion", "sincronizar",
+def _pasar_propios(calendario: Calendario, deseados: dict[str, dict], por_propio: dict[str, list[dict]],
+                   resumen: dict[str, int]) -> None:
+    """Unit 132 (R-408): each own event, one event in «TriData»: the extra ones and those of events no longer in the
+    app are deleted, the missing ones created, the others changed only if they say something else."""
+    actuales: dict[str, dict] = {}
+    for ident, encontrados in por_propio.items():
+        if ident in deseados:
+            actuales[ident], sobran = encontrados[0], encontrados[1:]
+        else:
+            sobran = encontrados
+        for evento in sobran:
+            calendario.borrar(evento["id"])
+            resumen["borrados"] += 1
+    for ident, cuerpo in deseados.items():
+        actual = actuales.get(ident)
+        if actual is None:
+            calendario.crear(cuerpo)
+            resumen["creados"] += 1
+            continue
+        cambio = _cambio_propio(actual, cuerpo)
+        if cambio:
+            calendario.cambiar(actual["id"], cambio)
+            resumen["cambiados"] += 1
+
+
+__all__ = ["CLAVE", "CLAVE_EVENTO", "CLAVE_HECHO", "CLAVE_HORA", "cuerpo_del_evento", "cuerpo_del_hecho",
+           "cuerpo_del_propio", "duracion", "sincronizar",
            "zona_local"]

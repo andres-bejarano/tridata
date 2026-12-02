@@ -54,6 +54,14 @@ sent, as the web does), `plan_anadir_fase`, `plan_cambiar_fase` and `plan_quitar
 «‹carrera› · estrategia», a step per stretch, every x km or every x minutes (`plan.estrategia_reloj`), shown whole on
 its card; confirming sends it to the watch first (`reloj.mandar`, the one sent before replaced) and only then saves it
 in the plan (the one of before, replaced in its row): if Garmin fails, nothing is saved.
+
+Unit 132 (REC-69, R-409, C-517): `evento_anadir`, `evento_cambiar` and `evento_quitar`, the athlete's own events of a
+day (`plan.eventos`: the trip to a race), «Voy a añadir un evento: vie 30/10 · 15:45–16:55 · Vuelo» with its note and
+race; the start in `hora`, the end in `campo` (both «HH:MM»; neither, all day), «título | nota | carrera» in `texto`
+(the race, one of the plan said or the one in course). Changing one says only what changes (the rest stays) and
+`fecha` moves it to another day; the event is named in `objeto` by its id («#3») or its title, `dia` narrowing it.
+Confirming redoes the card with the event as it is NOW (G-41): changed in between, nothing is applied. Google Calendar
+gets it in the pass that follows the «Hecho» (`desde_pc._calendario`).
 """
 from __future__ import annotations
 
@@ -64,7 +72,7 @@ from typing import Any
 
 from ..nutricion.asistente import Accion, Contexto, NoValida, Peticion, TarjetaMal, campo, fecha_de, no, tarjeta
 from ..nutricion.recetas import normalizar
-from . import ABIERTA, Planes, con_hora, hora_de, orden_nuevo_de_sesion, texto_sesion, titulo_incidencia
+from . import ABIERTA, Planes, con_hora, eventos, hora_de, orden_nuevo_de_sesion, texto_sesion, titulo_incidencia
 from .estrategia_reloj import COMO, EstrategiaMal, pasos
 from .reloj import GarminNoLlega, NoTraducible, a_garmin, lineas, mandar, quitar
 
@@ -1075,6 +1083,147 @@ def _aplicar_al_reloj(parametros: dict, ctx: Contexto) -> str:
             "el reloj la coge al sincronizar")
 
 
+# -- unit 132: evento_anadir, evento_cambiar, evento_quitar --------------------------------------------------------
+
+DONDE_EVENTO = "en Fitness › Plan, en su día, y en tu calendario TriData"
+_QUE_EVENTO = {"anadir": "evento_anadir", "cambiar": "evento_cambiar", "quitar": "evento_quitar"}
+
+
+def _partes_evento(texto: Any) -> tuple[str, str | None, str | None]:
+    """«título | nota | carrera» -> (title, note or None, race or None): an empty part is not said."""
+    trozos = [" ".join(t.split()) for t in texto.split(SEPARADOR)] if isinstance(texto, str) else []
+    trozos += ["", "", ""]
+    return trozos[0], trozos[1] or None, trozos[2] or None
+
+
+def _linea_evento(e: dict) -> str:
+    """«vie 30/10 · 15:45–16:55 · Vuelo · nota: asiento 12A · carrera: Maratón», what the card shows of an event."""
+    partes = [dia_corto(fecha_de(e["fecha"])), eventos.texto(e)]
+    if e.get("nota"):
+        partes.append(f"nota: {e['nota']}")
+    if e.get("carrera"):
+        partes.append(f"carrera: {e['carrera']}")
+    return " · ".join(partes)
+
+
+def _carrera_dicha(ctx: Contexto, peticion: Peticion, cambio: Any, dicha: str) -> tuple[int, str] | str:
+    """(plan id, the name of the race as the plan has it) of the race said, in the plan said or the one in course."""
+    plan = _plan(ctx, peticion, cambio)
+    if isinstance(plan, str):
+        return plan
+    buscado = normalizar(dicha)
+    carreras = [c["nombre"] for c in plan["carreras"]]
+    iguales = [c for c in carreras if normalizar(c) == buscado] or [c for c in carreras if buscado and buscado in
+                                                                      normalizar(c)]
+    if len(iguales) != 1:
+        cuales = ", ".join(carreras) or "ninguna"
+        return f"No sé qué carrera de tu plan {plan['nombre']} es «{dicha}» (tiene: {cuales})"
+    return int(plan["id"]), iguales[0]
+
+
+def _el_evento(cambio: Any, ctx: Contexto) -> dict | str:
+    """The one event named in `objeto` (its id, or its title, on `dia` if said), or why not."""
+    ruta = ctx.registro.db_path
+    ident = _id_de(cambio.objeto)
+    if ident is not None:
+        e = eventos.evento(ruta, ident)
+        return e if e is not None else f"No hay ningún evento #{ident}"
+    todos = eventos.leer(ruta, cambio.dia, cambio.dia) if cambio.dia is not None else eventos.leer(ruta)
+    buscado = normalizar(cambio.objeto) if isinstance(cambio.objeto, str) else ""
+    elegidos = [e for e in todos if buscado and buscado in normalizar(e["titulo"])] if buscado else todos
+    if cambio.dia is None and not buscado:
+        return "Dime qué evento: su título o su id"
+    if not elegidos:
+        donde = f"el {dia_corto(cambio.dia)}" if cambio.dia is not None else "en tu plan"
+        return f"No hay ningún evento «{cambio.objeto or ''}» {donde}".replace("«» ", "")
+    if len(elegidos) > 1:
+        cuales = ", ".join(f"#{e['id']} {_linea_evento(e)}" for e in elegidos)
+        return f"Hay {len(elegidos)} eventos así: dime cuál por su id ({cuales})"
+    return elegidos[0]
+
+
+def _proponer_evento(que: str) -> Any:
+    def proponer(cambio: Any, ctx: Contexto, peticion: Peticion) -> dict:
+        parametros: dict[str, Any] = {}
+        if que != "anadir":
+            elegido = _el_evento(cambio, ctx)
+            if isinstance(elegido, str):
+                return no(elegido)
+            parametros["evento"] = elegido["id"]
+        if que == "quitar":
+            return _rehacer_evento(que)(parametros, {}, ctx, peticion)
+        if que == "anadir" and cambio.dia is None:
+            return no("No sé qué día es el evento")
+        titulo, nota, carrera = _partes_evento(cambio.texto)
+        if que == "anadir" and not titulo:
+            return no(eventos.SIN_TITULO)
+        nuevo: dict[str, Any] = {"titulo": titulo or None, "nota": nota, "inicio": cambio.hora, "fin": cambio.campo}
+        dia = cambio.dia if que == "anadir" else cambio.fecha
+        nuevo["fecha"] = dia.isoformat() if dia is not None else None
+        if carrera:
+            de_plan = _carrera_dicha(ctx, peticion, cambio, carrera)
+            if isinstance(de_plan, str):
+                return no(de_plan)
+            nuevo["plan_id"], nuevo["carrera"] = de_plan
+        parametros["nuevo"] = {k: v for k, v in nuevo.items() if v is not None}
+        return _rehacer_evento(que)(parametros, {}, ctx, peticion)
+    return proponer
+
+
+def _rehacer_evento(que: str) -> Any:
+    def rehacer(parametros: dict, valores: dict, ctx: Contexto, peticion: Peticion) -> dict:
+        ruta = ctx.registro.db_path
+        antes = None
+        base: dict[str, Any] = {"nota": "", "plan_id": None, "carrera": None, "inicio": None, "fin": None}
+        if que != "anadir":
+            actual = eventos.evento(ruta, parametros.get("evento"))
+            if actual is None:
+                return no(eventos.NO_ESTA)
+            antes, base = _linea_evento(actual), actual
+        if que == "quitar":
+            return tarjeta(accion=_QUE_EVENTO[que], parametros=parametros, peticion=peticion,
+                           texto=f"Voy a quitar el evento: {_linea_evento(base).split(' · nota: ')[0]}", antes=antes,
+                           dia=fecha_de(base["fecha"]), donde=DONDE_EVENTO)
+        dicho = dict(parametros.get("nuevo") or {})
+        if "inicio" in dicho and "fin" not in dicho and base.get("inicio") and base.get("fin") and que == "cambiar":
+            dicho["fin"] = base["fin"] if base["fin"] > dicho["inicio"] else None
+        try:
+            limpio = eventos.comprobar(ruta, {**base, **dicho})
+        except ValueError as exc:
+            return no(str(exc))
+        despues = _linea_evento(limpio)
+        if que == "cambiar" and despues == antes:
+            return no("Eso ya es lo que dice el evento: no hay nada que cambiar")
+        verbo = "añadir un evento" if que == "anadir" else "cambiar el evento"
+        return tarjeta(accion=_QUE_EVENTO[que], parametros=parametros, peticion=peticion,
+                       texto=f"Voy a {verbo}: {dia_corto(fecha_de(limpio['fecha']))} · {eventos.texto(limpio)}",
+                       antes=antes, despues=despues, dia=fecha_de(limpio["fecha"]), donde=DONDE_EVENTO)
+    return rehacer
+
+
+def _aplicar_evento(que: str) -> Any:
+    def aplicar(parametros: dict, ctx: Contexto) -> str:
+        ruta = ctx.registro.db_path
+        if que == "anadir":
+            limpio = eventos.comprobar(ruta, {"nota": "", **(parametros.get("nuevo") or {})})
+            eventos.anadir(ruta, limpio, datetime.now())
+            return f"el {dia_corto(fecha_de(limpio['fecha']))} tienes el evento «{eventos.texto(limpio)}»"
+        actual = eventos.evento(ruta, parametros.get("evento"))
+        if actual is None:
+            raise TarjetaMal(eventos.NO_ESTA.lower())
+        if que == "quitar":
+            eventos.quitar(ruta, actual["id"])
+            return f"ya no tienes el evento «{eventos.texto(actual)}» del {dia_corto(fecha_de(actual['fecha']))}"
+        dicho = dict(parametros.get("nuevo") or {})
+        if "inicio" in dicho and "fin" not in dicho and actual.get("fin"):
+            dicho["fin"] = actual["fin"] if actual["fin"] > dicho["inicio"] else None
+        nuevo = {**actual, **dicho}
+        eventos.cambiar(ruta, actual["id"], nuevo)
+        hecho = eventos.evento(ruta, actual["id"]) or nuevo
+        return f"el {dia_corto(fecha_de(hecho['fecha']))} tienes el evento «{eventos.texto(hecho)}»"
+    return aplicar
+
+
 # no figure in a line for Claude (G-38): the example goes in words
 # bug 055: the blocks as the watch reads them (`plan.reloj`), told in words because the list carries no figure (G-38)
 _SESION = ("texto: «título | bloque | bloque…», cada bloque como lo lee su reloj: su tiempo en minutos con apóstrofo "
@@ -1097,6 +1246,11 @@ _PLAN = ("plan: el plan del que habla si no es el que está en curso, por su nom
 _SEMANA = ("valor: el número de la semana en el plan; desde y hasta: su primer y su último día; campo: su tiempo "
            "previsto en horas y minutos separados por dos puntos; cantidad: sus km previstos; texto: sus sesiones "
            "clave en pocas palabras")
+
+# unit 132 (R-409): the own events, in words (G-38)
+_EVENTO = ("hora: su hora de inicio y campo: su hora de fin, las dos en HH:MM de veinticuatro horas, solo si las dice "
+           "(sin ninguna, es de todo el día); texto: «título | nota | carrera», la nota y la carrera de su plan a la "
+           "que va solo si las dice (si no, vacías)")
 
 ACCIONES = [
     Accion("plan_cambiar_sesion", "cambiar una sesión prevista de un plan, de hoy o de un día que aún no ha "
@@ -1162,6 +1316,17 @@ ACCIONES = [
            "paso («paso» y el tiempo desde la salida), para que luego pueda ir a su reloj con estrategia_al_reloj, y "
            f"una línea por gel que empiece por gel, con su km; {_PLAN}.", _proponer_estrategia, _rehacer_estrategia,
            _aplicar_estrategia),
+    Accion("evento_anadir", "apuntar un evento propio del atleta en un día (el viaje a una carrera: un bus, el "
+           "embarque, un vuelo; lo que no es una sesión de entreno): sale en ese día de su plan y en su calendario "
+           f"TriData. dia: el día; {_EVENTO}; {_PLAN}.",
+           _proponer_evento("anadir"), _rehacer_evento("anadir"), _aplicar_evento("anadir")),
+    Accion("evento_cambiar", "cambiar un evento propio del atleta: solo lo que cambia, lo demás null y se queda como "
+           "estaba. objeto: su id tal como viene en \"eventos\" (con # delante) o su título; dia: el día que tiene, "
+           f"o null; fecha: su día nuevo si lo cambia, o null; {_EVENTO}; {_PLAN}.",
+           _proponer_evento("cambiar"), _rehacer_evento("cambiar"), _aplicar_evento("cambiar")),
+    Accion("evento_quitar", "quitar un evento propio del atleta (se borra también de su calendario TriData). objeto: "
+           "su id tal como viene en \"eventos\" (con # delante) o su título; dia: el día que tiene, o null.",
+           _proponer_evento("quitar"), _rehacer_evento("quitar"), _aplicar_evento("quitar")),
 ]
 
 __all__ = ["ACCIONES", "OFRECER_RELOJ", "dia_corto", "plan_dicho", "tarjeta_garmin"]

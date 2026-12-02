@@ -24,9 +24,17 @@ from dataclasses import dataclass
 
 from ..nutricion.recetas import normalizar
 
-# The steps of one workout the watch takes. Not found in `conocimiento/garmin-entrenos.md` nor in a page of Garmin
-# read for this unit: the cap the contract gives (50) until it is measured on the real watch (hallazgos of 115).
+# The steps of one workout Garmin takes (unit 134, R3). Garmin documents no limit; its API refuses a bigger upload with
+# «workout exceeds maximum expected number of 50 steps for a workout», as TrainerDay and Intervals.icu quote it
+# (FUENTE_MAX_PASOS, read 2026-12-02); some Edge take more on the device, but the upload stays at 50.
 MAX_PASOS = 50
+FUENTE_MAX_PASOS = ("Garmin API: «workout exceeds maximum expected number of 50 steps for a workout» — "
+                    "https://forums.trainerday.com/t/garmin-upload-failed-workout-exceeds-maximum-expected-number-of-"
+                    "50-steps-for-a-workout/6202 · https://forum.intervals.icu/t/why-does-garmin-report-an-error/4459 "
+                    "(2026-12-02)")
+# The title of the session of a strategy ends so (`acciones._titulo_estrategia` writes «<race> · estrategia»):
+# `plan/reloj.py` sends its steps as plain stretches, not as a warm-up and a cool-down (unit 134, R2).
+SUFIJO_TITULO = " · estrategia"
 _EPS = 1e-6
 
 _KM = re.compile(r"\bkm\s*(\d+(?:[.,]\d+)?)\s*(?:-|–|—|a\b|al\b|hasta(?:\s+el)?\b)\s*(?:km\s*)?(\d+(?:[.,]\d+)?)")

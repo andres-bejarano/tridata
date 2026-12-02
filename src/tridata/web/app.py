@@ -234,7 +234,7 @@ from ..nutricion.balance import (
     texto_reparto,
 )
 from ..nutricion.dia import FaltanAjustes, plan_del_dia, resumen_completo
-from ..nutricion.macros import vista as vista_macros
+from ..nutricion.macros import objetivo as objetivo_macros, vista as vista_macros
 from ..nutricion.margen import cabe_de_receta
 from ..nutricion.objetivo_dia import PREVISTOS_MAX
 from ..nutricion.asistente import Contexto as ContextoAsistente
@@ -242,7 +242,8 @@ from ..nutricion.recetas import ErrorDatos, _numero
 from ..nutricion.suplementacion import Suplementacion
 from ..fitness import (DIAS_POR_DEFECTO, RANGOS_DIAS, TODOS, actividades_semana, comprobar_semana, datos_periodo,
                        detalle_actividad, fitness, otro_periodo, periodo, semanas_periodo, texto_pulso)
-from ..hoy import como_llegas, entreno, texto_sync, zapatillas as zapatillas_hoy
+from ..hoy import (como_llegas, entreno, frase_kcal, peso as peso_hoy, proxima_carrera, semana as semana_hoy,
+                   texto_sync, zapatillas as zapatillas_hoy)
 from ..umbral import DEPORTES as DEPORTES_ZONAS, Propuestas, para_ver
 from ..storage import DataStore
 from ..sync import MOTIVOS, SyncEnMarcha, aviso_sync, cerrojo_sync
@@ -1089,7 +1090,8 @@ def crear_app(
         return JSONResponse({"dia": _dia(hoy())})
 
     def _hoy() -> dict:
-        """Unit 030: the four cards. Comida is today's `_dia` (the same figures as Nutrición › Día)."""
+        """Unit 030: the four cards. Comida is today's `_dia` (the same figures as Nutrición › Día). Unit 120: and what
+        «Hoy completa» adds (`hoy.py`)."""
         dia_hoy = hoy()
         resumen = _dia(dia_hoy)
         marcado = next((m for m in resumen["margenes"] if m.get("objetivo")), None) or next(
@@ -1112,7 +1114,16 @@ def crear_app(
                 # unit 099 (R-276..R-278): the card «Macros», below Comida, and its 8 weeks
                 "macros": vista_macros(registro=registro, pesos=pesos, store=store, planes=planes, hoy=dia_hoy),
                 # unit 102 (R-289): the shoes with 50 km or less to their cap; [] and Hoy shows nothing of them
-                "zapatillas": zapatillas_hoy(zapatillas, dia_hoy)}
+                "zapatillas": zapatillas_hoy(zapatillas, dia_hoy),
+                # unit 120 (REC-61): the kcal in positive (R-371); the fat in grams, kept out of `macros` because the
+                # team's context reads the same `macros` (R-372); the week by sport (R-373), the next race (R-374) and
+                # the weight with its trend (R-375)
+                "comida_frase": frase_kcal(comida["queda_kcal"]),
+                "grasa_objetivo_g": (objetivo_macros(None, 0, comida["objetivo_kcal"])["grasa"]["g_min"]
+                                     if comida["objetivo_kcal"] else None),
+                "semana": semana_hoy(store, planes, dia_hoy),
+                "proxima_carrera": proxima_carrera(planes, dia_hoy),
+                "peso": peso_hoy(pesos, dia_hoy)}
 
     async def ver_hoy(request: Request) -> Response:
         await run_in_threadpool(_al_dia)

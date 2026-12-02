@@ -3,9 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f2f3f6" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0e1115" media="(prefers-color-scheme: dark)">
+  <!-- unit 120 (R-370): light whatever the phone says; dark only when Andrés turned on «Tema oscuro» in Ajustes -->
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f3f5f9">
+  <script>
+    try { /* before painting: the theme this phone chose (localStorage, never the server); light without one */
+      if (localStorage.getItem("tridata.tema") === "oscuro") {
+        document.documentElement.dataset.tema = "oscuro";
+        document.querySelector('meta[name="color-scheme"]').content = "dark";
+        document.querySelector('meta[name="theme-color"]').content = "#000000";
+      }
+    } catch (e) { /* private mode: light */ }
+  </script>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="TriData">
   <title>TriData · Hoy</title>
@@ -26,7 +35,10 @@
 <body>
   <main>
     <!-- ================= HOY (unit 030: the day at a glance, hoy.js paints the cards; the app opens here; unit 080:
-         three cards, no box to dictate and no card of the Asistente) ================= -->
+         three cards, no box to dictate and no card of the Asistente; unit 120 (REC-61): «Hoy completa», top to bottom
+         the three rings of «Cómo llegas», the training of today, the food «a N kcal del objetivo» with its three
+         macros, this week by sport, the next race and the weight. The three `.tarjeta-hoy` of always still take to
+         their place; the new ones (`.tarjeta-ir`) too) ================= -->
     <section id="hoy" class="pantalla" data-pestana="hoy" aria-label="Hoy" hidden>
       <div class="hoy-cab">
         <h1 class="titulo-pantalla">Hoy</h1>
@@ -36,37 +48,60 @@
            is not a `.tarjeta-hoy` (those are the three cards of always and they navigate). Unit 106 (R-308): also the
            line of each run of today and yesterday with its shoe and «Cambiar» / «Elegir» -->
       <article id="hoy-zapatillas" class="tarjeta aviso-zapatillas" role="status" aria-live="polite" hidden></article>
-      <article id="hoy-comida" class="tarjeta tarjeta-hoy" data-ir="dia">
-        <div class="cab-hoy"><h2>🍽️ Comida</h2><a class="ver-mas" href="#dia">Ver Nutrición ›</a></div>
-        <div class="grande-hoy num"><span class="cifra">—</span><small id="hoy-queda-texto">kcal te quedan</small></div>
-        <p id="hoy-comida-detalle" class="suave"></p>
-      </article>
-      <!-- unit 099 (REC-43): the macros of today against their objective, yesterday's verdict; tapping it opens and
-           closes its 8 weeks in place (it does not navigate: not a `.tarjeta-hoy`) -->
-      <article id="hoy-macros" class="tarjeta tarjeta-macros" role="button" tabindex="0" aria-expanded="false"
-               aria-controls="hoy-macros-semanas">
-        <div class="cab-hoy"><h2>🥗 Macros</h2><span class="suave ver-semanas">8 semanas</span></div>
-        <p id="hoy-macros-aviso" class="aviso-macros" hidden></p>
-        <ul id="hoy-macros-barras" class="macros-barras"></ul>
-        <p id="hoy-macros-ayer" class="suave"></p>
-        <div id="hoy-macros-semanas" class="macros-semanas" hidden></div>
-      </article>
-      <article id="hoy-entreno" class="tarjeta tarjeta-hoy" data-ir="fitness">
-        <div class="cab-hoy"><h2>🏃 Entreno</h2><a class="ver-mas" href="#fitness">Ver Fitness ›</a></div>
-        <div id="hoy-actividades" class="actividades-hoy"></div>
-      </article>
-      <article id="hoy-como-llegas" class="tarjeta tarjeta-hoy" data-ir="fitness">
-        <div class="cab-hoy"><h2>🔋 Cómo llegas</h2><a class="ver-mas" href="#fitness">Ver Fitness ›</a></div>
-        <ul class="chips-hoy">
-          <li id="hoy-sueno" class="chip-hoy"></li>
-          <li id="hoy-pulso" class="chip-hoy"></li>
-          <li id="hoy-hrv" class="chip-hoy"></li>
-          <li id="hoy-frescura" class="chip-hoy"></li>
+      <!-- unit 120 (R-376): sleep, HRV and form in three rings with their state in words; the resting HR under them -->
+      <article id="hoy-como-llegas" class="tarjeta tarjeta-hoy llegas-hoy" data-ir="fitness">
+        <div class="cab-hoy"><h2>Cómo llegas</h2><a class="ver-mas" href="#fitness">Ver Fitness ›</a></div>
+        <ul class="anillos">
+          <li id="hoy-sueno" class="anillo"></li>
+          <li id="hoy-hrv" class="anillo"></li>
+          <li id="hoy-frescura" class="anillo"></li>
         </ul>
+        <p id="hoy-pulso" class="pulso-hoy"></p>
         <p id="hoy-garmin-hora" class="suave"></p>
         <p id="hoy-garmin-error" class="aviso" role="status" aria-live="polite" hidden></p>
         <button id="hoy-actualizar" type="button" class="principal">↻ Actualizar Garmin</button>
       </article>
+      <article id="hoy-entreno" class="tarjeta tarjeta-hoy" data-ir="fitness">
+        <div class="cab-hoy"><h2>Entreno de hoy</h2><a class="ver-mas" href="#fitness">Ver Fitness ›</a></div>
+        <div id="hoy-actividades" class="actividades-hoy"></div>
+      </article>
+      <!-- unit 120 (R-371, R-372): «A N kcal del objetivo» (or «N kcal por encima del objetivo») and, without opening
+           anything, protein, carbohydrates and fat; tapping the macros opens their 8 weeks in place (unit 099) -->
+      <article id="hoy-comida" class="tarjeta tarjeta-hoy" data-ir="dia">
+        <div class="cab-hoy"><h2>Comida</h2><a class="ver-mas" href="#dia">Ver Nutrición ›</a></div>
+        <p class="grande-hoy num"><span class="antes">A</span> <span class="cifra">—</span> <small id="hoy-queda-texto">kcal del objetivo</small></p>
+        <div class="barra-hoy" aria-hidden="true"><span id="hoy-comida-barra"></span></div>
+        <p id="hoy-comida-detalle" class="suave"></p>
+        <div id="hoy-macros" class="macros-hoy" role="button" tabindex="0" aria-expanded="false"
+             aria-controls="hoy-macros-semanas">
+          <p class="cab-macros"><span>Macros</span><span class="ver-semanas">8 semanas</span></p>
+          <p id="hoy-macros-aviso" class="aviso-macros" hidden></p>
+          <ul id="hoy-macros-barras" class="macros-barras"></ul>
+          <p id="hoy-macros-ayer" class="suave"></p>
+          <div id="hoy-macros-semanas" class="macros-semanas" hidden></div>
+        </div>
+      </article>
+      <!-- unit 120 (R-373): Monday to Sunday, by sport, with «N de M» when the plan in course foresaw sessions of it -->
+      <article id="hoy-semana" class="tarjeta tarjeta-ir" data-ir="fitness/plan">
+        <div class="cab-hoy"><h2>Esta semana</h2><span id="hoy-semana-sesiones" class="suave"></span></div>
+        <div id="hoy-semana-filas" class="semana-hoy"></div>
+      </article>
+      <!-- unit 120 (R-374, R-375): the next race of the plan in course and the weight with its trend; each only when
+           there is something to say -->
+      <div class="pareja-hoy">
+        <article id="hoy-carrera" class="tarjeta tarjeta-ir dato-hoy" data-ir="fitness/plan" hidden>
+          <h2>Próxima carrera</h2>
+          <strong id="hoy-carrera-dias" class="cifra-hoy"></strong>
+          <span id="hoy-carrera-texto" class="suave"></span>
+        </article>
+        <article id="hoy-peso" class="tarjeta tarjeta-ir dato-hoy" data-ir="balance" hidden>
+          <h2>Peso</h2>
+          <strong id="hoy-peso-kg" class="cifra-hoy"></strong>
+          <svg id="hoy-peso-linea" class="linea-peso-hoy" viewBox="0 0 120 22" preserveAspectRatio="none" role="img"
+               aria-label="Tendencia del peso en 14 días" hidden><polyline points=""/></svg>
+          <span id="hoy-peso-texto" class="suave"></span>
+        </article>
+      </div>
     </section>
 
     <!-- ================= FITNESS (unit 031: fitness.js paints «Forma» from GET /api/fitness; unit 040: plan.js
@@ -243,12 +278,13 @@
         <button id="siguiente" type="button" class="flecha" aria-label="Día siguiente" disabled>▶</button>
       </nav>
 
-      <article id="queda" class="tarjeta queda" aria-label="Lo que te queda">
+      <!-- unit 120 (R-371): the big figure in positive, «A 1.040 kcal del objetivo» / «500 kcal por encima del objetivo» -->
+      <article id="queda" class="tarjeta queda" aria-label="Lo que falta para el objetivo">
         <div class="etiqueta">
-          <span id="queda-texto">Te quedan para comer</span>
+          <span id="queda-texto">Comida</span>
           <span id="nivel-activo" class="nivel-activo">Nivel</span>
         </div>
-        <div class="cifra num"><span id="queda-cifra">—</span><small>kcal</small></div>
+        <p class="cifra num"><span id="queda-antes">A</span> <span id="queda-cifra">—</span> <small id="queda-despues">kcal del objetivo</small></p>
         <p id="queda-objetivo" class="marca-objetivo" hidden>objetivo del día</p>
         <section id="barra" class="barra" aria-label="Lo comido frente al objetivo del día">
           <div class="barra-pista" id="barra-pista">

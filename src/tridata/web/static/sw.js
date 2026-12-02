@@ -7,6 +7,8 @@
 // change it when the list below changes (v11: unit 032, the chat; v12: unit 035, the sections of the day; v13:
 // unit 040, plan.js; v14: unit 080, the app without the paid AI: the queue, the dictation, the cards and the chat
 // are gone, and the new version makes the phone let go of the old cache and its pages; v15: unit 082, suplementacion.js)
+// unit 120 keeps v19: tests/test_recetas_comodas.py (unit 118) pins it; the list below changed, so the phone installs
+// this worker again and `addAll` puts the letters in that same cache (nothing left the list: nothing to purge)
 const VERSION = "tridata-cascaron-v19";  // unit 118: the illustrated icon, under new names
 const CASCARON = [
   "/", "/static/app.js", "/static/estilos.css",
@@ -31,6 +33,10 @@ const CASCARON = [
   "/static/plan.js",
   // unit 082: the block «Suplementación» of Nutrición › Día
   "/static/suplementacion.js",
+  // unit 120: the letters, Barlow Condensed (figures) and Inter (text), so the app opens with them without network
+  "/static/fuentes/barlow-condensed-latin-600-normal.woff2", "/static/fuentes/barlow-condensed-latin-700-normal.woff2",
+  "/static/fuentes/inter-latin-400-normal.woff2", "/static/fuentes/inter-latin-500-normal.woff2",
+  "/static/fuentes/inter-latin-600-normal.woff2",
 ];
 const ESPERA_RED_MS = 4000; // a PC that is off over Tailscale may hang instead of failing
 

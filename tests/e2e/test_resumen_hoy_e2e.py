@@ -9,6 +9,7 @@ Claude, Whisper and «Actualizar Garmin» are `MagicMock`s; «today» is Wednesd
 """
 from __future__ import annotations
 
+import re
 import threading
 from datetime import date, datetime, timedelta
 
@@ -66,16 +67,17 @@ def test_abre_en_hoy_con_sus_tarjetas(servidor, abrir, capturar, oscuro):  # R1,
     p = _abrir_hoy(abrir, servidor, oscuro=oscuro)
     assert _marcada(p) == "Hoy"
     expect(p.locator("section#dia")).to_be_hidden()
-    expect(p.locator("#hoy-comida")).to_contain_text("760 kcal comidas")
+    expect(p.locator("#hoy-comida")).to_contain_text(re.compile(r"760 de [\d.]+ kcal comidas"))  # unit 120: «de» its objective
     expect(p.locator("#hoy-entreno")).to_contain_text("Carrera suave")
     expect(p.locator("#hoy-entreno")).to_contain_text("45 min")
     expect(p.locator("#hoy-entreno")).to_contain_text("520 kcal")
     llegas = p.locator("#hoy-como-llegas")
-    expect(llegas).to_contain_text("7 h 12 min")
+    # unit 120 (R-376): the three rings (sleep, HRV as «VFC», form) with the mean of the 7 nights, and the resting HR
+    expect(llegas).to_contain_text("Sueño · 7 h 12")
     expect(llegas).to_contain_text("reposo 48")
-    expect(llegas).to_contain_text("HRV 60 ms")
-    expect(llegas).to_contain_text("media 7 días")
-    expect(llegas).to_contain_text("Frescura")
+    expect(llegas).to_contain_text("VFC 60 ms")
+    expect(llegas).to_contain_text("media 61")
+    expect(llegas).to_contain_text("Forma")
     expect(p.locator("#hoy-garmin-hora")).to_have_text("Garmin: sincronizado a las 9:05")
     expect(p.locator("#hoy-actualizar")).to_have_text("↻ Actualizar Garmin")
     expect(p.locator("#hoy-asistente")).to_have_count(0)  # unit 080 (S-27): three cards
@@ -87,9 +89,9 @@ def test_abre_en_hoy_con_sus_tarjetas(servidor, abrir, capturar, oscuro):  # R1,
     _sin_scroll(p)
     capturar(p, f"hoy-con-datos-{'oscuro' if oscuro else 'claro'}", completa=True)
 
-    # R1: the same «te quedan» as Nutrición › Día for the marked level
+    # R1: the same figure as Nutrición › Día for the marked level (unit 120: said «a N kcal del objetivo»)
     queda_hoy = p.locator("#hoy-comida .cifra").inner_text()
-    p.locator("#hoy-comida").click()
+    p.locator("#hoy-comida .grande-hoy").click()  # unit 120: its macros, inside, open their weeks instead
     expect(p.locator("section#dia")).to_be_visible()
     expect(p.locator("#queda-cifra")).to_have_text(queda_hoy.split()[0])
 

@@ -186,6 +186,14 @@ button.signo { min-width: 48px; font-size: 1.1rem; padding: 0 12px; }
 .queda.pasado .cifra #queda-cifra { color: var(--peligro); }
 .marca-objetivo { margin: 2px 0 0; font-size: .8rem; color: var(--bien); font-weight: 650; }
 .barra { margin: 14px 0 0; }
+/* P-20261202-bd4a6935 (form «A»): one tight row per bar, «Objetivo» / «Actual», the bar and its figure */
+.fila-barra { margin: 0; display: grid; grid-template-columns: 4.6em 1fr auto; align-items: center; column-gap: 10px; }
+.fila-barra .barra-pista { height: 16px; }
+.fila-barra > .barra-leyenda, .fila-barra > .aviso { grid-column: 1 / -1; }
+.barra-nombre { font-size: 1rem; font-weight: 600; color: var(--texto); }
+.barra-cifra { font-family: var(--letra-cifra); font-size: 1.6rem; font-weight: 700; line-height: 1; min-width: 3.4em; text-align: right; }
+.fila-barra.pasada .barra-cifra { color: var(--peligro); }
+.barras > .barra-pie { margin: 2px 0 0; text-align: left; font-size: .85rem; color: var(--suave); }
 .barra-pista { height: 16px; border-radius: 999px; background: var(--pista); position: relative; overflow: hidden; }
 .barra-relleno { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--acento); border-radius: 999px; }
 .barra-planeado { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(-45deg, var(--planeado) 0 5px, transparent 5px 9px); }
@@ -1114,7 +1122,7 @@ button.hecha[aria-expanded="true"] .chev { transform: rotate(90deg); }
 /* -- unit 122 (REC-62, R-377..R-382): Nutrición › Día, «ajustar el día» and Ajustes with the look of 2026-12-02 ------
    The tokens are unit 120's, so light and dark come for free. */
 /* the two bars: the day's objective and «Ahora, sin suponer»; the whole block opens the sheet */
-.barras { display: grid; gap: 14px; margin: 14px -6px 0; padding: 6px; border-radius: 14px; cursor: pointer; }
+.barras { display: grid; gap: 6px; margin: 12px -6px 0; padding: 6px; border-radius: 14px; cursor: pointer; }
 .barras:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .barras:active { background: var(--acento-suave); }
 .barras .barra { margin: 0; }
@@ -1350,3 +1358,19 @@ button.hecha[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .del-dia-forma h3 { margin: 8px 0 4px; font-size: .8rem; font-weight: 650; color: var(--suave); text-transform: uppercase; letter-spacing: .08em; }
 .del-dia-forma > #forma-actividades > p { margin: 6px 0; padding-top: 8px; border-top: 1px solid var(--borde); }
 .carga-actividad { flex: none; font-family: var(--letra-cifra); font-size: 1.1rem; font-weight: 600; }
+/* P-20261202-bd4a6935: «Objetivo de hoy» compact — kcal first, actions as one row of chips, small notes */
+.objetivo-compacto .pastilla-objetivo { font-size: .85rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--acento-suave); color: var(--acento); }
+.objetivo-compacto .objetivo-kcal { margin: 6px 0 10px; font-size: 1.15rem; font-weight: 700; }
+.objetivo-compacto .fichas { display: flex; flex-wrap: nowrap; gap: 6px; margin: 0; }
+#objetivo-hoy .fichas .ficha { flex: 0 1 auto; min-height: 44px; height: auto; width: auto; margin: 0; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--borde); background: transparent; color: var(--texto); font: inherit; font-size: .8rem; line-height: 1.3; white-space: nowrap; cursor: pointer; }
+.objetivo-compacto .ficha:active { background: var(--acento-suave); }
+.objetivo-compacto .ficha[hidden] { display: none; }
+.objetivo-notas { margin-top: 10px; }
+.objetivo-notas p, .objetivo-notas .objetivo-dia { margin: 2px 0; font-size: .82rem; line-height: 1.35; color: var(--suave); font-weight: 400; }
+
+/* P-20261202-bd4a6935: no big figure in Nutrición — kept only for screen readers (the bars say it) */
+.solo-lector { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.cab-objetivo { display: inline-flex; align-items: center; gap: 8px; }
+#objetivo-hoy .info-objetivo { flex: none; width: 44px; height: 44px; min-height: 0; margin: 0; padding: 0; border-radius: 50%; border: 1px solid var(--borde); background: transparent; color: var(--acento); font: inherit; font-weight: 700; font-style: italic; cursor: pointer; }
+#objetivo-hoy .info-objetivo[aria-expanded="true"] { background: var(--acento); border-color: var(--acento); color: var(--acento-texto, #fff); }
+.objetivo-notas[hidden] { display: none; }

@@ -12,6 +12,7 @@ Invented data only.
 """
 from __future__ import annotations
 
+import re
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -74,6 +75,11 @@ def _signo(n: float) -> str:
     return ("+" if round(n) > 0 else "−" if round(n) < 0 else "") + _kcal(n)
 
 
+def _cifra(objetivo: float, comido: float) -> str:  # P-20261202-bd4a6935: «a N» short of it, «+N» past it
+    resto = round(objetivo - comido)
+    return f"+{_kcal(-resto)}" if resto < 0 else f"a {_kcal(resto)}"
+
+
 def _frase(objetivo: float, comido: float, *, del_objetivo: bool) -> str:
     resto = round(objetivo - comido)
     cola = " del objetivo" if del_objetivo else ""
@@ -113,14 +119,15 @@ def test_dos_barras_sin_parrafo(servidor, abrir, capturar, tema):  # R1 · R-377
     expect(tarjeta.locator("#queda-texto")).to_have_text("Objetivo del día")
     # the bar of the day: what it supposes (10.000 steps and the swim) and how far from it
     expect(p.locator("#barra")).to_be_visible()
-    expect(p.locator("#barra-titulo")).to_have_text(f"Objetivo del día · {_frase(b['objetivo_kcal'], 2100, del_objetivo=True)}")
-    expect(p.locator("#barra-cifras")).to_contain_text(_kcal(b["objetivo_kcal"]))
+    expect(p.locator("#barra .barra-nombre")).to_have_text("Objetivo")
+    expect(p.locator("#barra-titulo")).to_have_text(_cifra(b["objetivo_kcal"], 2100))
     # under it, the bar of now: only what is done; 2.100 eaten are past it
     expect(p.locator("#barra-ahora")).to_be_visible()
-    ahora = _frase(r["objetivo_kcal"], 2100, del_objetivo=False)
-    assert "por encima" in ahora
-    expect(p.locator("#barra-ahora-titulo")).to_have_text(f"Ahora, sin suponer · {ahora}")
-    expect(p.locator("#barra-ahora-cifras")).to_contain_text(_kcal(r["objetivo_kcal"]))
+    ahora = _cifra(r["objetivo_kcal"], 2100)
+    assert ahora.startswith("+")
+    expect(p.locator("#barra-ahora .barra-nombre")).to_have_text("Actual")
+    expect(p.locator("#barra-ahora-titulo")).to_have_text(ahora)
+    expect(p.locator("#barra-ahora")).to_have_class(re.compile(r"\bpasada\b"))
     assert p.locator("#barra-ahora").bounding_box()["y"] > p.locator("#barra").bounding_box()["y"]
     # no paragraph, no −30/−20/−10 under the bars, no «Te quedan para comer»
     texto = tarjeta.inner_text()
@@ -322,5 +329,54 @@ def test_dia_vacio_futuro_y_temas(servidor, abrir, capturar, tema):  # R7 · R-3
 def test_dia_con_garmin_sin_pasos_ni_comida(servidor, abrir):  # R7: steps at zero from Garmin, nothing eaten
     servidor.store.save_daily_stats(DailyStats(stat_date=HOY, steps=0, total_calories=None))
     p = abrir(servidor)
-    expect(p.locator("#barra-ahora-titulo")).to_contain_text("Ahora, sin suponer · A ")
+    expect(p.locator("#barra-ahora-titulo")).to_contain_text("a ")
     assert p.locator("#barra-ahora-relleno").evaluate("(e) => e.getBoundingClientRect().width") == 0
+
+
+# -- unit 128 (P-20261202-bd4a6935; R-371, R-377, R-378 of map v60) ----------------------------------------------
+
+def test_128_dos_filas_sin_cifra_grande(servidor, abrir):  # R1 (128) · R-377, R-371, C-477
+    _dia_de_r1(servidor)
+    p = abrir(servidor)
+    expect(p.locator("#queda-cifra")).not_to_have_text("—")
+    # the big figure and «comido» stay only for screen readers: no visible box
+    for oculto in ("#queda .cifra", "#barras > .barra-pie"):
+        caja = p.locator(oculto).evaluate("(e) => { const r = e.getBoundingClientRect(); return [r.width, r.height]; }")
+        assert max(caja) <= 1, (oculto, caja)
+    # two rows glued together: word, bar and figure on one line each
+    o, a = p.locator("#barra").bounding_box(), p.locator("#barra-ahora").bounding_box()
+    assert 0 <= a["y"] - (o["y"] + o["height"]) <= 12, (o, a)
+    for fila in ("#barra", "#barra-ahora"):
+        nombre = p.locator(f"{fila} .barra-nombre").bounding_box()
+        cifra = p.locator(f"{fila} .barra-cifra").bounding_box()
+        assert abs((nombre["y"] + nombre["height"] / 2) - (cifra["y"] + cifra["height"] / 2)) < 8, fila
+    # past it: the figure turns red, like its bar
+    rojo = p.locator("#barra-ahora .barra-cifra").evaluate("(e) => getComputedStyle(e).color")
+    peligro = p.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--peligro').trim()")
+    muestra = p.evaluate("(c) => { const d = document.createElement('i'); d.style.color = c; document.body.append(d); "
+                         "const v = getComputedStyle(d).color; d.remove(); return v; }", peligro)
+    assert rojo == muestra
+
+
+def test_128_objetivo_compacto_con_su_i(servidor, abrir):  # R2, R3 (128) · R-378
+    p = abrir(servidor)
+    p.set_viewport_size({"width": 375, "height": 812})
+    expect(p.locator("#queda-cifra")).not_to_have_text("—")
+    p.locator("#barras").click()
+    expect(p.locator("#hoja")).to_be_visible()
+    # the three actions in one row
+    ys = [p.locator(f"#{b}").bounding_box()["y"] for b in ("abrir-pct", "objetivo-mantenimiento", "objetivo-plan")
+          if p.locator(f"#{b}").is_visible()]
+    assert len(ys) >= 2 and max(ys) - min(ys) < 2, ys
+    # the explanations fold behind the «i»
+    expect(p.locator("#objetivo-notas")).to_be_hidden()
+    p.locator("#objetivo-info").click()
+    expect(p.locator("#objetivo-notas")).to_be_visible()
+    expect(p.locator("#objetivo-info")).to_have_attribute("aria-expanded", "true")
+    p.locator("#objetivo-info").click()
+    expect(p.locator("#objetivo-notas")).to_be_hidden()
+    # the same actions as before: −15 % for today
+    p.locator("#abrir-pct").click()
+    p.locator("#objetivo-pct").fill("-15")
+    p.locator("#objetivo-guardar").click()
+    expect(p.locator("#objetivo-valor")).to_have_text("−15 % · hoy")

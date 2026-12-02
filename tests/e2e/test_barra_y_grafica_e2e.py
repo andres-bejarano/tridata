@@ -55,8 +55,7 @@ def test_barra_de_dos_capas(arrancar, abrir, capturar, oscuro):  # R10, R11 · R
     # unit 122: what is done now is its own bar under the day's, on the same scale (the day's objective, 2.160)
     ahora = p.locator("#barra-ahora")
     expect(ahora).to_be_visible()
-    expect(p.locator("#barra-ahora-titulo")).to_have_text("Ahora, sin suponer · A 656 kcal")
-    expect(p.locator("#barra-ahora-cifras")).to_have_text("objetivo con lo hecho: 1.656 kcal")
+    expect(p.locator("#barra-ahora-titulo")).to_have_text("a 656")  # P-20261202-bd4a6935: «Actual · a N» (objective 1.656)
     pista = p.locator("#barra-pista").bounding_box()
     comido = p.locator("#barra-relleno").bounding_box()["width"] / pista["width"]
     assert abs(comido - 1000 / 2160) < 0.01, comido
@@ -97,7 +96,7 @@ def test_con_lo_hecho_dice_contra_que_objetivo(arrancar, abrir, porcentaje, pasa
     p = abrir(servidor)
     texto = p.locator("#barra-ahora-titulo")
     # done now 1.840 kcal (basal 1.600 + 6.000 steps) with the day's objective: 3.000 eaten are past it
-    expect(texto).to_have_text(f"Ahora, sin suponer · {pasado} kcal por encima")
+    expect(texto).to_have_text(f"+{pasado}")
     antes = texto.text_content()
     p.locator("#barras").click()
     otro = p.locator("#segmentado button[aria-pressed='false']").first  # another level: the bar keeps the day's
@@ -117,7 +116,7 @@ def test_barra_pasos_incompletos(arrancar, abrir):  # R11 · R-26
                                              name="Carrera", duration_seconds=1800, calories=400, avg_cadence=170)])
     servidor.apuntar("Comida", HOY, None, 1000)
     p = abrir(servidor)
-    expect(p.locator("#barra-ahora-titulo")).to_have_text("Ahora, sin suponer · A 800 kcal")  # 2,000 × 0.9 − 1,000
+    expect(p.locator("#barra-ahora-titulo")).to_have_text("a 800")  # 2,000 × 0.9 − 1,000
     expect(p.locator("#gasto-avisos")).to_contain_text(
         "os pasos de Garmin de hoy están incompletos: lo hecho no cuenta pasos")
 

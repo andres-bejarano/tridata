@@ -38,7 +38,7 @@ def _servido(cliente: TestClient, ruta: str) -> str:
 def test_dos_barras_y_sin_el_parrafo(cliente):  # R1 · R-377, C-477
     app = _servido(cliente, "/static/app.js")
     pagina = _servido(cliente, "/")
-    assert "Ahora, sin suponer" in pagina or "Ahora, sin suponer" in app
+    assert ">Objetivo<" in pagina and ">Actual<" in pagina  # P-20261202-bd4a6935: «Objetivo» / «Actual»
     assert 'id="barra-ahora"' in pagina
     for viejo in ("Con lo hecho ahora", "si cumples el plan", "Te quedan para comer"):
         assert viejo not in app and viejo not in pagina, viejo

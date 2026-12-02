@@ -36,6 +36,7 @@ from datetime import date, datetime, timezone
 from typing import Any
 
 from ..garmin_client import GarminAuthError, GarminClient, GarminRateLimitError
+from .estrategia_reloj import SUFIJO_TITULO
 from ..nutricion.recetas import normalizar
 
 log = logging.getLogger(__name__)
@@ -163,6 +164,14 @@ def _bloque(texto: str) -> _Bloque:
     if repeticion:
         veces = int(repeticion.group(1))
         s = s[repeticion.end():]
+        # unit 134: «4×(1 km a 4:10 + 2' suave)», as the athlete says it, is «4×1 km a 4:10 (2' suave rec)»: the work,
+        # and after the «+» its recovery (with its pace it stays as it is; without one it is a recovery)
+        junto = re.fullmatch(r"\(\s*([^()+]+?)\s*\+\s*([^()+]+?)\s*\)\s*", s)
+        if junto:
+            trabajo, descanso = junto.group(1), junto.group(2)
+            if "rec" not in descanso and not _RITMO.search(descanso):
+                descanso = f"{descanso} rec"
+            s = f"{trabajo} ({descanso})"
     leido = _cantidad(s, desnudo=veces is not None)
     if leido is None or (veces is not None and veces < 1):
         raise raro
@@ -225,15 +234,18 @@ def _bloques(sesion: Mapping[str, Any]) -> list[tuple[str, _Bloque]]:
     if not textos:
         raise NoTraducible(f"«{titulo}» no tiene bloques que mandar al reloj")
     leidos = [_bloque(t) for t in textos]
+    # unit 134: the session of a race strategy (`estrategia_reloj.SUFIJO_TITULO`) is stretches, one after another
+    # (R-357): its first and last ones are not a warm-up and a cool-down for being first and last
+    por_sitio = not titulo.endswith(SUFIJO_TITULO)
     tipos = []
     for i, b in enumerate(leidos):
         if b.veces is not None:
             tipos.append("repeat")
         elif b.tipo:
             tipos.append(b.tipo)
-        elif len(leidos) > 1 and i == 0:
+        elif por_sitio and len(leidos) > 1 and i == 0:
             tipos.append("warmup")
-        elif len(leidos) > 1 and i == len(leidos) - 1:
+        elif por_sitio and len(leidos) > 1 and i == len(leidos) - 1:
             tipos.append("cooldown")
         else:
             tipos.append("interval")
@@ -388,9 +400,10 @@ def _repeticion_dicha(grupo: Mapping[str, Any]) -> str:
     return texto
 
 
-def _bloques_dichos(pasos: list[Mapping[str, Any]]) -> list[str]:
+def _bloques_dichos(pasos: list[Mapping[str, Any]], *, por_sitio: bool = True) -> list[str]:
     """One line per step, as the coach writes them; a label only where the place of the line would say another
-    type (`_bloques`: the first of several is the warm-up, the last the cool-down)."""
+    type (`_bloques`: the first of several is the warm-up, the last the cool-down — never in the session of a
+    strategy, `por_sitio=False`, unit 134)."""
     salida = []
     for i, paso in enumerate(pasos):
         if paso.get("type") == "RepeatGroupDTO":
@@ -404,9 +417,9 @@ def _bloques_dichos(pasos: list[Mapping[str, Any]]) -> list[str]:
                 raise _NoSeDice("recovery with a pace")
             salida.append(f"{cuanto.texto()} rec")
             continue
-        por_sitio = ("warmup" if len(pasos) > 1 and i == 0 else
-                     "cooldown" if len(pasos) > 1 and i == len(pasos) - 1 else "interval")
-        etiquetas = {"warmup": "calentamiento ", "cooldown": "vuelta a la calma ", por_sitio: ""}
+        sitio = ("warmup" if por_sitio and len(pasos) > 1 and i == 0 else
+                 "cooldown" if por_sitio and len(pasos) > 1 and i == len(pasos) - 1 else "interval")
+        etiquetas = {"warmup": "calentamiento ", "cooldown": "vuelta a la calma ", sitio: ""}
         if tipo not in etiquetas:  # an interval where its place says warm-up or cool-down; another type
             raise _NoSeDice(tipo)
         cola = f" {_ritmo_dicho(ritmo)}" if ritmo else (" suave" if tipo in ("warmup", "cooldown") else "")
@@ -433,7 +446,8 @@ def de_garmin(entreno: Mapping[str, Any]) -> tuple[str, list[str]]:
     segmentos = list(entreno.get("workoutSegments") or [])
     if (entreno.get("sportType") or {}).get("sportTypeKey") == "running" and len(segmentos) == 1:
         try:
-            bloques = _bloques_dichos(list(segmentos[0].get("workoutSteps") or []))
+            bloques = _bloques_dichos(list(segmentos[0].get("workoutSteps") or []),
+                                      por_sitio=not titulo.endswith(SUFIJO_TITULO))
             if bloques and _firma(a_garmin({"titulo": titulo, "bloques": bloques})) == _firma(entreno):
                 return titulo, bloques
         except (_NoSeDice, NoTraducible, TypeError, ValueError):

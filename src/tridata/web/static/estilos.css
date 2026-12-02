@@ -1514,3 +1514,92 @@ button.ver-semanas-plan { min-height: 44px; border-radius: 12px; color: var(--ac
 .dia-plan .sesion-plan { gap: 6px; padding: 0 0 0 10px; border-left: 3px solid var(--borde); }
 .cab-sesion { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .dia-plan .nota-dia { font-size: .85rem; }
+
+/* -- 131 · Recetas, el menú de un alimento y Entreno de hoy (recetas.js, app.js, hoy.js; REC-66, REC-67) ----------
+   Every class of this unit ends in -131 (or is a state of one): none of them existed before. */
+:root {
+  --ini-0-fondo: #fde9d6; --ini-0: #9a4f0c; --ini-1-fondo: #e4ecfd; --ini-1: #1f5be0; --ini-2-fondo: #f0e8fb; --ini-2: #6a3fc0;
+  --ini-3-fondo: #fdeaea; --ini-3: #a3271f; --ini-4-fondo: #e6f4ea; --ini-4: #1e6b34; --ini-5-fondo: #fff3e3; --ini-5: #8a4a0a;
+  --chip-def-fondo: #e6f4ea; --chip-def: #1e6b34; --chip-prov-fondo: #fff3e3; --chip-prov: #8a4a0a;
+  --copia-fondo: #eef3fd;
+}
+:root[data-tema="oscuro"] {
+  --ini-0-fondo: #2a1d0c; --ini-0: #ffb366; --ini-1-fondo: #16223b; --ini-1: #8fb2ff; --ini-2-fondo: #241a38; --ini-2: #c3a8ff;
+  --ini-3-fondo: #331414; --ini-3: #ff8f85; --ini-4-fondo: #132a19; --ini-4: #7fdc95; --ini-5-fondo: #2b2410; --ini-5: #ffd23f;
+  --chip-def-fondo: #132a19; --chip-def: #7fdc95; --chip-prov-fondo: #2a1d0c; --chip-prov: #ffb366;
+  --copia-fondo: #16223b;
+}
+/* Recetas: the search box, the filters and the cards in two columns */
+.buscar-131 { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px; margin: 4px 0 10px;
+  background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; }
+.buscar-131:focus-within { border-color: var(--acento); }
+.buscar-131 svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--suave); stroke-width: 2; }
+.buscar-131 input { flex: 1; min-width: 0; min-height: 46px; border: 0; outline: 0; padding: 0; background: transparent;
+  color: var(--texto); font: inherit; font-size: 1rem; }
+.filtros-131 { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.filtros-131 .filtro-131 { min-height: 44px; padding: 0 14px; border-radius: 999px; font-size: .9rem; font-weight: 500; }
+.filtros-131 .filtro-131[aria-pressed="true"] { background: var(--texto); color: var(--fondo); border-color: var(--texto); font-weight: 650; }
+.nada-131 { margin: 0 0 12px; }
+.elementos.rejilla-131 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 10px; }
+.rejilla-131 > :not(.receta-131) { grid-column: 1 / -1; }
+.apartado > .elementos.rejilla-131 > button.anadir { width: 100%; margin: 0; }
+.apartado .rejilla-131 > .ficha, .rejilla-131 > .vacio-apartado { margin: 0; border-top: 0; }
+.elemento.receta-131 { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 0; padding: 12px;
+  border: 1px solid var(--borde); border-radius: 16px; background: var(--tarjeta); }
+.receta-131 .arriba-131 { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
+.receta-131 .nombre-131 { font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
+.receta-131 .kcal-131 { font-size: .8rem; color: var(--suave); }
+.receta-131 .num-131 { font-family: var(--letra-cifra); font-size: 1.6rem; font-weight: 700; line-height: 1; color: var(--texto); }
+.receta-131 .extra-131 { font-size: .78rem; color: var(--suave); }
+.receta-131.revisar .nombre-131 { color: var(--alerta); }
+.ini-131 { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px;
+  border-radius: 12px; font-weight: 700; font-size: 1rem; }
+.ini-131.grande { width: 52px; height: 52px; font-size: 1.2rem; }
+.ini-131.color-0 { background: var(--ini-0-fondo); color: var(--ini-0); }
+.ini-131.color-1 { background: var(--ini-1-fondo); color: var(--ini-1); }
+.ini-131.color-2 { background: var(--ini-2-fondo); color: var(--ini-2); }
+.ini-131.color-3 { background: var(--ini-3-fondo); color: var(--ini-3); }
+.ini-131.color-4 { background: var(--ini-4-fondo); color: var(--ini-4); }
+.ini-131.color-5 { background: var(--ini-5-fondo); color: var(--ini-5); }
+.chip-131 { padding: 2px 8px; border-radius: 999px; font-size: .72rem; font-weight: 600; white-space: nowrap; }
+.chip-131.definitiva { background: var(--chip-def-fondo); color: var(--chip-def); }
+.chip-131.provisional, .chip-131.revisar { background: var(--chip-prov-fondo); color: var(--chip-prov); }
+.cab-receta-131 { display: flex; align-items: center; gap: 12px; }
+.cab-receta-131 > div { display: grid; min-width: 0; }
+.cab-receta-131 strong { font-size: 1.1rem; overflow-wrap: anywhere; }
+.cab-receta-131 .suave { font-size: .85rem; }
+
+/* Día: the menu of a food (on top of its card) and the copy just made */
+.menu-131 { display: grid; gap: 2px; padding-bottom: 6px; border-bottom: 1px solid var(--borde); }
+.menu-131-titulo { font-size: 1.15rem; overflow-wrap: anywhere; }
+.menu-131-resumen { font-size: .9rem; color: var(--suave); margin-bottom: 4px; }
+.menu-131-ops { display: grid; }
+.op-131 { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 4px; border: 0;
+  border-top: 1px solid var(--borde); border-radius: 0; background: transparent; color: var(--texto); font-weight: 500;
+  text-align: left; }
+.op-131 .op-131-texto { flex: none; }
+.op-131 .op-131-pista { margin-left: auto; min-width: 0; font-size: .85rem; color: var(--suave); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.icono-131 { width: 22px; height: 22px; flex: none; fill: none; stroke: var(--acento); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.op-duplicar-131 { color: var(--acento); font-weight: 650; }
+.op-quitar-131 { color: var(--peligro); }
+.op-quitar-131 .icono-131 { stroke: var(--peligro); }
+.destinos-131 { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 10px 34px; }
+.destinos-131 .destino-131 { min-height: 44px; padding: 0 12px; border-radius: 999px; font-size: .9rem; font-weight: 500; }
+.lista > .fila.copia-131 { background: var(--copia-fondo); box-shadow: inset 3px 0 0 var(--acento); }
+.lista > .fila.copia-131 .asa { color: var(--acento); }
+.marca.marca-copia-131 { color: var(--acento); border-color: var(--acento); font-weight: 600; }
+.marca.pista-copia-131 { border-color: transparent; color: var(--acento); }
+
+/* Hoy: «Entreno de hoy · previsto» and «· hecho» with the foreseen beside it */
+.previsto-131 { display: grid; gap: 10px; margin-top: 4px; }
+.previsto-131 .titulo-131 { font-family: var(--letra-cifra); font-size: 1.75rem; font-weight: 700; line-height: 1.05; overflow-wrap: anywhere; }
+.previsto-131 .tira { height: 12px; border-radius: 6px; }
+.bloques-131 { margin: 0; font-size: .9rem; color: var(--suave); }
+.bloques-131 .grupo-131 { color: var(--texto); font-weight: 650; }
+.bloques-131 .garmin-131 { color: var(--acento); font-weight: 600; white-space: nowrap; }
+.comparar-131 { display: grid; gap: 4px; margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--alerta-fondo); font-size: .9rem; }
+.fila-131 { display: flex; justify-content: space-between; gap: 12px; }
+.fila-131 .etiqueta-131 { color: var(--texto); opacity: 1; }
+.fila-131 > :last-child { text-align: right; overflow-wrap: anywhere; }
+.fila-131 .hecho-131 { color: var(--alerta); }

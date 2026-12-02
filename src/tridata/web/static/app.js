@@ -49,6 +49,11 @@
 // with what is left in each, and folded «Cómo se calcula»). Each section of the day comes folded with how many things
 // and its kcal (a tap opens it; the section of the food being changed or just added opens by itself); the balance reads
 // «Balance de hoy −64 kcal (−2 %)» and «Media de la semana …»; a food is a row with its quantity and origin small.
+// Unit 131 (REC-67, R-401, R-402; `Duplicar.dc.html`): tapping a food opens, on top of its change card, its menu —
+// «Cambiar cantidad o nombre» (the card of always, under it), «Duplicar», «Mover a…» (the other sections of the day)
+// and «Quitar» (the same confirmation as «Borrar»). «Duplicar» (POST /api/alimento/N/duplicar) puts an identical copy
+// right under it, marked «copia» for a few seconds; it adds up and is dragged or moved like any other. Under it only on
+// this screen: after a reload it goes in the order it was logged, as any food.
 
 import { pintarBalance } from "./balance.js";
 import { buscador, cajaElegida, cargarGuardado, leerOrigen, textoReceta } from "./buscador.js";
@@ -102,6 +107,9 @@ let diaTrasArrastre = null; // a day that came while dragging: painted when the 
 let horaEditando = null; // unit 082: { clave, fecha, nodo } of the section whose hour is being changed
 let seccionesAbiertas = new Set(); // unit 122 (R-379): the sections unfolded on this screen (all folded on opening)
 let idsConocidos = null; // unit 122: the foods of the day on screen already painted (a new one opens its section)
+const copiaDe = new Map(); // unit 131: id of a copy → id of its original, to put it right under it (this screen only)
+const copiasRecientes = new Set(); // unit 131: copies still marked «copia» (a few seconds)
+const SEGUNDOS_COPIA = 8;
 
 function el(etiqueta, props = {}, ...hijos) {
   const nodo = document.createElement(etiqueta);
@@ -390,6 +398,10 @@ function filaAlimento(a) {
   // unit 122 (R-381): the name on top, under it small the quantity and where it comes from («53 g · de tu ingrediente …»)
   const detalle = el("span", { className: `detalle${a.cantidad === null ? " sin-cantidad" : ""}` },
     ...(a.cantidad === null ? [] : [el("span", { className: "cant", textContent: cantidad(a) })]));
+  if (copiasRecientes.has(a.id)) { // unit 131 (R-402): the copy just made says so for a moment
+    detalle.prepend(el("i", { className: "marca marca-copia-131", textContent: "copia" }));
+    detalle.append(el("i", { className: "marca pista-copia-131", textContent: "arrástrala a otra sección" }));
+  }
   if (a.estimado) detalle.append(el("i", { className: "marca", textContent: "estimado" }));
   if (a.provisional) detalle.append(el("i", { className: "marca", textContent: "provisional" }));
   if (a.origen) detalle.append(el("i", { className: "marca origen", textContent: leerOrigen(a.origen) }));
@@ -399,6 +411,7 @@ function filaAlimento(a) {
   const fila = el("div", { className: `fila${planeado ? " planeada" : ""}`, tabIndex: 0, title: "Toca para cambiarlo" },
     el("div", { className: "que" }, el("strong", { textContent: a.nombre }), detalle),
     el("div", { className: "kcal num", textContent: cuenta ? kcalEnteras(a.kcal) : "—" }));
+  if (copiasRecientes.has(a.id)) fila.classList.add("copia-131");
   fila.setAttribute("data-grupo", planeado ? "planeado" : "comido");
   fila.dataset.seccion = a.seccion ?? "";
   const asa = el("span", { className: "asa", title: "Arrastra para cambiarlo de sección" });
@@ -426,6 +439,18 @@ function fichaConservada(clave, crear) {
   return fichaAbierta.nodo;
 }
 
+// Unit 131 (R-402): each copy made on this screen right under its original (after the copies made before it), when
+// both are in the same section; the rest in the order they were logged.
+function conCopias(lista) {
+  const salida = lista.filter((a) => !(copiaDe.has(a.id) && lista.some((o) => o.id === copiaDe.get(a.id))));
+  for (const copia of lista.filter((a) => !salida.includes(a))) {
+    let i = salida.findIndex((o) => o.id === copiaDe.get(copia.id));
+    while (i + 1 < salida.length && copiaDe.get(salida[i + 1].id) === copiaDe.get(copia.id)) i += 1;
+    salida.splice(i + 1, 0, copia);
+  }
+  return salida;
+}
+
 function pintarLista(dia) {
   if (arrastre) { diaTrasArrastre = dia; return; } // the dragged row stays where the finger has it
   if (editando !== null && !dia.alimentos.some((a) => a.id === editando)) editando = null; // deleted elsewhere
@@ -433,7 +458,7 @@ function pintarLista(dia) {
   const nodos = [];
   // unit 035 (R5, R6): the sections with some food plus the ones just created, in the order of the day; inside
   // each, the foods in the order they were logged
-  const de = (clave) => dia.alimentos.filter((a) => (a.seccion ?? "") === clave).sort((x, y) => x.id - y.id);
+  const de = (clave) => conCopias(dia.alimentos.filter((a) => (a.seccion ?? "") === clave).sort((x, y) => x.id - y.id));
   const conAlgo = new Set(dia.alimentos.map((a) => a.seccion ?? ""));
   // unit 122 (R-379): the section of the food being changed, and of one that was not there before, unfolds by itself
   for (const a of dia.alimentos) {
@@ -1115,10 +1140,12 @@ function fichaCambio(a) {
   const si = el("button", { type: "button", className: "peligro principal", textContent: "Sí, borrar" });
   const no = el("button", { type: "button", textContent: "No" });
   pregunta.append(el("div", { className: "acciones" }, si, no));
+  let menu = null; // unit 131: the menu of the food, out of sight while «¿Borrar …?» is asked
   const preguntar = (abierta) => {
     pregunta.hidden = !abierta;
     acciones.hidden = abierta;
     borrar.hidden = abierta;
+    if (menu) menu.hidden = abierta;
   };
   borrar.addEventListener("click", () => { avisar(""); preguntar(true); si.focus(); });
   no.addEventListener("click", () => preguntar(false));
@@ -1132,7 +1159,97 @@ function fichaCambio(a) {
     pintarDia(datos.dia);
   });
   tarjeta.append(casillaPostre(a, avisar), borrar, pregunta);
+  menu = menuAlimento(a, { tarjeta, avisar, quitar: () => borrar.click() });
+  tarjeta.prepend(menu);
   return tarjeta;
+}
+
+// -- unit 131 (R-401, R-402): the menu of a food ------------------------------------------------------------------
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const ICONOS = { // the strokes of `Duplicar.dc.html`
+  cambiar: ["M4 20h4L19 9l-4-4L4 16z"],
+  duplicar: ["M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3", "M8 10a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2z"],
+  mover: ["M5 12h14M13 6l6 6-6 6"],
+  quitar: ["M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"],
+};
+
+function icono(cual) {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "icono-131");
+  for (const d of ICONOS[cual]) {
+    const trazo = document.createElementNS(SVG_NS, "path");
+    trazo.setAttribute("d", d);
+    svg.append(trazo);
+  }
+  return svg;
+}
+
+function opcion(cual, texto, alPulsar, extra = null) {
+  const boton = el("button", { type: "button", className: `op-131 op-${cual}-131` }, icono(cual),
+    el("span", { className: "op-131-texto", textContent: texto }), extra);
+  boton.addEventListener("click", alPulsar);
+  return boton;
+}
+
+function menuAlimento(a, { tarjeta, avisar, quitar }) {
+  const aqui = a.seccion ?? "";
+  const otras = [...SECCIONES, ["", "Sin sección"]].filter(([clave]) => clave !== aqui);
+  const resumen = [a.cantidad === null ? null : cantidad(a), a.kcal === null ? null : kcal(a.kcal), NOMBRE_SECCION[aqui]]
+    .filter(Boolean).join(" · ");
+  const destinos = el("div", { className: "destinos-131", hidden: true },
+    ...otras.map(([clave, nombre]) => {
+      const b = el("button", { type: "button", className: "destino-131", textContent: nombre });
+      b.addEventListener("click", () => moverA(a, clave, b, avisar));
+      return b;
+    }));
+  const pistaMover = el("span", { className: "op-131-pista", textContent: otras.slice(0, 3).map(([, n]) => n).join(" · ") });
+  const mover = opcion("mover", "Mover a…", () => {
+    destinos.hidden = !destinos.hidden;
+    mover.setAttribute("aria-expanded", String(!destinos.hidden));
+  }, pistaMover);
+  mover.setAttribute("aria-expanded", "false");
+  const duplicar = opcion("duplicar", "Duplicar", () => duplicarAlimento(a, duplicar, avisar));
+  const cambiar = opcion("cambiar", "Cambiar cantidad o nombre", () => {
+    const entrada = tarjeta.querySelector(".cuanto input") ?? tarjeta.querySelector("input");
+    if (entrada) { entrada.focus(); entrada.scrollIntoView({ block: "center", behavior: "smooth" }); }
+  });
+  return el("div", { className: "menu-131" },
+    el("strong", { className: "menu-131-titulo", textContent: a.nombre }),
+    el("span", { className: "menu-131-resumen", textContent: resumen }),
+    el("div", { className: "menu-131-ops" }, cambiar, duplicar, mover, destinos,
+      opcion("quitar", "Quitar", quitar)));
+}
+
+async function duplicarAlimento(a, boton, avisar) {
+  boton.disabled = true;
+  const { ok, datos } = await api(`/api/alimento/${a.id}/duplicar`, {});
+  boton.disabled = false;
+  if (!ok) { avisar(`No se ha podido duplicar. ${datos.error ?? ""}`.trim()); return; }
+  const copia = datos.alimento;
+  copiaDe.set(copia.id, a.id);
+  copiasRecientes.add(copia.id);
+  setTimeout(() => { // «copia» only for a moment
+    copiasRecientes.delete(copia.id);
+    if (ultimoDia && !editando) pintarLista(ultimoDia);
+  }, SEGUNDOS_COPIA * 1000);
+  editando = null;
+  seccionesAbiertas.add(copia.seccion ?? "");
+  mensaje(`Duplicado: ${copia.nombre}. La copia está justo debajo.`, "bien");
+  pintarDia(datos.dia);
+}
+
+async function moverA(a, clave, boton, avisar) {
+  boton.disabled = true;
+  const { ok, datos } = await api(`/api/alimento/${a.id}/seccion`, { seccion: clave === "" ? null : clave });
+  boton.disabled = false;
+  if (!ok) { avisar(`No se ha podido mover. ${datos.error ?? ""}`.trim()); return; }
+  editando = null;
+  seccionesAbiertas.add(clave); // it lands in sight, as when dragged
+  mensaje(`Movido a ${NOMBRE_SECCION[clave]}: ${datos.alimento.nombre}.`, "bien");
+  pintarDia(datos.dia);
 }
 
 // Unit 112 (R-343): the box «Postre» of a food's card; it saves only the mark and the day comes back painted.

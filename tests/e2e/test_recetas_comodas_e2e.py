@@ -61,8 +61,10 @@ def test_calcular_y_apuntar_en_hoy(servidor, abrir, capturar, oscuro, ir_a):  # 
     ficha = _abrir_cosa(p, "recetas", "garbanzos de la abuela")
     calc = ficha.locator(".calculadora")
     expect(calc).to_be_visible()
-    # the card starts with it: nothing of the card comes before the calculator
-    assert ficha.evaluate("(f) => f.firstElementChild.classList.contains('calculadora')")
+    # the card starts with it: nothing of the card comes before the calculator but its head (unit 131: initials,
+    # name and kcal/100 g)
+    assert ficha.evaluate("(f) => f.firstElementChild.classList.contains('cab-receta-131')"
+                          " && f.children[1].classList.contains('calculadora')")
     expect(ficha.locator(".pesar-ahora")).to_have_count(0)  # already weighed: no «Pesar ahora» on top
     cuanto = calc.get_by_label("¿Cuánto has cogido? (g)")
     cuanto.fill("250")

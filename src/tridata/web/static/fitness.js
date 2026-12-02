@@ -46,6 +46,14 @@
 // {activar}); and the detail of a run (`abrirActividad`) carries above its laps the line of its shoe
 // (GET /api/zapatillas/carrera/ID: «25/11: 12,4 km con SonicBlast» · «Cambiar», a button per shoe), shared with Hoy
 // (`lineaZapatilla`). Not a run counted here (404): no line.
+// Unit 123 (REC-63, R-383..R-386): Fitness is four blocks under the period of all of it (14 días · 6 semanas · 3 meses
+// · 1 año; it opens in 3 meses): «Tu forma» (form, fatigue and freshness of today with a short sentence; «Analizar ›»
+// unfolds the chart of the load), «Tus semanas» (the chart of always and «Abrir ›»), the summary of the period (hours,
+// km on foot and % in Z1–Z2) and «Zapatillas» (each with its bar of km against its cap). No last activity, recovery
+// or last runs any more. «Abrir ›», or tapping a week, opens the screen of «Tus semanas» (`#fitness/semanas`): «desde»
+// and «hasta», «comparar con» the period before, a year before or dates, its figures with their difference, the chart
+// and the week tapped, whose activities are said by what they were (`nombre_contenido` and `linea` of the server,
+// never Garmin's name). «‹» goes back to Fitness.
 
 import { CAPAS_ZONA, delDeporte, graficaCarga, graficaPulso, graficaSemanas, leyendaCarga, leyendaSemanas, valorSemana,
   zonasSemana } from "./grafica.js";
@@ -56,15 +64,13 @@ const unDecimal = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 1, max
 const dosDecimales = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const hastaUnDecimal = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
 const diaMesCorto = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short" });
-const diaSemana = new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "short" });
-const NO_HA_LLEGADO = "aún no ha llegado";
+const diaSemanaCorto = new Intl.DateTimeFormat("es-ES", { weekday: "short", day: "numeric" });
 const ICONOS = { Carrera: "🏃", Bici: "🚴", Natación: "🏊", Fuerza: "🏋️" };
 
 let api = null; // app.js's `api` (it keeps the «sin conexión» notice)
 let peticion = 0; // drops a late answer
-let abierta = null; // id of the activity whose detail is open
 let hoyISO = null;
-let dias = 42; // unit 090: the range on screen
+let dias = 91; // unit 090: the range on screen (unit 123: 3 months by default)
 let medida = "horas"; // unit 090: what «Tus semanas» shows (unit 108: horas · km · carga)
 let porZonas = false; // unit 108: «Por zonas» on (only with horas or km)
 let comparando = null; // unit 108: {desde, hasta} of the second period on screen; null without comparing
@@ -83,6 +89,9 @@ let zapatillasVistas = null; // unit 102: the last /api/zapatillas answer
 let zapatillaAbierta = null; // unit 102: {id, que: "km" | "tope"} of the form open
 let peticionZapatillas = 0; // unit 102: drops a late answer
 let altaAbierta = false; // unit 103: the form «Dar de alta» open
+let cargaVista = null; // unit 123: the `carga` of the last answer (to draw its chart when «Analizar ›» opens)
+let modoComparar = null; // unit 123: "anterior" · "ano" · "fechas" — how the period compared was chosen
+let desdeFitness = false; // unit 123: the screen of «Tus semanas» was opened from Fitness (‹ goes back in history)
 let retirarAbierta = null; // unit 106: the id of the shoe whose «¿Retirar…?» is open
 const USOS = [["suave", "Rodaje y suave"], ["calidad", "Series, ritmo y tiradas"], ["competicion", "Competición"],
   ["trail", "Trail"]];
@@ -97,18 +106,10 @@ function el(etiqueta, props = {}, ...hijos) {
 }
 
 const conSigno = (n) => { const r = Math.round(n); return (r > 0 ? "+" : r < 0 ? "−" : "") + enteras.format(Math.abs(r)); };
-const horas = (s) => { const m = Math.round(s / 60); return `${Math.floor(m / 60)} h ${m % 60} min`; };
 const minutos = (s) => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
 const mmss = (s) => { const r = Math.round(s); return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`; };
-const distancia = (m) => (m >= 1000 ? `${unDecimal.format(m / 1000)} km` : `${enteras.format(m)} m`);
 const distanciaVuelta = (m) => (m >= 1000 ? `${dosDecimales.format(m / 1000)} km` : `${enteras.format(m)} m`);
 const sumarDias = (iso, n) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-
-function cuando(iso) {
-  if (iso === hoyISO) return "hoy";
-  if (hoyISO && iso === sumarDias(hoyISO, -1)) return "ayer";
-  return diaSemana.format(new Date(`${iso}T12:00:00`)).replace(".", "").replace(",", "");
-}
 
 // Unit 090: a group of buttons with aria-pressed; `alElegir(valor)` with the data-* of the one pressed.
 function selector(id, clave, alElegir) {
@@ -124,9 +125,16 @@ function selector(id, clave, alElegir) {
 export function iniciarFitness(opciones) {
   ({ api } = opciones);
   // unit 096: the proposals of a new threshold go above the load (a box of their own, created here)
-  $("fitness-carga").before(el("div", { id: "fitness-propuestas", className: "propuestas-umbral", ariaLive: "polite" }));
-  $("fitness-ultima").addEventListener("click", alternarDetalle);
+  $("fitness-carga").before(el("div", { id: "fitness-propuestas", className: "propuestas-umbral solo-resumen", ariaLive: "polite" }));
   $("fitness-rango").addEventListener("click", alPulsarRango);
+  // unit 123 (R-383, R-385): «Analizar ›» unfolds the load; «Abrir ›» and «‹» go to and from «Tus semanas»
+  $("fitness-analizar").addEventListener("click", alternarAnalisis);
+  $("fitness-semanas-abrir").addEventListener("click", () => abrirTusSemanas());
+  $("fitness-volver").addEventListener("click", volverAFitness);
+  window.addEventListener("hashchange", pintarVista);
+  pintarVista();
+  $("fitness-comparar-anterior").addEventListener("click", () => compararCon("anterior"));
+  $("fitness-comparar-ano").addEventListener("click", () => compararCon("ano"));
   $("fitness-fechas").noValidate = true; // the server says why a date does not go (R-268)
   $("fitness-fechas").addEventListener("submit", (evento) => { evento.preventDefault(); aplicarFechas(); });
   selector("fitness-medidas", "medida", (valor) => {
@@ -150,9 +158,14 @@ export function iniciarFitness(opciones) {
     pintarSemanas(semanasVistas);
     if (semanaElegida && !$("fitness-semana").hidden) cargarSemana();
   });
-  // unit 093: a tap on a week (its whole column), or Enter / Space on it
+  // unit 093: a tap on a week (its whole column), or Enter / Space on it. Unit 123 (R-385): in Fitness it opens the
+  // screen of «Tus semanas» with that week; comparing, the two weeks of its number and the week of this period below
   const grafica = $("fitness-grafica-semanas");
-  const tocar = (g) => (otraVista ? alternarNumero(Number(g.dataset.n)) : alternarSemana(g.dataset.lunes));
+  const tocar = (g) => {
+    if (!enTusSemanas()) { abrirTusSemanas(g.dataset.lunes); return; }
+    if (otraVista) alternarNumero(Number(g.dataset.n));
+    else alternarSemana(g.dataset.lunes);
+  };
   grafica.addEventListener("click", (evento) => {
     const g = evento.target.closest("g.semana");
     if (g) tocar(g);
@@ -173,17 +186,50 @@ export function iniciarFitness(opciones) {
   });
 }
 
+// -- unit 123 (R-385): Fitness or the screen of «Tus semanas» (`#fitness/semanas`) ------------------------------------
+
+const enTusSemanas = () => location.hash.startsWith("#fitness/semanas");
+
+function pintarVista() {
+  const forma = $("fitness-forma");
+  const vista = enTusSemanas() ? "semanas" : "resumen";
+  if (forma.dataset.vista === vista) return;
+  forma.dataset.vista = vista;
+  if (vista === "resumen") { mostrarComparar(false); desdeFitness = false; }
+  pintarSemanas(semanasVistas); // the chart takes the width it has now
+}
+
+// «Abrir ›», or a week tapped in Fitness (`lunes`: it opens below, with its activities)
+function abrirTusSemanas(lunes = null) {
+  if (lunes) {
+    semanaElegida = lunes;
+    cargarSemana();
+  }
+  desdeFitness = true;
+  location.hash = "#fitness/semanas";
+}
+
+function volverAFitness() {
+  if (desdeFitness) history.back();
+  else location.hash = "#fitness";
+}
+
+function alternarAnalisis() {
+  const caja = $("fitness-analisis");
+  caja.hidden = !caja.hidden;
+  $("fitness-analizar").setAttribute("aria-expanded", String(!caja.hidden));
+  if (!caja.hidden && cargaVista) pintarCarga(cargaVista); // the chart takes its width once it shows
+}
+
 // -- unit 097: the range, a shortcut or dates of its own (R-263, R-268) ---------------------------------------------
 
 function marcarRango(valor) {
   for (const b of $("fitness-rango").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.dias === valor));
 }
 
-function mostrarFechas(abiertas) {
-  $("fitness-fechas").hidden = !abiertas;
-  $("fitness-rango").querySelector('button[data-dias="fechas"]').setAttribute("aria-expanded", String(abiertas));
+// Unit 123 (R-385): «desde» and «hasta» are always there in «Tus semanas», with the period on screen
+function rellenarFechas() {
   $("fitness-fechas-error").hidden = true;
-  if (!abiertas) return;
   if (hoyISO) { $("fitness-desde").max = hoyISO; $("fitness-hasta").max = comparando ? "" : hoyISO; } // R-316
   if (periodoVisto) { $("fitness-desde").value = periodoVisto.desde; $("fitness-hasta").value = periodoVisto.hasta; }
 }
@@ -191,8 +237,6 @@ function mostrarFechas(abiertas) {
 function alPulsarRango(evento) {
   const boton = evento.target.closest("button");
   if (!boton) return;
-  if (boton.dataset.dias === "fechas") { mostrarFechas($("fitness-fechas").hidden); return; }
-  mostrarFechas(false);
   if (boton.getAttribute("aria-pressed") === "true") return;
   marcarRango(boton.dataset.dias);
   dias = Number(boton.dataset.dias);
@@ -228,18 +272,19 @@ export async function cargarFitness(candidatas = null, otroCandidato = undefined
   let consulta = elegidas ? `desde=${encodeURIComponent(elegidas.desde)}&hasta=${encodeURIComponent(elegidas.hasta)}` : `dias=${dias}`;
   if (otro) consulta += `&otro_desde=${encodeURIComponent(otro.desde)}&otro_hasta=${encodeURIComponent(otro.hasta)}`;
   const { ok, datos } = await api(`/api/fitness?${consulta}`);
-  if (mia !== peticion) return;
+  if (mia !== peticion) return false;
   if (!ok) {
-    if (otroCandidato) { errorComparar(datos.error ?? "Esas fechas no valen."); return; } // R-316: as it was
-    if (candidatas) { errorFechas(datos.error ?? "Esas fechas no valen."); return; }
-    $("fitness-pulso").textContent = datos.error ?? "No he podido cargar Fitness.";
-    return;
+    if (otroCandidato) { errorComparar(datos.error ?? "Esas fechas no valen."); return false; } // R-316: as it was
+    if (candidatas) { errorFechas(datos.error ?? "Esas fechas no valen."); return false; }
+    $("fitness-forma-frase").textContent = datos.error ?? "No he podido cargar Fitness.";
+    return false;
   }
   if (candidatas) { fechas = candidatas; marcarRango("fechas"); }
   if (otroCandidato !== undefined) {
     comparando = otroCandidato;
     numeroElegido = null;
     if (comparando) mostrarComparar(false);
+    if (!comparando) modoComparar = null;
   }
   hoyISO = datos.fecha;
   periodoVisto = datos.periodo ?? null;
@@ -252,10 +297,11 @@ export async function cargarFitness(candidatas = null, otroCandidato = undefined
   // unit 093: another range keeps the week open if it is still on the chart
   if (semanaElegida && !(datos.semanas ?? []).some((s) => s.lunes === semanaElegida)) cerrarSemana();
   pintarSemanas(datos.semanas ?? []);
-  pintarUltima(datos.ultima_actividad);
-  pintarRecuperacion(datos.recuperacion);
+  rellenarFechas();
+  pintarModoComparar();
   cargarPropuestas();
   cargarZapatillas();
+  return true;
 }
 
 // -- unit 102 (REC-46): the shoes in use (R-287..R-291) --------------------------------------------------------------
@@ -280,7 +326,6 @@ function pintarZapatillas(d) {
   pintarPreguntas($("fitness-zapatillas-pregunta"), d.pendientes ?? [], elegirCarrera);
   pintarAlta();
   pintarRetiradas(d.retiradas ?? []);
-  pintarCarreras(d.ultimas ?? [], d.opciones ?? []);
 }
 
 // unit 106 (R-305): the shoes here retired, folded; «Volver a ponerla en activo» brings it back with its km
@@ -404,32 +449,6 @@ function pintarAlta() {
   queueMicrotask(() => nombre.focus());
 }
 
-// unit 103 (R-295): the last runs since the start with their shoe; changing it moves the km at once
-function pintarCarreras(ultimas, opciones) {
-  $("fitness-carreras").hidden = ultimas.length === 0;
-  $("fitness-carreras-lista").replaceChildren(...ultimas.map((c) => {
-    const [dia, mes] = [Number(c.fecha.slice(8, 10)), Number(c.fecha.slice(5, 7))];
-    const elegir = el("select", { ariaLabel: `Zapatilla de la carrera del ${dia}/${mes}` });
-    if (!c.zapatilla_id) elegir.append(el("option", { value: "", textContent: "¿Con cuál?", disabled: true, selected: true }));
-    if (c.zapatilla_id && !opciones.some((o) => o.id === c.zapatilla_id)) {
-      elegir.append(el("option", { value: c.zapatilla_id, textContent: c.nombre, disabled: true }));
-    }
-    elegir.append(...opciones.map((o) => el("option", { value: o.id, textContent: o.nombre })));
-    if (c.zapatilla_id) elegir.value = c.zapatilla_id;
-    const error = el("p", { className: "aviso", role: "alert", hidden: true });
-    elegir.addEventListener("change", async () => {
-      elegir.disabled = true;
-      const fallo = await elegirCarrera(c.activity_id, elegir.value);
-      if (fallo) { error.textContent = fallo; error.hidden = false; elegir.disabled = false; }
-    });
-    const origen = el("span", { className: `origen-carrera${c.zapatilla_id ? "" : " sin"}`,
-      textContent: c.texto_ya_contada ?? c.texto_origen ?? "sin zapatilla" }); // unit 106 (R-307)
-    return el("li", { className: "carrera-zapatilla" },
-      el("div", { className: "cab-carrera" }, el("strong", { className: "num", textContent: c.texto }), origen),
-      elegir, error);
-  }));
-}
-
 function restoZapatilla(z) {
   if (z.quedan > 0) return `quedan ${enteras.format(z.quedan)}`;
   return z.quedan < 0 ? `te has pasado ${enteras.format(-z.quedan)}` : "en el tope";
@@ -439,12 +458,17 @@ function filaZapatilla(z) {
   const fila = el("li", { className: `zapatilla ${z.estado}` });
   fila.dataset.id = z.id;
   const cabeza = el("div", { className: "cab-zapatilla" }, el("strong", { textContent: z.nombre }),
-    z.texto_estado ? el("span", { className: `marca-zapatilla ${z.estado}`, textContent: z.texto_estado }) : null);
+    el("span", { className: `marca-zapatilla ${z.estado}`, textContent: z.texto_estado ?? "bien" }));
+  // unit 123 (R-383): its bar of km against its cap
+  const relleno = el("span", { className: `relleno-zapatilla ${z.estado}` });
+  relleno.style.width = `${Math.max(0, Math.min(100, z.tope ? (z.km / z.tope) * 100 : 0)).toFixed(1)}%`;
+  const barra = el("span", { className: "barra-zapatilla", role: "img",
+    ariaLabel: `${enteras.format(Math.round(z.km))} de ${enteras.format(z.tope)} km` }, relleno);
   const cifras = el("p", { className: "num cifras-zapatilla",
     textContent: `${enteras.format(Math.round(z.km))} de ${enteras.format(z.tope)} km · ${restoZapatilla(z)}` });
   const fuente = el("p", { className: "suave fuente-zapatilla",
     textContent: [z.texto_fuente, z.texto_lectura].filter(Boolean).join(" · ") });
-  fila.append(cabeza, cifras, fuente);
+  fila.append(cabeza, barra, cifras, fuente);
   if (zapatillaAbierta?.id === z.id) {
     fila.append(formZapatilla(z, zapatillaAbierta.que));
     return fila;
@@ -579,6 +603,84 @@ function pintarSemanas(semanas) {
   pintarFrase();
   pintarDoble();
   pintarFlechas();
+  pintarResumen();
+  pintarCifrasPeriodo();
+}
+
+// -- unit 123 (R-383, R-385): the summary of the period and its figures against the one compared --------------------
+
+const SIN_ZONAS = ["z1", "z2", "z3", "z4", "z5"];
+
+// Hours (of the sport chosen), km on foot (running's) and % of the time with HR in Z1–Z2 of a list of weeks
+function cifrasDelPeriodo(lista, deporteVisto) {
+  let h = 0, km = 0, z12 = 0, zonas = 0;
+  for (const s of lista) {
+    const d = delDeporte(s, deporteVisto);
+    h += d.horas ?? 0;
+    km += s.deportes?.correr?.km ?? 0;
+    const z = d.zonas ?? {};
+    z12 += (z.z1 ?? 0) + (z.z2 ?? 0);
+    zonas += SIN_ZONAS.reduce((a, k) => a + (z[k] ?? 0), 0);
+  }
+  return { horas: h, km, pct: zonas ? (z12 / zonas) * 100 : null };
+}
+
+const cifraPeriodo = (titulo, valor, diferencia = null) => el("div", { className: "cifra-periodo" },
+  el("span", { textContent: titulo }),
+  el("strong", { className: "num" }, valor,
+    diferencia === null ? null : el("small", { className: "diferencia", textContent: ` ${diferencia}` })));
+
+const textoHoras = (v) => unDecimal.format(v);
+const textoKm = (v) => enteras.format(Math.round(v));
+const textoPct = (v) => (v === null ? "—" : `${enteras.format(Math.round(v))} %`);
+
+function tituloResumen() {
+  if (fechas && periodoVisto) return `Del ${periodoCorto(periodoVisto)}`;
+  const texto = PERIODOS[dias] ?? "";
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+// R-383: «Últimos 3 meses» · Horas · Km a pie · En Z1–Z2; a period without activities says so in one line (R5)
+function pintarResumen() {
+  $("fitness-resumen-titulo").textContent = tituloResumen();
+  const c = cifrasDelPeriodo(semanasVistas, "todos");
+  const caja = $("fitness-resumen-cifras");
+  if (!c.horas) {
+    caja.replaceChildren(el("p", { className: "suave vacio-periodo", textContent: "Sin actividades en este periodo." }));
+    return;
+  }
+  caja.replaceChildren(cifraPeriodo("Horas", textoHoras(c.horas)), cifraPeriodo("Km a pie", textoKm(c.km)),
+    cifraPeriodo("En Z1–Z2", textoPct(c.pct)));
+}
+
+// «+12 %» of a figure against the same of the other period; «—» when the other has nothing to compare with
+function pctDiferencia(a, b) {
+  if (!b) return "—";
+  const pct = Math.round(((a - b) / b) * 100);
+  return `${pct > 0 ? "+" : pct < 0 ? "−" : ""}${enteras.format(Math.abs(pct))} %`;
+}
+
+// R-385: in «Tus semanas», the figures of the period; comparing, each with its difference («Horas 78,4 +12 %»;
+// the % in Z1–Z2 in points). The weeks still to come of one period do not count in either (as `pintarFrase`).
+function pintarCifrasPeriodo() {
+  const caja = $("fitness-semanas-cifras");
+  const [cuentaA, cuentaB] = cuentas();
+  const a = cifrasDelPeriodo(semanasVistas.slice(0, cuentaA), deporte);
+  const nodos = [];
+  if (!otraVista) {
+    nodos.push(cifraPeriodo("Horas", textoHoras(a.horas)), cifraPeriodo("Km a pie", textoKm(a.km)),
+      cifraPeriodo("En Z1–Z2", textoPct(a.pct)));
+  } else {
+    const b = cifrasDelPeriodo(otraVista.slice(0, cuentaB), deporte);
+    const puntos = a.pct === null || b.pct === null ? "—" : conSigno(a.pct - b.pct);
+    nodos.push(cifraPeriodo("Horas", textoHoras(a.horas), pctDiferencia(a.horas, b.horas)),
+      cifraPeriodo("Km a pie", textoKm(a.km), pctDiferencia(a.km, b.km)),
+      cifraPeriodo("En Z1–Z2", textoPct(a.pct), puntos));
+  }
+  const frente = { anterior: "Frente al periodo anterior", ano: "Frente a hace un año", fechas: `Frente a ${periodoCorto(periodoOtro)}` };
+  const nota = otraVista ? `${frente[modoComparar ?? "fechas"]}.` : "";
+  caja.replaceChildren(el("div", { className: "cifras-periodo-fila" }, ...nodos),
+    nota ? el("small", { className: "suave nota-periodo", textContent: nota }) : null);
 }
 
 // -- unit 108: the week marked in large, the comparison of two periods (R-312..R-316) -------------------------------
@@ -676,9 +778,7 @@ function pintarFrase() {
   frase.hidden = !otraVista;
   if (!otraVista) { frase.textContent = ""; return; }
   if (deporte === "fuerza" && medida === "km") { frase.textContent = "La fuerza no suma km."; return; }
-  const nA = semanasVistas.length, nB = otraVista.length;
-  const corte = Math.min(nA < (periodoVisto?.semanas ?? nA) ? nA : Infinity, nB < (periodoOtro?.semanas ?? nB) ? nB : Infinity);
-  const cuentaA = Math.min(nA, corte), cuentaB = Math.min(nB, corte);
+  const [cuentaA, cuentaB] = cuentas();
   const suma = (lista, k) => lista.slice(0, k).reduce((a, s) => a + valorSemana(s, medida, deporte), 0);
   const a = suma(semanasVistas, cuentaA), b = suma(otraVista, cuentaB);
   const semanasTexto = (k) => `${k} ${k === 1 ? "semana" : "semanas"}`;
@@ -688,9 +788,28 @@ function pintarFrase() {
     + `${periodoCorto(periodoOtro)}: ${cantidad(b)} en ${semanasTexto(cuentaB)} → ${nombreEste()} ${conSignoMedida(a - b)} (${pctTexto})`;
 }
 
+// How many weeks of each period count: comparing, both up to the same week when one has weeks still to come
+function cuentas() {
+  const nA = semanasVistas.length, nB = otraVista?.length ?? 0;
+  if (!otraVista) return [nA, 0];
+  const corte = Math.min(nA < (periodoVisto?.semanas ?? nA) ? nA : Infinity, nB < (periodoOtro?.semanas ?? nB) ? nB : Infinity);
+  return [Math.min(nA, corte), Math.min(nB, corte)];
+}
+
 function alternarNumero(n) {
   if (!n) return;
   numeroElegido = numeroElegido === n ? null : n;
+  // unit 123 (R-385): the week of this period with that number opens below, with its activities
+  const propia = numeroElegido ? semanasVistas[numeroElegido - 1] : null;
+  if (propia) {
+    semanaElegida = propia.lunes;
+    cargarSemana();
+  } else if (semanaElegida) {
+    semanaElegida = null;
+    peticionSemana++;
+    cerrarSesion();
+    $("fitness-semana").hidden = true;
+  }
   pintarSemanas(semanasVistas);
   if (numeroElegido) $("fitness-comparar-semana").scrollIntoView({ block: "nearest" });
 }
@@ -749,7 +868,6 @@ function mostrarComparar(abierto) {
   if (!abierto || !periodoVisto) return;
   $("fitness-este-desde").value = periodoVisto.desde;
   $("fitness-este-hasta").value = periodoVisto.hasta;
-  const unAnoAntes = (iso) => `${Number(iso.slice(0, 4)) - 1}${iso.slice(4)}`.replace("-02-29", "-02-28");
   $("fitness-otro-desde").value = comparando?.desde ?? unAnoAntes(periodoVisto.desde);
   $("fitness-otro-hasta").value = comparando?.hasta ?? unAnoAntes(periodoVisto.hasta);
 }
@@ -765,7 +883,33 @@ async function aplicarComparar() {
   const otro = { desde: valor("fitness-otro-desde"), hasta: valor("fitness-otro-hasta") };
   if (!este.desde || !este.hasta || !otro.desde || !otro.hasta) { errorComparar("Elige las cuatro fechas."); return; }
   $("fitness-comparar-error").hidden = true;
-  await cargarFitness(este, otro);
+  const previo = modoComparar;
+  modoComparar = "fechas";
+  if (!(await cargarFitness(este, otro))) { modoComparar = previo; pintarModoComparar(); }
+}
+
+// Unit 123 (R-385): «comparar con» the period before (as long, ending the day before it starts) or a year before
+const unAnoAntes = (iso) => `${Number(iso.slice(0, 4)) - 1}${iso.slice(4)}`.replace("-02-29", "-02-28");
+
+async function compararCon(modo) {
+  if (!periodoVisto) return;
+  if (modoComparar === modo) { await quitarComparacion(); return; } // pressed again: back to one period
+  const { desde, hasta } = periodoVisto;
+  const largo = Math.round((new Date(`${hasta}T12:00:00Z`) - new Date(`${desde}T12:00:00Z`)) / 86_400_000) + 1;
+  const otro = modo === "anterior" ? { desde: sumarDias(desde, -largo), hasta: sumarDias(desde, -1) }
+    : { desde: unAnoAntes(desde), hasta: unAnoAntes(hasta) };
+  mostrarComparar(false);
+  const previo = modoComparar;
+  modoComparar = modo;
+  if (!(await cargarFitness(null, otro))) { modoComparar = previo; pintarModoComparar(); }
+}
+
+function pintarModoComparar() {
+  const modo = comparando ? modoComparar ?? "fechas" : null;
+  $("fitness-comparar-anterior").setAttribute("aria-pressed", String(modo === "anterior"));
+  $("fitness-comparar-ano").setAttribute("aria-pressed", String(modo === "ano"));
+  $("fitness-comparar-abrir").setAttribute("aria-pressed", String(modo === "fechas"));
+  pintarCifrasPeriodo();
 }
 
 // R-313: back to one line; a «hasta» after today goes back to today (without comparing it cannot pass it)
@@ -777,11 +921,12 @@ async function quitarComparacion() {
       fechas = { desde: fechas.desde, hasta: hoyISO };
     } else {
       fechas = null;
-      dias = 42;
-      marcarRango("42");
+      dias = 91;
+      marcarRango("91");
     }
   }
   mostrarComparar(false);
+  modoComparar = null;
   await cargarFitness(null, null);
 }
 
@@ -876,16 +1021,21 @@ function pintarSemana(s) {
   lista.replaceChildren(el("ul", { className: "lista-semana" }, ...s.actividades.map(filaActividad)));
 }
 
+// Unit 123 (R-386, C-486, C-487): what it was — the plan's title or the type deduced —, its day and what it was in
+// one line, and its duration; never Garmin's name. Tapping it opens its detail (unit 093).
+const diaCorto = (iso) => diaSemanaCorto.format(new Date(`${iso}T12:00:00`)).replace(/[.,]/g, "");
+function duracionCorta(segundos) {
+  const m = Math.round(segundos / 60);
+  return m < 60 ? `${m}′` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}′`;
+}
+
 function filaActividad(a) {
-  const cifras = [a.distancia_m ? distancia(a.distancia_m) : null, a.duracion_s ? minutos(a.duracion_s) : null,
-    a.pulso_medio ? `❤ ${enteras.format(Math.round(a.pulso_medio))}` : "sin pulso",
-    a.carga !== null ? `carga ${enteras.format(Math.round(a.carga))}` : null].filter(Boolean);
   const boton = el("button", { type: "button", className: "actividad-semana", ariaExpanded: "false" },
     el("span", { className: "icono-actividad", textContent: ICONOS[a.deporte] ?? "⏱️", ariaHidden: "true" }),
     el("span", { className: "texto-actividad-semana" },
-      el("strong", { textContent: a.nombre }),
-      el("span", { className: "suave", textContent: `${cuando(a.fecha)} · ${a.deporte}` }),
-      el("span", { className: "cifras-actividad-semana", textContent: cifras.join(" · ") })),
+      el("strong", { textContent: a.nombre_contenido }),
+      el("span", { className: "suave linea-actividad", textContent: [diaCorto(a.fecha), a.linea].filter(Boolean).join(" · ") })),
+    el("span", { className: "num duracion-actividad", textContent: a.duracion_s ? duracionCorta(a.duracion_s) : "" }),
     el("span", { className: "chev", textContent: "›", ariaHidden: "true" }));
   boton.dataset.id = a.actividad_id;
   boton.setAttribute("aria-controls", "fitness-sesion");
@@ -910,68 +1060,42 @@ async function alternarSesion(id) {
   if (sesionAbierta === id) caja.scrollIntoView({ block: "nearest" });
 }
 
-function pintarCarga(c) {
-  const h = c.hoy;
-  $("fitness-ctl").textContent = h ? enteras.format(Math.round(h.ctl)) : "—";
-  $("fitness-atl").textContent = h ? enteras.format(Math.round(h.atl)) : "—";
-  $("fitness-tsb").textContent = h ? conSigno(h.tsb) : "—";
-  $("fitness-tsb").classList.toggle("bien", Boolean(h) && Math.round(h.tsb) > 0);
-  const caja = $("fitness-grafica");
-  const periodo = fechas && periodoVisto ? textoPeriodo(periodoVisto.desde, periodoVisto.hasta) : null;
-  $("fitness-rango-texto").textContent = periodo ?? PERIODOS[dias];
-  caja.replaceChildren(graficaCarga(c.serie, caja.clientWidth - 8, periodo ?? ETIQUETAS[dias]), leyendaCarga());
-  $("fitness-pulso").textContent = `Tu FC y tus zonas: ${c.pulso.texto}.`;
-  $("fitness-pulso").classList.toggle("aviso", !c.pulso.confirmada);
-}
-
 // «1/9/2026»
 const fechaLarga = (iso) => { const [a, m, d] = iso.split("-").map(Number); return `${d}/${m}/${a}`; };
 
-function chips(a) {
-  const lista = [];
-  if (a.pulso_medio) lista.push(`Pulso medio ${enteras.format(Math.round(a.pulso_medio))}`);
-  if (a.carga !== null) lista.push(`Carga ${enteras.format(Math.round(a.carga))}`);
-  lista.push(a.vueltas ? `${a.vueltas} ${a.vueltas === 1 ? "vuelta" : "vueltas"}` : "sin vueltas");
-  lista.push(a.clima ? "con clima" : "sin clima");
-  return el("ul", { className: "chips-hoy" }, ...lista.map((t) => el("li", { className: "chip-hoy", textContent: t })));
+// Unit 123 (R-383): what the freshness of today means, in one short sentence
+function fraseForma(h) {
+  if (!h) return "Aún no hay actividades para calcular tu forma.";
+  const tsb = Math.round(h.tsb);
+  if (tsb < -20) return "Vas muy cargado: conviene aflojar unos días.";
+  if (tsb < -10) return "Vas cargado, normal en semana fuerte.";
+  if (tsb <= 5) return "Equilibrado: entrenas y asimilas.";
+  if (tsb <= 15) return "Fresco: buen momento para competir.";
+  return "Muy fresco: llevas unos días entrenando poco.";
 }
 
-function pintarUltima(a) {
-  const boton = $("fitness-ultima");
-  if (!a) {
-    boton.disabled = true;
-    boton.replaceChildren(el("p", { className: "suave", textContent: "Aún no hay ninguna actividad." }));
-    $("fitness-detalle").hidden = true;
-    return;
+function pintarCarga(c) {
+  cargaVista = c;
+  const h = c.hoy;
+  $("fitness-ctl").textContent = h ? enteras.format(Math.round(h.ctl)) : "—";
+  // unit 123: the form against a week ago, when the series has that day
+  const antes = h ? c.serie.find((p) => p.fecha === sumarDias(h.fecha, -7)) : null;
+  const cambio = antes ? Math.round(h.ctl) - Math.round(antes.ctl) : 0;
+  if (cambio) {
+    $("fitness-ctl").append(el("small", { className: `cambio-forma${cambio > 0 ? " sube" : ""}`,
+      textContent: ` ${cambio > 0 ? "▲" : "▼"} ${enteras.format(Math.abs(cambio))}`, title: "frente a hace una semana" }));
   }
-  boton.disabled = false;
-  boton.dataset.id = a.actividad_id;
-  const linea = [a.distancia_m ? distancia(a.distancia_m) : null, a.duracion_s ? minutos(a.duracion_s) : null]
-    .filter(Boolean).join(" · ");
-  boton.replaceChildren(
-    el("div", { className: "cab-actividad" },
-      el("span", { className: "icono-actividad", textContent: ICONOS[a.deporte] ?? "⏱️", ariaHidden: "true" }),
-      el("div", {},
-        el("strong", { textContent: `${a.nombre} · ${cuando(a.fecha)}` }),
-        el("span", { className: "suave", textContent: [a.deporte, linea].filter(Boolean).join(" · ") })),
-      el("span", { className: "chev", textContent: "›" })),
-    chips(a));
-  if (abierta && abierta !== a.actividad_id) cerrarDetalle();
-}
-
-function cerrarDetalle() {
-  abierta = null;
-  $("fitness-detalle").hidden = true;
-  $("fitness-ultima").setAttribute("aria-expanded", "false");
-}
-
-async function alternarDetalle() {
-  const id = $("fitness-ultima").dataset.id;
-  if (!id) return;
-  if (abierta === id) { cerrarDetalle(); return; }
-  abierta = id;
-  $("fitness-ultima").setAttribute("aria-expanded", "true");
-  await abrirActividad(id, $("fitness-detalle"), () => abierta === id);
+  $("fitness-atl").textContent = h ? enteras.format(Math.round(h.atl)) : "—";
+  $("fitness-tsb").textContent = h ? conSigno(h.tsb) : "—";
+  $("fitness-tsb").classList.toggle("bien", Boolean(h) && Math.round(h.tsb) > 0);
+  $("fitness-forma-frase").textContent = fraseForma(h);
+  const periodo = fechas && periodoVisto ? textoPeriodo(periodoVisto.desde, periodoVisto.hasta) : null;
+  $("fitness-rango-texto").textContent = periodo ?? ETIQUETAS[dias];
+  $("fitness-pulso").textContent = `Tu FC y tus zonas: ${c.pulso.texto}.`;
+  $("fitness-pulso").classList.toggle("aviso", !c.pulso.confirmada);
+  const caja = $("fitness-grafica");
+  if ($("fitness-analisis").hidden) { caja.replaceChildren(); return; } // drawn when «Analizar ›» opens it
+  caja.replaceChildren(graficaCarga(c.serie, caja.clientWidth - 8, periodo ?? ETIQUETAS[dias]), leyendaCarga());
 }
 
 // Unit 093 (R-241): the detail of any activity by its id, in `caja` (the last activity's or the week's session);
@@ -1093,7 +1217,7 @@ function textoClima(c) {
   return partes.join(" · ");
 }
 
-function pintarDetalle(d, caja = $("fitness-detalle")) {
+function pintarDetalle(d, caja) {
   const lista = d.vueltas.length ? el("ol", { className: "vueltas" }, ...d.vueltas.map(filaVuelta)) : null;
   // unit 094 (R-250, R-254): above the laps, the curve of the HR, or that there is none
   const nodos = [d.curva ? curvaPulso(d.curva, caja.clientWidth - 30, lista)
@@ -1115,25 +1239,4 @@ function pintarDetalle(d, caja = $("fitness-detalle")) {
   nodos.push(el("h3", { textContent: "Clima" }),
     el("p", { className: d.clima ? "clima" : "suave", textContent: d.clima ? textoClima(d.clima) : "Sin clima para esta actividad." }));
   caja.replaceChildren(...nodos);
-}
-
-function dato(titulo, principal, detalle, estado) {
-  const caja = el("div", { className: `tarjeta dato-recuperacion${estado === "no_ha_llegado" ? " falta" : ""}${estado === "incompleto" ? " incompleto" : ""}` },
-    el("span", { textContent: titulo }),
-    el("strong", { textContent: estado === "no_ha_llegado" ? NO_HA_LLEGADO : principal }));
-  if (estado === "incompleto") caja.append(el("small", { className: "marca-incompleto", textContent: "⚠ incompleto" }));
-  if (detalle) caja.append(el("small", { textContent: detalle }));
-  return caja;
-}
-
-function pintarRecuperacion(r) {
-  const s = r.sueno, p = r.pulso_reposo, v = r.hrv;
-  const mediaSueno = s.media_7d ? `media 7 días ${horas(s.media_7d)}` : null;
-  const detalleSueno = [s.puntuacion ? `${s.puntuacion} puntos` : null, mediaSueno].filter(Boolean).join(" · ");
-  $("fitness-recuperacion").replaceChildren(
-    dato("😴 Sueño", s.segundos ? horas(s.segundos) : null, detalleSueno, s.estado),
-    dato("❤️ Pulso en reposo", p.valor ? `${enteras.format(p.valor)} ppm` : null,
-      p.media_7d ? `media 7 días ${unDecimal.format(p.media_7d)}` : null, p.estado),
-    dato("HRV", v.valor ? `${enteras.format(Math.round(v.valor))} ms` : null,
-      v.media_7d ? `media 7 días ${enteras.format(Math.round(v.media_7d))} ms` : null, v.estado));
 }

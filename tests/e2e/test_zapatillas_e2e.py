@@ -204,11 +204,11 @@ def test_la_pregunta_en_hoy_y_en_fitness(servidor, abrir, ir_a, capturar, oscuro
     expect(hoy.locator(".tarjeta-hoy")).to_have_count(3)  # the cards of always are still three
     expect(aviso.locator(".tarjeta-hoy")).to_have_count(0)
     capturar(p, f"hoy-pregunta-zapatilla-{'oscuro' if oscuro else 'claro'}")
-    # in Fitness the same question, and the run without a shoe in «Últimas carreras»
+    # in Fitness the same question (unit 123, R-383: no «Últimas carreras» any more)
     ir_a(p, "fitness")
     pregunta = p.locator("#fitness-zapatillas-pregunta")
     expect(pregunta).to_contain_text("¿Con qué zapatilla corriste el 20/10 (8,1 km)?")
-    expect(p.locator("#fitness-carreras .carrera-zapatilla")).to_have_count(1)
+    expect(p.locator("#fitness-carreras")).to_have_count(0)
     p.locator("#fitness-zapatillas").scroll_into_view_if_needed()
     capturar(p, f"fitness-pregunta-zapatilla-{'oscuro' if oscuro else 'claro'}")
     # answering in Hoy: the line says the shoe, and the km go to it
@@ -222,15 +222,18 @@ def test_la_pregunta_en_hoy_y_en_fitness(servidor, abrir, ir_a, capturar, oscuro
     ir_a(p, "fitness")
     expect(_fila(p, "Gel Nimbus 28")).to_contain_text("158 de 700 km")
     expect(pregunta).to_be_hidden()
-    carrera = p.locator("#fitness-carreras .carrera-zapatilla")
-    expect(carrera).to_contain_text("20/10 · 8,1 km")
-    expect(carrera).to_contain_text("elegida por ti")
-    # changing it in «Últimas carreras» moves the km (C-376)
-    carrera.get_by_label("Zapatilla de la carrera del 20/10").select_option(label="SonicBlast")
+    # changing it from the run (its week › the run › its line) moves the km (C-376; unit 123: no «Últimas carreras»)
+    p.locator('#fitness-grafica-semanas g.semana[data-lunes="2026-10-19"]').click()
+    p.locator("#fitness-semana-lista .actividad-semana", has_text="mar 20").click()
+    linea = p.locator("#fitness-sesion .linea-zapatilla")
+    expect(linea).to_contain_text("20/10: 8,1 km con Gel Nimbus 28")
+    linea.get_by_role("button", name="Cambiar").click()
+    linea.get_by_role("button", name="SonicBlast").click()
+    expect(linea).to_contain_text("20/10: 8,1 km con SonicBlast")
+    p.locator("#fitness-volver").click()
     expect(_fila(p, "SonicBlast")).to_contain_text("318 de 700 km")
     expect(_fila(p, "Gel Nimbus 28")).to_contain_text("150 de 700 km")
-    p.locator("#fitness-carreras").scroll_into_view_if_needed()
-    capturar(p, f"fitness-ultimas-carreras-{'oscuro' if oscuro else 'claro'}")
+    capturar(p, f"fitness-cambiar-zapatilla-{'oscuro' if oscuro else 'claro'}")
 
 
 def test_la_pregunta_en_fitness_se_contesta(servidor, abrir, ir_a):  # C-375 in Fitness
@@ -294,10 +297,10 @@ def test_la_linea_de_la_carrera_en_hoy_y_en_fitness(servidor, abrir, ir_a, captu
     ir_a(p, "fitness")
     expect(_fila(p, "Gel Nimbus 28")).to_contain_text("162 de 700 km")
     expect(_fila(p, "SonicBlast")).to_contain_text("310 de 700 km")
-    # the same line in the detail of the run (the last activity), above its laps
-    expect(p.locator("#fitness-ultima")).to_contain_text("Series")
-    p.locator("#fitness-ultima").click()
-    detalle = p.locator("#fitness-detalle")
+    # the same line in the detail of the run (unit 123: from its week, said as the plan's session), above its laps
+    p.locator('#fitness-grafica-semanas g.semana[data-lunes="2026-10-19"]').click()
+    p.locator("#fitness-semana-lista .actividad-semana", has_text="Series 3×2 km").click()
+    detalle = p.locator("#fitness-sesion")
     linea = detalle.locator(".linea-zapatilla")
     expect(linea).to_contain_text("20/10: 12,4 km con Gel Nimbus 28")
     linea.get_by_role("button", name="Cambiar").click()
@@ -319,9 +322,9 @@ def test_una_actividad_que_no_es_carrera_no_lleva_linea(servidor, abrir, ir_a): 
     p = abrir(servidor, "/", esperar=False)
     expect(p.locator("section#hoy")).to_be_visible()
     ir_a(p, "fitness")
-    expect(p.locator("#fitness-ultima")).to_contain_text("Bici")
-    p.locator("#fitness-ultima").click()
-    detalle = p.locator("#fitness-detalle")
+    p.locator('#fitness-grafica-semanas g.semana[data-lunes="2026-10-19"]').click()  # unit 123: from its week
+    p.locator('#fitness-semana-lista .actividad-semana[data-id="e2e-bici"]').click()
+    detalle = p.locator("#fitness-sesion")
     expect(detalle).to_contain_text("Vueltas de Bici")
     expect(detalle.locator(".linea-zapatilla")).to_have_count(0)
 

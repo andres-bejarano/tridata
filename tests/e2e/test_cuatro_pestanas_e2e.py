@@ -24,7 +24,7 @@ from tridata.nutricion.recetas import Recetario  # noqa: E402
 TEMAS = pytest.mark.parametrize("oscuro", [False, True], ids=["claro", "oscuro"])
 PESTANAS = ["Hoy", "Nutrición", "Fitness", "Ajustes"]  # unit 080 (S-23)
 PARTES = ["Día", "Balance", "Recetas"]
-PRONTO = {"fitness": "tu carga, tu último entreno y tu recuperación"}
+PRONTO = {"fitness": "Tu forma"}  # unit 123 (R-383): the first of its four blocks
 
 
 def _textos(locator) -> list[str]:

@@ -60,10 +60,10 @@ def _sin_scroll(p, pantalla: str) -> None:
     assert ancho <= 390, f"{pantalla}: horizontal scroll ({ancho}px)"
 
 
-def _abrir_sesion(p, ir_a, nombre: str):
+def _abrir_sesion(p, ir_a, ident: str):  # unit 123 (R-386): by its id, the list no longer says Garmin's name
     ir_a(p, "fitness")
     p.locator(f'#fitness-grafica-semanas g.semana[data-lunes="{LUNES.isoformat()}"]').click()
-    p.locator("#fitness-semana .actividad-semana", has_text=nombre).click()
+    p.locator(f'#fitness-semana .actividad-semana[data-id="{ident}"]').click()
     sesion = p.locator("#fitness-sesion")
     expect(sesion.locator(".vuelta").first).to_be_visible()
     return sesion
@@ -74,7 +74,7 @@ def test_sesion_con_curva_de_pulso(servidor, abrir, ir_a, capturar, oscuro):  # 
     _sembrar(servidor)
     sufijo = "-oscuro" if oscuro else "-claro"
     p = abrir(servidor, "/#dia", oscuro=oscuro)
-    sesion = _abrir_sesion(p, ir_a, "Tirada con pulso")
+    sesion = _abrir_sesion(p, ir_a, "con")
 
     # C-314: the curve over the 5 bands of the zones, above the laps
     curva = sesion.locator(".curva-pulso")
@@ -125,7 +125,7 @@ def test_sesion_sin_detalle_y_semanas_aproximadas(servidor, abrir, ir_a, captura
     _sembrar(servidor)
     sufijo = "-oscuro" if oscuro else "-claro"
     p = abrir(servidor, "/#dia", oscuro=oscuro)
-    sesion = _abrir_sesion(p, ir_a, "Rodaje de marzo")
+    sesion = _abrir_sesion(p, ir_a, "sin")
     expect(sesion).to_contain_text("sin curva de pulso para esta sesión")
     expect(sesion.locator(".curva-pulso svg")).to_have_count(0)
     expect(sesion.locator(".vuelta")).to_have_count(5)  # its laps, as today

@@ -73,7 +73,7 @@ def test_la_sesion_importada_dice_de_strava(servidor, abrir, ir_a, capturar, tmp
     semana = p.locator("#fitness-semana")
     expect(semana.locator(".actividad-semana")).to_have_count(2)
 
-    semana.locator(".actividad-semana", has_text="Rodaje importado").click()
+    semana.locator('.actividad-semana[data-id="strava-4242"]').click()  # unit 123 (R-386): by its id
     sesion = p.locator("#fitness-sesion")
     expect(sesion.locator(".fuente-sesion")).to_have_text("de Strava")
     expect(sesion.locator(".vuelta")).to_have_count(6)  # 5 of 1 km and the 200 m that are left
@@ -83,6 +83,6 @@ def test_la_sesion_importada_dice_de_strava(servidor, abrir, ir_a, capturar, tmp
     sesion.scroll_into_view_if_needed()
     capturar(p, f"importar-strava-sesion{sufijo}", completa=True)
 
-    semana.locator(".actividad-semana", has_text="Rodaje de Garmin").click()
+    semana.locator('.actividad-semana[data-id="g1"]').click()
     expect(sesion.locator(".fuente-sesion")).to_have_count(0)
     expect(sesion).to_contain_text("Esta actividad no tiene vueltas.")

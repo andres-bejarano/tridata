@@ -51,34 +51,30 @@ def test_elegir_fechas_y_comparar(servidor, abrir, ir_a, capturar, oscuro):  # E
     p = abrir(servidor, "/#dia", oscuro=oscuro)
     ir_a(p, "fitness")
     barras = p.locator("#fitness-grafica svg .barra-tsb")
-    expect(barras).to_have_count(42)  # it opens in 6 weeks, as before
-    expect(p.locator("#fitness-forma")).not_to_contain_text("Frente al periodo anterior")  # unit 108 (C-332)
-    expect(p.locator("#fitness-forma table")).to_have_count(0)
-
-    # «Elegir fechas»: from 1/9 to 15/10
     rango = p.locator("#fitness-rango")
+    # unit 123 (R-383): it opens in 3 months; the chart of the load is behind «Analizar ›»
+    expect(rango.locator('button[aria-pressed="true"]')).to_have_text("3 meses")
+    p.locator("#fitness-analizar").click()
+    expect(barras).to_have_count(91)
+    expect(p.locator("#fitness-forma")).not_to_contain_text("El anterior")  # unit 108 (C-332)
+    expect(p.locator("#fitness-forma table")).to_have_count(0)
     expect(p.locator("#fitness-fechas")).to_be_hidden()
-    rango.get_by_role("button", name="Elegir fechas").click()
+
+    # unit 123 (R-385): «desde» and «hasta» are in the screen of «Tus semanas»: from 1/9 to 15/10
+    p.locator("#fitness-semanas-abrir").click()
     expect(p.locator("#fitness-fechas")).to_be_visible()
     expect(p.locator("#fitness-hasta")).to_have_attribute("max", HOY.isoformat())
     p.locator("#fitness-desde").fill("2026-09-01")
     p.locator("#fitness-hasta").fill("2026-10-15")
     p.locator("#fitness-aplicar").click()
 
-    expect(barras).to_have_count(45)
-    expect(p.locator("#fitness-grafica svg .barra-tsb").first).to_have_attribute("data-dia", "2026-09-01")
-    expect(p.locator("#fitness-grafica svg .barra-tsb").last).to_have_attribute("data-dia", "2026-10-15")
-    expect(p.locator("#fitness-rango-texto")).to_have_text("del 1/9 al 15/10")
-    expect(rango.get_by_role("button", name="Elegir fechas")).to_have_attribute("aria-pressed", "true")
     semanas = p.locator("#fitness-grafica-semanas g.semana")
     expect(semanas).to_have_count(7)
     expect(semanas.first).to_have_attribute("data-lunes", "2026-08-31")
     expect(semanas.last).to_have_attribute("data-lunes", "2026-10-12")
-
+    expect(rango.locator('button[aria-pressed="true"]')).to_have_count(0)  # no shortcut: dates of its own
     expect(p.locator("#fitness-forma table")).to_have_count(0)  # unit 108 (C-332): with dates neither
-    expect(p.locator("#fitness-forma")).not_to_contain_text("El anterior")
     _sin_scroll(p, "fitness con fechas")
-    p.locator("#fitness-semanas").scroll_into_view_if_needed()
     capturar(p, f"fitness-fechas{sufijo}", completa=True)
 
     # dates that are not valid: the reason, and nothing repainted (C-337)
@@ -88,11 +84,16 @@ def test_elegir_fechas_y_comparar(servidor, abrir, ir_a, capturar, oscuro):  # E
     error = p.locator("#fitness-fechas-error")
     expect(error).to_be_visible()
     expect(error).to_contain_text("el “desde” tiene que ser antes del “hasta”")
-    expect(barras).to_have_count(45)
-    expect(p.locator("#fitness-rango-texto")).to_have_text("del 1/9 al 15/10")
     expect(semanas).to_have_count(7)
-    p.locator("#fitness-fechas").scroll_into_view_if_needed()
     capturar(p, f"fitness-fechas-malas{sufijo}")
+
+    # back in Fitness, the load and the summary are of those dates
+    p.locator("#fitness-volver").click()
+    expect(barras).to_have_count(45)
+    expect(p.locator("#fitness-grafica svg .barra-tsb").first).to_have_attribute("data-dia", "2026-09-01")
+    expect(p.locator("#fitness-grafica svg .barra-tsb").last).to_have_attribute("data-dia", "2026-10-15")
+    expect(p.locator("#fitness-rango-texto")).to_have_text("del 1/9 al 15/10")
+    expect(p.locator("#fitness-resumen-titulo")).to_have_text("Del 1/9–15/10/2026")
 
     # back to «6 semanas»
     rango.get_by_role("button", name="6 semanas").click()

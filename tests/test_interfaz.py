@@ -181,7 +181,7 @@ def test_manifest(tmp_path):  # R13
     assert sorted(iconos) == sorted([
         ("/static/icono-app-192.png", "192x192", "image/png", "any"),
         ("/static/icono-app-512.png", "512x512", "image/png", "any"),
-        ("/static/icono-app-maskable-512.png", "512x512", "image/png", "maskable"),
+        ("/static/icono-app-maskable-64-512.png", "512x512", "image/png", "maskable"),
     ])
     for src, sizes, _, _ in iconos:
         icono = Entorno(tmp_path).cliente.get(src)
@@ -216,7 +216,7 @@ def test_el_cascaron_guarda_lo_nuevo_con_otra_version(tmp_path):  # R13
     for nueva in ("/static/peso.js", "/static/manifest.json", "/ajustes", "/static/ajustes.js",
                   # unit 118 (R4): the new icons, and none of the old ones
                   "/static/icono-app-32.png", "/static/icono-app-180.png", "/static/icono-app-192.png",
-                  "/static/icono-app-512.png", "/static/icono-app-maskable-512.png"):
+                  "/static/icono-app-512.png", "/static/icono-app-maskable-64-512.png"):
         assert nueva in rutas
     assert not rutas & {f"/static/{viejo}" for viejo in ICONOS_VIEJOS}
     for ruta in rutas:

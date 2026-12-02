@@ -330,9 +330,46 @@ def test_sw_no_sigue_en_la_version_del_icono_de_neon():  # R2 (084): the phone m
     assert version != "tridata-cascaron-v15"
 
 
-def test_sw_no_sigue_en_la_version_del_icono_de_la_foto():  # R4 (118): the phone must fetch the illustrated icon
+def test_sw_no_sigue_en_la_version_del_icono_de_la_foto():  # R4 (118), R2 (121): the phone fetches the icon with margin
     version = re.search(r'const VERSION = "([^"]+)"', (ESTATICOS / "sw.js").read_text(encoding="utf-8")).group(1)
-    assert version == "tridata-cascaron-v19"
+    assert version == "tridata-cascaron-v20"
+
+
+# -- unit 121: the Android icon with margin and the shell always fresh --------------------------------------------
+
+MASKABLE_121 = "icono-app-maskable-64-512.png"
+
+
+def test_el_manifest_da_el_maskable_nuevo_con_margen():  # R1 (121)
+    import json
+    iconos = json.loads((ESTATICOS / "manifest.json").read_text(encoding="utf-8"))["icons"]
+    maskables = [i for i in iconos if i.get("purpose") == "maskable"]
+    assert [i["src"] for i in maskables] == [f"/static/{MASKABLE_121}"]
+    assert maskables[0]["sizes"] == "512x512"
+
+
+def test_el_maskable_nuevo_es_un_png_de_512():  # R1 (121)
+    import struct
+    datos = (ESTATICOS / MASKABLE_121).read_bytes()
+    assert datos[:8] == b"\x89PNG\r\n\x1a\n"
+    assert struct.unpack(">II", datos[16:24]) == (512, 512)
+
+
+def test_el_cascaron_guarda_el_maskable_nuevo():  # R2 (121)
+    sw = (ESTATICOS / "sw.js").read_text(encoding="utf-8")
+    assert f'"/static/{MASKABLE_121}"' in sw
+
+
+def test_el_sw_se_salta_la_cache_del_navegador_al_instalarse_y_revalida_al_servir():  # R2 (121)
+    sw = (ESTATICOS / "sw.js").read_text(encoding="utf-8")
+    assert re.search(r'new Request\(\w+, \{ ?cache: "reload" ?\}\)', sw)
+    assert "cache.addAll(CASCARON)" not in sw
+    assert re.search(r'fetch\(peticion\.url, \{ ?cache: "no-cache" ?\}\)', sw)
+
+
+def test_el_sw_sigue_sirviendo_la_copia_sin_red():  # R3 (121): the fallback stays
+    sw = (ESTATICOS / "sw.js").read_text(encoding="utf-8")
+    assert "await cache.match(ruta)" in sw
 
 
 # sha256 of `.runtime/118-icono-ilustrado-android/iconos/*` (Andrés's illustration running in front of the town

@@ -64,7 +64,7 @@ from typing import Any
 
 from ..nutricion.asistente import Accion, Contexto, NoValida, Peticion, TarjetaMal, campo, fecha_de, no, tarjeta
 from ..nutricion.recetas import normalizar
-from . import ABIERTA, Planes, con_hora, hora_de, texto_sesion, titulo_incidencia
+from . import ABIERTA, Planes, con_hora, hora_de, orden_nuevo_de_sesion, texto_sesion, titulo_incidencia
 from .estrategia_reloj import COMO, EstrategiaMal, pasos
 from .reloj import GarminNoLlega, NoTraducible, a_garmin, lineas, mandar, quitar
 
@@ -320,6 +320,8 @@ def _sitio(conn: Any, tabla: str, plan_id: int, fecha: str | None = None) -> tup
     if apartado is None:
         (apartados,) = conn.execute("SELECT apartados FROM plan WHERE id = ?", (plan_id,)).fetchone()
         apartado = max(len(json.loads(apartados)) - 1, 0)
+    if tabla == "plan_sesion":  # unit 119 (R2): never the `orden` of a deleted session (its event of Google)
+        return int(apartado), orden_nuevo_de_sesion(conn, plan_id)
     (orden,) = conn.execute(f"SELECT COALESCE(MAX(orden), -1) + 1 FROM {tabla} WHERE plan_id = ?",  # noqa: S608
                             (plan_id,)).fetchone()
     return int(apartado), int(orden)

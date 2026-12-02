@@ -355,7 +355,8 @@ function filaCarrera(c) {
 }
 
 // Unit 059 (R3): name, date, target and time of a race, from its row (POST /api/plan/carrera). An empty time: the
-// one of Garmin; the strategy stays with the race whatever its name.
+// one of Garmin; the strategy stays with the race whatever its name. Unit 119: the answer's `aviso` (the same race
+// changed in Ajustes) is shown at the top.
 function formCarrera(c) {
   const [nombre, lNombre] = campo("Nombre", { type: "text", value: c.nombre, required: true, name: "nombre" });
   const [dia, lDia] = campo("Fecha", { type: "date", value: c.fecha ?? "", name: "fecha" });
@@ -375,6 +376,7 @@ function formCarrera(c) {
     guardar.disabled = false;
     if (!ok) { error.hidden = false; error.textContent = datos.error ?? "No he podido guardar la carrera."; return; }
     pintarPlan(datos);
+    if (datos.aviso) aviso(datos.aviso); // unit 119 (R-367): it changed in Ajustes too
   });
   return formulario;
 }

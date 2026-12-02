@@ -304,8 +304,9 @@ class SyncService:
             try:
                 self.plan_desde_garmin(until)
             except Exception as exc:  # noqa: BLE001 - R6: a 429 or a failure never stops the sync; tried next time
-                logger.warning("The plan was not updated from Garmin (%s); the next sync tries again",
-                               type(exc).__name__)
+                # unit 119 (R3): the whole pass is still dropped, but the log says what failed (type and message)
+                logger.warning("The plan was not updated from Garmin (%s: %s); nothing of the pass was written and "
+                               "the next sync tries again", type(exc).__name__, exc)
 
         logger.info("Sync complete: %s to %s", since, until)
 

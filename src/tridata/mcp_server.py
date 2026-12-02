@@ -12,7 +12,7 @@ the output looks exactly like the Markdown files people are used to.
 Unit 065 (REC-28, R-186): with the team (`equipo`, `conversaciones/desde_pc.py`), `get_contexto` for the coach, the
 nutritionist and the physio of `~/tridata-equipo`: the same context the team of the app sees (read-only, never
 transcribing a medical PDF). Unit 066 (REC-29, R-190 to R-197): `preparar_cambio` says what a change would do
-(read-only) and, with Andrés's «sí», `hacer_cambio` makes it as the app makes a change (Google
+(read-only) and, with the athlete's «sí», `hacer_cambio` makes it as the app makes a change (Google
 Calendar and the watch included); `apuntar_comida` and `apuntar_peso` log a meal or a weight as the dictation does.
 Those three are the ONLY ones that write, and each one leaves a message in the conversation «Desde el PC».
 Unit 081 (P-20261105-cf32bea5): what the app did with the paid AI, done by the coach: `preparar_plan` / `importar_plan`
@@ -26,11 +26,11 @@ Unit 082 (REC-34): `apuntar_toma` (coffees and B12 with their hour and mg, apart
 Unit 109 (REC-52, R-322): `apuntar_toma` also logs gels with caffeine and salt tablets (by hour or minute of the race),
 and `guardar_producto_suplemento` saves or changes a saved gel or salt, with the same «sí» and «Hecho».
 Unit 098 (REC-43, R-269..R-273): `preparar_macros` (read-only: what has no macros, and the table and fingerprint of the
-team's values) and `guardar_macros` (with Andrés's «sí» and that fingerprint, as «estimado»); `get_recetas` shows the
+team's values) and `guardar_macros` (with the athlete's «sí» and that fingerprint, as «estimado»); `get_recetas` shows the
 macros of what is saved, and `apuntar_comida` asks the team to estimate those of anything not saved.
 Unit 101 (REC-45, R-284): the same pair fills in what was logged without macros in the last 14 days (`apuntado:<id>`).
-Unit 102 (REC-46, R-291): `preparar_zapatilla` (read-only: what the km Andrés says of a shoe would leave, and its
-fingerprint) and `apuntar_zapatilla` (with his «sí» and that fingerprint, «dicho por ti»); `get_contexto` carries the
+Unit 102 (REC-46, R-291): `preparar_zapatilla` (read-only: what the km the athlete says of a shoe would leave, and its
+fingerprint) and `apuntar_zapatilla` (with their «sí» and that fingerprint, «dicho por ti»); `get_contexto` carries the
 shoes in use with their km, cap and mark. Unit 103 (REC-47, R-292, R-294): the same pair with `accion` «alta» (a shoe
 given here) and «carrera» (the shoe of a run counted here); `get_contexto` carries the runs without a shoe too.
 Unit 115 (REC-56, REC-57): `get_plan` (read-only: the list of plans, or any plan whole); `preparar_plan` /
@@ -110,9 +110,9 @@ metrics, sleep, HRV, training load) of one triathlete.
 - get_contexto (when present) gives the same context the team of the app
   sees: foods, weight, objective, trainings, sleep, HR, HRV, the plan in
   course, races and incidents; each food only for the last 14 days
-  (older days: get_comidas, by dates). To change anything: show Andrés what
+  (older days: get_comidas, by dates). To change anything: show the athlete what
   preparar_cambio returns (or the estimated meal, or the weight) and wait
-  for his «sí» before hacer_cambio, apuntar_comida or apuntar_peso; say it
+  for their «sí» before hacer_cambio, apuntar_comida or apuntar_peso; say it
   is done only when the tool says «Hecho».
 - Before judging a training or a race, open its laps with get_activity
   (its id is in get_contexto or list_activities): the average hides a
@@ -122,14 +122,14 @@ metrics, sleep, HRV, training load) of one triathlete.
   `comparativa` of the plan.
 - get_contexto carries only the plan in course: read any other plan
   (past or future) whole with get_plan. To design a whole new plan, or
-  import a plan .md, give it in its parts to preparar_plan and, with his
+  import a plan .md, give it in its parts to preparar_plan and, with their
   «sí», importar_plan. Weeks, phases and sessions of any plan, and the
   strategy of a race to the watch: preparar_cambio with its plan.
-- To read a new medical PDF, log with his recipes or
+- To read a new medical PDF, log with their recipes or
   see the profile of a route:
   get_analiticas_pendientes / preparar_transcripcion /
   guardar_transcripcion, get_recetas, get_rutas / get_perfil_ruta. Same
-  rule: what saves is shown first and done only with his «sí».
+  rule: what saves is shown first and done only with their «sí».
 """
 
 
@@ -415,7 +415,7 @@ def _tools_del_equipo(server: MCPServer, equipo: Equipo) -> None:
         its sleep, to relate them; unit 100: only the last 14 days carry them, the earlier ones only the caffeine of
         the day. Unit 109: `suplementacion` also carries the gels and salt tablets (by hour, and «en_carrera» by
         minute of the race), the caffeine by origin (`cafeina_cafe_mg`, `cafeina_geles_mg`) and the sodium; the days
-        after today with gels or salt carry it in `planeado_despues_de_hoy`; `productos_suplemento`, his saved gels
+        after today with gels or salt carry it in `planeado_despues_de_hoy`; `productos_suplemento`, their saved gels
         and salts. Unit 114: the plan carries its `comparativa` (with other years) and each race not yet run its
         `anteriores` (the same race in other years: id, date, km, time and pace). The laps are not here: before
         judging a training or a race, open its laps with get_activity, and before talking about a race look at its
@@ -425,24 +425,24 @@ def _tools_del_equipo(server: MCPServer, equipo: Equipo) -> None:
 
     papeles = f"papel: who you are, one of {', '.join(PAPELES_PC)}."
     registro = (f"When it is done, it is written down in «{TITULO}» of the app (what was done, by `papel`, and when). "
-                "Say it is done only if the answer starts with «Hecho»; otherwise tell Andrés what it says: nothing "
+                "Say it is done only if the answer starts with «Hecho»; otherwise tell the athlete what it says: nothing "
                 "was done.")
     forma = ("cambio: an object with `accion` (an id of the list below) and the fields that action uses: objeto, "
              "campo, valor, valores, texto, cantidad, unidad, kcal_estimadas, lineas, dia, desde, hasta, fecha (dates "
              "YYYY-MM-DD; hasta: the last day of several days in a row, only for niveles_dia and objetivo_dia), "
-             "antes_dicho, falta, hora (HH:MM, only when Andrés says it), eleccion (a whole number), plan (the plan a "
+             "antes_dicho, falta, hora (HH:MM, only when the athlete says it), eleccion (a whole number), plan (the plan a "
              "change of the plan speaks of, by its name or its id from get_plan, only when it is not the one in "
              "course); the rest omitted or null.")
     preparar_desc = (
-        "Say what ONE change to Andrés's data or plan would do, exactly as the app would do it (its text, before and "
+        "Say what ONE change to the athlete's data or plan would do, exactly as the app would do it (its text, before and "
         "after, where, the lines for the watch and its warnings), and its fingerprint (`Huella`). It changes "
-        "NOTHING. Show Andrés that result as it is and ask him; only after his «sí» call hacer_cambio with the same "
-        "`cambio` and that `huella`. If he says no, do nothing. If he corrects it, prepare it again.\n"
+        "NOTHING. Show the athlete that result as it is and ask them; only after their «sí» call hacer_cambio with the same "
+        "`cambio` and that `huella`. If the athlete says no, do nothing. If they correct it, prepare it again.\n"
         "If it answers «Hay más de uno» (a food logged more than once that day with that name), it lists each one "
-        "with its número, quantity, kcal and section: ask Andrés which one and prepare it again with the same "
+        "with its número, quantity, kcal and section: ask the athlete which one and prepare it again with the same "
         "`cambio` plus eleccion: that número (and give hacer_cambio that same `cambio`). A número that is not one "
         "of those does nothing.\n"
-        f"{forma} texto (optional): what Andrés asked, in his words.\n\n" + texto_acciones())
+        f"{forma} texto (optional): what the athlete asked, in their words.\n\n" + texto_acciones())
 
     @server.tool(name="preparar_cambio", description=preparar_desc,
                  annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False), structured_output=False)
@@ -450,12 +450,12 @@ def _tools_del_equipo(server: MCPServer, equipo: Equipo) -> None:
         return preparar_desde_pc(equipo, cambio, texto)
 
     hacer_desc = (
-        "Make ONE change that preparar_cambio already showed and Andrés answered «sí» to: it is applied as the app "
-        "applies a change (Google Calendar updated; `mandar_a_garmin` sends the session to his watch). "
-        "NEVER call it without showing him the result of preparar_cambio and getting his «sí» first. "
+        "Make ONE change that preparar_cambio already showed and the athlete answered «sí» to: it is applied as the app "
+        "applies a change (Google Calendar updated; `mandar_a_garmin` sends the session to their watch). "
+        "NEVER call it without showing them the result of preparar_cambio and getting their «sí» first. "
         "If the data changed since it was prepared, nothing is done and the new version comes back: show it to "
-        f"him again.\n{papeles} cambio: the same object given to preparar_cambio. huella: the `Huella` it returned. "
-        f"texto (optional): a short line for Andrés, in Spanish.\n{registro}")
+        f"them again.\n{papeles} cambio: the same object given to preparar_cambio. huella: the `Huella` it returned. "
+        f"texto (optional): a short line for the athlete, in Spanish.\n{registro}")
 
     @server.tool(name="hacer_cambio", description=hacer_desc,
                  annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=False,
@@ -465,27 +465,27 @@ def _tools_del_equipo(server: MCPServer, equipo: Equipo) -> None:
         return hacer_desde_pc(equipo, papel, cambio, huella, texto)
 
     comida_desc = (
-        "Log what Andrés ate (told, or estimated by you from a photo) on one day, as the dictation of the app logs "
-        "it. FIRST show him each food with its quantity and kcal (and the section, if any) and ask; only with his "
+        "Log what the athlete ate (told, or estimated by you from a photo) on one day, as the dictation of the app logs "
+        "it. FIRST show them each food with its quantity and kcal (and the section, if any) and ask; only with their "
         "«sí» call this. If one food does not pass the checks, none is logged and the answer says why.\n"
         f"{papeles} dia: YYYY-MM-DD. alimentos: a list of objects with nombre, cantidad (> 0), unidad "
         "(g, ml or unidad), kcal (>= 0; required with a quantity), proteina_g, hidratos_g, grasa_g (grams for that "
-        "quantity) and estimado (true if you estimated it). A food that is one of his saved recipes or fixed foods (by "
+        "quantity) and estimado (true if you estimated it). A food that is one of their saved recipes or fixed foods (by "
         "its name or an alias, see get_recetas), a variant of a recipe named «Receta · variante» («Garbanzos de la "
         "abuela · sin chorizo», by grams), or with guardado: {tipo: receta, fijo or variante, id}, takes its kcal, its "
-        "macros and its origin from what is saved (yours are ignored): show him those, worked out from get_recetas "
-        "(macros_100g of a recipe or a variant, the macros of a fixed food), as its kcal. If he names a change of a "
+        "macros and its origin from what is saved (yours are ignored): show them those, worked out from get_recetas "
+        "(macros_100g of a recipe or a variant, the macros of a fixed food), as its kcal. If the athlete names a change of a "
         "saved recipe that is not saved as a variant («sin chorizo»), offer to save it first (preparar_cambio, "
-        "variante_nueva) instead of logging it as a loose food. postre: true on a food he says is the dessert («de "
+        "variante_nueva) instead of logging it as a loose food. postre: true on a food the athlete says is the dessert («de "
         "postre un yogur»): it goes in the same section, shown apart at the end of it, and adds up as always. For anything else, estimate its protein, "
-        "carbs and fat (proteina_g, hidratos_g, grasa_g) together with its kcal and show them to Andrés in the same "
-        "confirmation, before his «sí»; it is logged as you give it, as estimated (estimado true). If it only looks "
-        "like a saved one, ask him first. texto (optional): what he said, in Spanish.\n"
-        f"seccion (optional): use it when Andrés says which meal it goes in («en el desayuno», «un gel en la "
+        "carbs and fat (proteina_g, hidratos_g, grasa_g) together with its kcal and show them to the athlete in the same "
+        "confirmation, before their «sí»; it is logged as you give it, as estimated (estimado true). If it only looks "
+        "like a saved one, ask them first. texto (optional): what the athlete said, in Spanish.\n"
+        f"seccion (optional): use it when the athlete says which meal it goes in («en el desayuno», «un gel en la "
         f"carrera»), and all the foods go into that section of the day: one of {', '.join(SECCIONES)} "
         "(media_manana is «media mañana», carrera is «Nutrición en carrera», for gels and drinks of a race or a long "
-        "training). If he does not say it, omit it: they go «Sin sección». Another value logs nothing.\n"
-        "hora (optional, HH:MM, only with seccion): when Andrés says when he ate it («cené a las diez y cuarto»), that "
+        "training). If the athlete does not say it, omit it: they go «Sin sección». Another value logs nothing.\n"
+        "hora (optional, HH:MM, only with seccion): when the athlete says when they ate it («cené a las diez y cuarto»), that "
         "section of that day keeps that hour; without it the app shows the typical one ("
         + ", ".join(f"{k} {v}" for k, v in HORAS_TIPICAS.items()) + ").\n" + registro)
 
@@ -498,26 +498,26 @@ def _tools_del_equipo(server: MCPServer, equipo: Equipo) -> None:
         return apuntar_comida_desde_pc(equipo, papel, dia, alimentos, texto, seccion, hora)
 
     toma_desc = (
-        "Log Andrés's coffees, B12, gels and salt tablets of one day in Nutrición › Día › «Suplementación», apart "
+        "Log the athlete's coffees, B12, gels and salt tablets of one day in Nutrición › Día › «Suplementación», apart "
         "from the meals and "
-        "WITHOUT kcal (the total and the margin do not change; the milk goes with apuntar_leche_cafes). FIRST show him "
-        "each dose with its form, its hour and the mg of caffeine you estimate, and ask; only with his «sí» call this. "
+        "WITHOUT kcal (the total and the margin do not change; the milk goes with apuntar_leche_cafes). FIRST show them "
+        "each dose with its form, its hour and the mg of caffeine you estimate, and ask; only with their «sí» call this. "
         "All of them or none; the answer says why if not.\n"
         f"{papeles} dia: YYYY-MM-DD. tomas: a list of objects with que (cafe or b12), hora (HH:MM; for «a media "
-        "tarde» propose one and let him see it) and, for a coffee: forma, one of "
+        "tarde» propose one and let them see it) and, for a coffee: forma, one of "
         f"{', '.join(FORMAS)} (expreso, doble and ingles at a café; italiana with gramos of coffee and fraccion of "
-        "the pot he drinks, 0.5 for half, 1 for all of it; soluble with cucharadas and gramos of each), mg (the "
-        "caffeine you estimate, always) and solo (true if he says it had no milk). For the B12, dosis (optional "
+        "the pot the athlete drinks, 0.5 for half, 1 for all of it; soluble with cucharadas and gramos of each), mg (the "
+        "caffeine you estimate, always) and solo (true if the athlete says it had no milk). For the B12, dosis (optional "
         "text) and nothing else. Without hora: a dose of today takes the hour it is now; of another day nothing is "
-        "logged and the answer says «falta la hora»: ask him. texto (optional): what he said, in Spanish.\n"
+        "logged and the answer says «falta la hora»: ask them. texto (optional): what the athlete said, in Spanish.\n"
         "Gels with caffeine and salt tablets (also for a race or a long training on a day that has not come yet, "
         "«la tirada del domingo»): que gel or sal, producto (its name), cantidad (how many, > 0; default 1), mg (gel: "
         "the mg of caffeine PER GEL) and sodio_mg (the mg of sodium per unit; required for a salt tablet), and hora "
         "(HH:MM) or minuto (the minute of the race, an integer: «en el min 60»); one dose per moment (two gels at "
-        "minutes 60 and 90 are two doses). If producto is one of his saved products (get_contexto, "
-        "productos_suplemento) and he does not say the mg, omit mg and sodio_mg: the saved ones are used, × cantidad. "
-        "Without hora or minuto nothing is logged and the answer says «falta la hora o el minuto»: ask him. Logging a "
-        "gel does NOT log its kcal: ask him whether he also wants it as a food in «Nutrición en carrera» "
+        "minutes 60 and 90 are two doses). If producto is one of their saved products (get_contexto, "
+        "productos_suplemento) and the athlete does not say the mg, omit mg and sodio_mg: the saved ones are used, × cantidad. "
+        "Without hora or minuto nothing is logged and the answer says «falta la hora o el minuto»: ask them. Logging a "
+        "gel does NOT log its kcal: ask whether they also want it as a food in «Nutrición en carrera» "
         "(apuntar_comida, seccion carrera). When a gel or a salt tablet is not saved yet, offer to save it with "
         "guardar_producto_suplemento.\n"
         + registro)
@@ -530,13 +530,13 @@ def _tools_del_equipo(server: MCPServer, equipo: Equipo) -> None:
         return apuntar_toma_desde_pc(equipo, papel, dia, tomas, texto)
 
     producto_desc = (
-        "Save one of Andrés's gels with caffeine or salt tablets as a product, so its values are used each time it "
+        "Save one of the athlete's gels with caffeine or salt tablets as a product, so its values are used each time it "
         "is logged with apuntar_toma (by its name), or change the saved one with that name (capitals do not matter). "
-        "FIRST show him the name, the kind and the values per unit and ask; only with his «sí» call this. Changing "
+        "FIRST show them the name, the kind and the values per unit and ask; only with their «sí» call this. Changing "
         "or saving a product never changes the doses already logged.\n"
         f"{papeles} nombre: its name («Gel 226 cola»). tipo: gel or sal. mg_cafeina: the mg of caffeine per gel "
         "(required for a gel; 0 if it has none; omit it for a salt). sodio_mg: the mg of sodium per unit (required "
-        "for a salt). To change one, give its name and only what changes. texto (optional): what he said.\n"
+        "for a salt). To change one, give its name and only what changes. texto (optional): what the athlete said.\n"
         + registro)
 
     @server.tool(name="guardar_producto_suplemento", description=producto_desc,
@@ -548,13 +548,13 @@ def _tools_del_equipo(server: MCPServer, equipo: Equipo) -> None:
         return guardar_producto_desde_pc(equipo, papel, nombre, tipo, mg_cafeina, sodio_mg, texto)
 
     leche_desc = (
-        "Log the milk Andrés put in his coffees of one day, as he says it at the end of the day («hoy 250 ml de leche "
+        "Log the milk the athlete put in their coffees of one day, as they say it at the end of the day («hoy 250 ml de leche "
         "en los cafés»): it is logged ONCE as a food of that day with its kcal (it adds to the total like any food) "
         "and spread in equal parts among the coffees of that day not marked solo (only to see when it was taken). "
-        "Said again for the same day, it replaces the one logged. FIRST tell him the ml and the kcal and ask; only "
-        f"with his «sí» call this.\n{papeles} dia: YYYY-MM-DD. ml: the millilitres (> 0). kcal: the kcal of those "
-        "ml (from his saved milk in get_recetas if he has one, or estimated). nombre (optional): which milk. texto "
-        "(optional): what he said.\n" + registro)
+        "Said again for the same day, it replaces the one logged. FIRST tell them the ml and the kcal and ask; only "
+        f"with their «sí» call this.\n{papeles} dia: YYYY-MM-DD. ml: the millilitres (> 0). kcal: the kcal of those "
+        "ml (from their saved milk in get_recetas if the athlete has one, or estimated). nombre (optional): which milk. texto "
+        "(optional): what the athlete said.\n" + registro)
 
     @server.tool(name="apuntar_leche_cafes", description=leche_desc,
                  annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False,
@@ -565,8 +565,8 @@ def _tools_del_equipo(server: MCPServer, equipo: Equipo) -> None:
         return leche_cafes_desde_pc(equipo, papel, dia, ml, kcal, nombre, texto)
 
     peso_desc = (
-        "Log Andrés's weight of one day (today or a past day), as the weight piece of the dictation: it replaces the "
-        "one of that day. FIRST tell him the kg and the day and ask; only with his «sí» call this. A weight out of "
+        "Log the athlete's weight of one day (today or a past day), as the weight piece of the dictation: it replaces the "
+        "one of that day. FIRST tell them the kg and the day and ask; only with their «sí» call this. A weight out of "
         f"range is not logged and the answer says why.\n{papeles} kg: the kilos. dia: YYYY-MM-DD. "
         "nota (optional).\n" + registro)
 
@@ -624,33 +624,33 @@ def _tools_081(server: MCPServer, equipo: Equipo, papeles: str, registro: str) -
         "the one of the objectives, and it says so. A key session of a week said with its day («miércoles: cuestas») "
         "is saved as a key session of that day, unless a sesion row already gives it. A week that ends before it "
         "starts or overlaps another is refused, "
-        "naming it. It saves NOTHING and changes no other plan. Show Andrés the result and ask; only after his «sí» "
+        "naming it. It saves NOTHING and changes no other plan. Show the athlete the result and ask; only after their «sí» "
         "call importar_plan with the same plan, elecciones and that huella.\n" + plan_forma))
     def preparar_plan_tool(plan: dict[str, Any] | str, elecciones: dict[str, str] | None = None) -> str:
         return preparar_plan_desde_pc(equipo, plan, elecciones)
 
     @server.tool(name="importar_plan", annotations=guarda, structured_output=False, description=(
-        "Save the plan preparar_plan already showed and Andrés answered «sí» to, as a new plan, as the import of the "
-        "app saves it. NEVER call it without his «sí». If anything changed since (Garmin, the plan, the choices) "
-        f"nothing is saved and the new version comes back: show it to him again.\n{papeles} plan, elecciones: the "
-        "same given to preparar_plan. huella: the `Huella` it returned. texto (optional): a short line for Andrés, "
+        "Save the plan preparar_plan already showed and the athlete answered «sí» to, as a new plan, as the import of the "
+        "app saves it. NEVER call it without their «sí». If anything changed since (Garmin, the plan, the choices) "
+        f"nothing is saved and the new version comes back: show it to them again.\n{papeles} plan, elecciones: the "
+        "same given to preparar_plan. huella: the `Huella` it returned. texto (optional): a short line for the athlete, "
         f"in Spanish.\n{registro}"))
     def importar_plan_tool(papel: str, plan: dict[str, Any] | str, huella: str,
                            elecciones: dict[str, str] | None = None, texto: str = "") -> str:
         return importar_plan_desde_pc(equipo, papel, plan, huella, elecciones, texto)
 
     @server.tool(name="get_plan", annotations=lee, structured_output=False, description=(
-        "Read Andrés's training plans. Without plan: the list of the plans saved (past, in course and to come), each "
+        "Read the athlete's training plans. Without plan: the list of the plans saved (past, in course and to come), each "
         "with its id, name, main race and date, first and last week, and which one is in course. With plan (its name "
         "or its id): that plan whole, as get_contexto gives the plan in course: races (with their target, result and "
         "strategy), phases, weeks with planned (time and km) and done, sessions by day with their id and blocks, "
         "nutrition, notes, comparison and incidents. To give your opinion of a plan («¿qué te parece?») read it "
-        "here; what you propose to change goes with preparar_cambio and his «sí». Read-only: it changes nothing."))
+        "here; what you propose to change goes with preparar_cambio and their «sí». Read-only: it changes nothing."))
     def get_plan_tool(plan: str | None = None) -> str:
         return plan_desde_pc(equipo, plan)
 
     @server.tool(name="get_analiticas_pendientes", annotations=lee, structured_output=False, description=(
-        "The PDF of the folder of Andrés's medical documents (blood tests, stress tests) that have no transcription "
+        "The PDF of the folder of the athlete's medical documents (blood tests, stress tests) that have no transcription "
         "yet (new, or changed since it was read) and where each one is on this PC, so you can read it. Read-only; "
         "the ones already transcribed are in get_contexto."))
     def get_analiticas_pendientes_tool() -> str:
@@ -666,27 +666,27 @@ def _tools_081(server: MCPServer, equipo: Equipo, papeles: str, registro: str) -
 
     @server.tool(name="preparar_transcripcion", annotations=lee, structured_output=False, description=(
         "Say what would be kept as the transcription of one medical PDF you read: how many values and of what date, "
-        "and its fingerprint (`Huella`). It saves NOTHING. Show Andrés that and ask; only after his «sí» call "
+        "and its fingerprint (`Huella`). It saves NOTHING. Show the athlete that and ask; only after their «sí» call "
         "guardar_transcripcion with the same fichero, transcripcion and that huella. A file that is not in the "
         "folder, or a transcription without values, is refused and the answer says why.\n" + transcripcion_forma))
     def preparar_transcripcion_tool(fichero: str, transcripcion: dict[str, Any]) -> str:
         return preparar_transcripcion_desde_pc(equipo, fichero, transcripcion)
 
     @server.tool(name="guardar_transcripcion", annotations=guarda, structured_output=False, description=(
-        "Keep the transcription preparar_transcripcion already showed and Andrés answered «sí» to as the one of that "
-        "PDF: from then on get_contexto (and the whole team) has it. NEVER call it without his «sí». If the PDF or the "
+        "Keep the transcription preparar_transcripcion already showed and the athlete answered «sí» to as the one of that "
+        "PDF: from then on get_contexto (and the whole team) has it. NEVER call it without their «sí». If the PDF or the "
         f"transcription changed since, nothing is kept.\n{papeles} fichero, transcripcion: the same given to "
-        "preparar_transcripcion. huella: the `Huella` it returned. texto (optional): a short line for Andrés, in "
+        "preparar_transcripcion. huella: the `Huella` it returned. texto (optional): a short line for the athlete, in "
         f"Spanish.\n{registro}"))
     def guardar_transcripcion_tool(papel: str, fichero: str, transcripcion: dict[str, Any], huella: str,
                                    texto: str = "") -> str:
         return guardar_transcripcion_desde_pc(equipo, papel, fichero, transcripcion, huella, texto)
 
     @server.tool(name="get_recetas", annotations=lee, structured_output=False, description=(
-        "Andrés's saved recipes and fixed foods (ingredientes), in JSON: id, nombre, alias; a recipe with its "
+        "the athlete's saved recipes and fixed foods (ingredientes), in JSON: id, nombre, alias; a recipe with its "
         "estado (definitiva: weighed; provisional: not weighed; sin_kcal or por_revisar: cannot be used), kcal_100g "
         "(or kcal_100g_aprox when not weighed) and kcal_receta (the whole recipe, for a fraction of it); a fixed food "
-        "with its kcal per 100g or per unidad (comun: of the list of common foods). When he names one of them (or an "
+        "with its kcal per 100g or per unidad (comun: of the list of common foods). When the athlete names one of them (or an "
         "alias) with a quantity, its kcal are these: a recipe by grams (unidad g) or by fraction (unidad receta, "
         "cantidad 0.5 for half), a fixed food in its own unit. Macros (protein, carbs, fat in grams): a fixed food "
         "with proteina, hidratos, grasa on the base of its kcal and macros_origen (estimado or etiqueta); a recipe "
@@ -700,7 +700,7 @@ def _tools_081(server: MCPServer, equipo: Equipo, papeles: str, registro: str) -
         return recetario_texto(equipo)
 
     @server.tool(name="get_comidas", annotations=lee, structured_output=False, description=(
-        "What Andrés ate on the days you ask for, by dates: get_contexto carries each food only for the last 14 days "
+        "What the athlete ate on the days you ask for, by dates: get_contexto carries each food only for the last 14 days "
         "(today and the 13 before); the earlier days come there with their totals but without their foods. desde, "
         f"hasta: dates AAAA-MM-DD, both included, at most {MAX_DIAS_COMIDAS} days each time (ask in several pieces "
         "for more). In JSON, each day with its fecha and dia (weekday), and the same detail as the recent days of "
@@ -713,30 +713,30 @@ def _tools_081(server: MCPServer, equipo: Equipo, papeles: str, registro: str) -
         return comidas_desde_pc(equipo, desde, hasta)
 
     @server.tool(name="preparar_macros", annotations=lee, structured_output=False, description=(
-        "Fill in, once, the protein, carbs and fat (macros) of Andrés's saved ingredients and recipes that have none, "
-        "and of the foods he logged without them in the last 14 days (today and the 13 before, eaten and planned). "
-        "Without propuestas: what has no macros yet (his ingredients, the common ones, and the estimated lines of his "
-        "recipes in use), each with its clave, its base and its kcal; then what he logged without macros, each with "
+        "Fill in, once, the protein, carbs and fat (macros) of the athlete's saved ingredients and recipes that have none, "
+        "and of the foods the athlete logged without them in the last 14 days (today and the 13 before, eaten and planned). "
+        "Without propuestas: what has no macros yet (their ingredients, the common ones, and the estimated lines of their "
+        "recipes in use), each with its clave, its base and its kcal; then what the athlete logged without macros, each with "
         "its clave apuntado:<id>, its day, quantity and kcal: «calculado de …» (it comes from a saved ingredient, "
         "recipe or common food that has macros: the app already worked them out for its quantity) or «a estimar». "
-        "When get_contexto says alimentos_sin_macros, offer him to review them. With propuestas: [{clave, proteina, "
+        "When get_contexto says alimentos_sin_macros, offer them to review them. With propuestas: [{clave, proteina, "
         "hidratos, grasa}] (grams for its base: per 100 g or per unit as its kcal; for a recipe line or a logged "
-        "food, for that quantity; a logged food already calculated goes with its clave alone; if Andrés corrects the "
+        "food, for that quantity; a logged food already calculated goes with its clave alone; if the athlete corrects the "
         "macros of a logged food, add corregido: true and they are saved «de etiqueta»), the table that would be "
         "saved, warning a row whose 4·P + 4·H + 9·G is far from its kcal, the recipes in use that are recomputed, "
         "and its fingerprint (`Huella`). No kcal ever changes. Impossible values (negative, or more than 100 g per "
-        "100 g) are refused with the reason. It saves NOTHING: show Andrés the table and ask; only after his «sí» "
+        "100 g) are refused with the reason. It saves NOTHING: show the athlete the table and ask; only after their «sí» "
         "call guardar_macros with the same propuestas and that huella."))
     def preparar_macros_tool(propuestas: list[dict[str, Any]] | None = None) -> str:
         return preparar_macros_desde_pc(equipo, propuestas)
 
     @server.tool(name="guardar_macros", annotations=guarda, structured_output=False, description=(
-        "Save the macros preparar_macros already showed and Andrés answered «sí» to, as «estimado» (a logged food "
-        "with corregido: true, «de etiqueta»), and recompute his recipes in use (no kcal changes; what was logged "
-        "changes only in the macros of the apuntado:<id> rows). NEVER call it without his «sí». "
-        "rechazar (optional): the claves he said no to; they stay without macros. If anything changed since it was "
-        f"prepared nothing is saved and the new version comes back: show it to him again.\n{papeles} propuestas: the "
-        "same given to preparar_macros. huella: the `Huella` it returned. texto (optional): a short line for Andrés, "
+        "Save the macros preparar_macros already showed and the athlete answered «sí» to, as «estimado» (a logged food "
+        "with corregido: true, «de etiqueta»), and recompute their recipes in use (no kcal changes; what was logged "
+        "changes only in the macros of the apuntado:<id> rows). NEVER call it without their «sí». "
+        "rechazar (optional): the claves the athlete said no to; they stay without macros. If anything changed since it was "
+        f"prepared nothing is saved and the new version comes back: show it to them again.\n{papeles} propuestas: the "
+        "same given to preparar_macros. huella: the `Huella` it returned. texto (optional): a short line for the athlete, "
         f"in Spanish.\n{registro}"))
     def guardar_macros_tool(papel: str, propuestas: list[dict[str, Any]], huella: str,
                             rechazar: list[str] | None = None, texto: str = "") -> str:
@@ -745,7 +745,7 @@ def _tools_081(server: MCPServer, equipo: Equipo, papeles: str, registro: str) -
     from .conversaciones.desde_pc import apuntar_zapatilla_desde_pc, preparar_zapatilla_desde_pc
 
     zapatilla_forma = ("zapatilla: its name as get_contexto says it (or part of it, e.g. «Nimbus»); for accion alta, "
-                       "the name of the new shoe. km: the km Andrés says it has in total (a number, a decimal "
+                       "the name of the new shoe. km: the km the athlete says it has in total (a number, a decimal "
                        "allowed); for alta, its km at the start; for carrera, the km of that run. accion (optional): "
                        "«km» (by default: the km of a shoe in use), «alta» (unit 103: give a new running shoe, counted "
                        "here from now with the runs of Garmin; needs uso, and tope or the one of its name) or "
@@ -756,10 +756,10 @@ def _tools_081(server: MCPServer, equipo: Equipo, papeles: str, registro: str) -
                        "plan says). carrera (carrera): its date (año-mes-día) or its id from get_contexto.")
 
     @server.tool(name="preparar_zapatilla", annotations=lee, structured_output=False, description=(
-        "Say what saving the km Andrés says one of his running shoes in use has would leave (unit 102): its km now and "
-        "where they come from (Strava, once a day, counted here, or said by him), and how it would stay, with its "
+        "Say what saving the km the athlete says one of their running shoes in use has would leave (unit 102): its km now and "
+        "where they come from (Strava, once a day, counted here, or said by them), and how it would stay, with its "
         "fingerprint (`Huella`). Also (unit 103) a new shoe given here (accion alta) or the shoe of one run "
-        "(accion carrera). It saves NOTHING. Show Andrés the result and ask; only after his «sí» call "
+        "(accion carrera). It saves NOTHING. Show the athlete the result and ask; only after their «sí» call "
         "apuntar_zapatilla with the same zapatilla, km, accion, tope, uso, carrera and that huella. If the name fits "
         f"more than one, or none, it says which there are.\n{zapatilla_forma}"))
     def preparar_zapatilla_tool(zapatilla: str, km: float, accion: str = "km", tope: int | None = None,
@@ -767,11 +767,11 @@ def _tools_081(server: MCPServer, equipo: Equipo, papeles: str, registro: str) -
         return preparar_zapatilla_desde_pc(equipo, zapatilla, km, accion, tope, uso, carrera)
 
     @server.tool(name="apuntar_zapatilla", annotations=guarda, structured_output=False, description=(
-        "Save what preparar_zapatilla already showed and Andrés answered «sí» to: the km of a shoe («dicho por ti», "
+        "Save what preparar_zapatilla already showed and the athlete answered «sí» to: the km of a shoe («dicho por ti», "
         "or a new start for one counted here), a new shoe (accion alta) or the shoe of a run (accion carrera). NEVER "
-        "call it without his «sí». If anything changed since it was prepared nothing is saved and the new version "
-        f"comes back: show it to him again.\n{papeles} {zapatilla_forma} The same given to preparar_zapatilla. "
-        "huella: the `Huella` it returned. texto (optional): a short line for Andrés, in "
+        "call it without their «sí». If anything changed since it was prepared nothing is saved and the new version "
+        f"comes back: show it to them again.\n{papeles} {zapatilla_forma} The same given to preparar_zapatilla. "
+        "huella: the `Huella` it returned. texto (optional): a short line for the athlete, in "
         f"Spanish.\n{registro}"))
     def apuntar_zapatilla_tool(papel: str, zapatilla: str, km: float, huella: str, texto: str = "",
                                accion: str = "km", tope: int | None = None, uso: str | None = None,
@@ -781,9 +781,9 @@ def _tools_081(server: MCPServer, equipo: Equipo, papeles: str, registro: str) -
     garmin_lee = ToolAnnotations(read_only_hint=True, open_world_hint=True)
 
     @server.tool(name="get_rutas", annotations=garmin_lee, structured_output=False, description=(
-        "The routes saved in Andrés's Garmin Connect and his last runs done, each with its id, to ask for the profile "
-        "of one with get_perfil_ruta. If Garmin does not answer it says so: then ask him for the GPX; if Garmin is "
-        "limiting the requests it says to wait: tell him so and do not ask for the GPX. Read-only."))
+        "The routes saved in the athlete's Garmin Connect and their last runs done, each with its id, to ask for the profile "
+        "of one with get_perfil_ruta. If Garmin does not answer it says so: then ask them for the GPX; if Garmin is "
+        "limiting the requests it says to wait: tell them so and do not ask for the GPX. Read-only."))
     def get_rutas_tool() -> str:
         return rutas_desde_pc(equipo)
 
@@ -791,9 +791,9 @@ def _tools_081(server: MCPServer, equipo: Equipo, papeles: str, registro: str) -
         "The profile of ONE route to prepare a race: its distance, climb, the altitude every 100 m and its stretches "
         "of climb (subida), descent (bajada) and flat (llano) with their climb and slope. Never its coordinates. "
         "Give one of: garmin (the id of a route saved in Garmin, from get_rutas), actividad (the id of a run done) or "
-        "gpx (the path of a GPX file inside Andrés's sports folder, e.g. routes/x.gpx; files outside it are not read). "
+        "gpx (the path of a GPX file inside the athlete's sports folder, e.g. routes/x.gpx; files outside it are not read). "
         "Without altitude, or if Garmin does not answer, it says so: ask "
-        "Andrés for a GPX (if Garmin is limiting the requests, it says to wait: no GPX then). Read-only."))
+        "the athlete for a GPX (if Garmin is limiting the requests, it says to wait: no GPX then). Read-only."))
     def get_perfil_ruta_tool(garmin: int | None = None, actividad: str | None = None, gpx: str | None = None) -> str:
         return perfil_ruta_desde_pc(equipo, garmin, actividad, gpx)
 

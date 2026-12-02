@@ -153,9 +153,9 @@ def test_server_with_the_team_adds_its_tools(tmp_path, store):  # unit 065 R-186
         assert {"accion", "tope", "uso", "carrera"} <= set(tools[nombre].input_schema["properties"])
         assert "alta" in tools[nombre].description and "carrera" in tools[nombre].description
         assert "«trail»" in tools[nombre].description  # unit 106 (R-303): the use of trail
-    for nombre in escriben:  # each one says: show it to Andrés and wait for his «sí»
+    for nombre in escriben:  # each one says: show it to the athlete and wait for their «sí» (never a real name: P-20261202-75cf0393)
         descripcion = tools[nombre].description
-        assert "«sí»" in descripcion and "Andrés" in descripcion, nombre
+        assert "«sí»" in descripcion and "the athlete" in descripcion and "Andrés" not in descripcion, nombre
     assert "preparar_cambio" in tools["hacer_cambio"].description
     assert "«sí»" in preparar.description and "hacer_cambio" in preparar.description
     # bug 085: with two foods of the same name, it says how to choose one by its número

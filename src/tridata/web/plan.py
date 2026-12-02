@@ -21,7 +21,8 @@
     POST /api/plan/carrera            unit 059: {id, carrera, nombre?, fecha?, objetivo?, tiempo?}: changes those of
                                       that race (`Planes.editar_carrera`; its strategy stays with it, R3) and answers
                                       like GET /api/plan with that plan; 400 with why (a name of another race, a bad
-                                      date), 404 without that plan or race
+                                      date, a time that is not h:mm:ss or mm:ss), 404 without that plan or race.
+                                      Unit 119 (R-367): with `aviso` when the same race of Ajustes changed with it
     POST /api/plan/nuevo              unit 063: {nombre, carrera: {nombre, fecha, objetivo}}: a new plan with no
                                       weeks and that main race (`Planes.nuevo`); answers like GET /api/plan with it;
                                       400 with why (an empty name, a bad date)
@@ -98,6 +99,7 @@ log = logging.getLogger(__name__)
 
 MANDAR_A_GARMIN = "mandar_a_garmin"  # the only card the app still confirms (unit 080)
 NO_ESTA = "Ese plan ya no está."
+AVISO_AJUSTES = "Carrera guardada. También la he cambiado en Ajustes, con sus mismos días de mantenimiento."
 
 
 def _error(mensaje: str, estado: int, **extra: Any) -> JSONResponse:
@@ -187,12 +189,15 @@ def rutas(planes: Planes, store: DataStore | None, ajustes: Ajustes, contexto: C
         cambios = {campo: cuerpo[clave] for clave, campo in _CAMPOS.items()
                    if clave in cuerpo and (cuerpo[clave] is None or isinstance(cuerpo[clave], str))}
         try:
-            await run_in_threadpool(planes.editar_carrera, ident, cuerpo["carrera"], cambios)
+            en_ajustes = await run_in_threadpool(planes.editar_carrera, ident, cuerpo["carrera"], cambios)
         except LookupError:
             return _error("Esa carrera ya no está en el plan.", 404)
         except ValueError as exc:
             return _error(f"{exc}: no se ha guardado nada.", 400)
-        return JSONResponse(await run_in_threadpool(lambda: _vista(planes.leer(ident))))
+        vista = await run_in_threadpool(lambda: _vista(planes.leer(ident)))
+        if en_ajustes:  # unit 119 (R-367, C-465): the same race of Ajustes went with it
+            vista["aviso"] = AVISO_AJUSTES
+        return JSONResponse(vista)
 
     # -- unit 063: plans by hand ------------------------------------------------------------------------------------
 
@@ -485,7 +490,8 @@ def rutas(planes: Planes, store: DataStore | None, ajustes: Ajustes, contexto: C
         plan = await run_in_threadpool(planes.leer, request.path_params["id"])
         if plan is None:
             return _error(NO_ESTA, 404)
-        texto = await run_in_threadpool(escribir, plan, store, hoy())
+        incidencias = await run_in_threadpool(planes.incidencias, plan["id"])  # unit 119 (R4): given, not looked up
+        texto = await run_in_threadpool(escribir, plan, store, hoy(), incidencias)
         return Response(texto, media_type="text/markdown; charset=utf-8", headers={
             "Content-Disposition": f'attachment; filename="{_nombre_de_fichero(plan["nombre"])}"'})
 

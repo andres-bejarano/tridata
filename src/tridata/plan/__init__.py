@@ -79,12 +79,18 @@ week of before), set when the plan is saved (`crear`), when a week is added (`an
 `semana_propuesta` checks a week as `anadir_semana` / `cambiar_semana` would, writing nothing (the cards of the coach);
 `comprobar_semanas` is the same rule over the weeks of a plan proposed whole (none ends before it starts, none overlaps
 another), and `carreras_el_dia` finds a race of a proposal already in a plan the same day.
+
+Unit 119 (R2, R5, REC-60): a new session never takes the `orden` of a deleted one (`orden_nuevo_de_sesion`, with
+`plan.sesion_siguiente` kept by a trigger on every delete), so it never inherits the event of Google Calendar of the
+deleted one; the time by hand of a race is `h:mm:ss` or `mm:ss`; and `editar_carrera` changes the same race of
+Ajustes when its name or its date change (R-367..R-369).
 """
 from __future__ import annotations
 
 import json
 import re
 import sqlite3
+import unicodedata
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date, datetime
@@ -209,6 +215,15 @@ _KM = (("previsto_km", "REAL"),)
 _ESTRATEGIA = (("estrategia", "TEXT"),)
 # unit 059: the result of a race written by hand, added to an older base without it
 _RESULTADO = (("resultado", "TEXT"),)
+# unit 119 (R2): the first `orden` a new session of the plan may take: one more than the highest a session of it ever
+# had, deleted or not (NULL in a base of before: the highest of the sessions there), so the key of Google Calendar
+# (`<plan>-<orden>`) of a deleted session is never given to another one. A trigger keeps it on every delete.
+_SIGUIENTE = (("sesion_siguiente", "INTEGER"),)
+_AL_BORRAR_SESION = """
+CREATE TRIGGER IF NOT EXISTS plan_sesion_borrada AFTER DELETE ON plan_sesion BEGIN
+    UPDATE plan SET sesion_siguiente = MAX(COALESCE(sesion_siguiente, 0), OLD.orden + 1) WHERE id = OLD.plan_id;
+END;
+"""
 HECHA = "✅"
 # unit 063: the sections of a plan made by hand (the races, then the weeks and the sessions to come), titled as the
 # import reads them (`plan/importar.py`), so its .md goes and comes back the same (R1)
@@ -218,6 +233,10 @@ _TABLAS_DEL_PLAN = ("plan_carrera", "plan_semana", "plan_sesion", "plan_nutricio
                     "plan_nota_dia", "plan_fase")
 ABIERTA, CERRADA = "abierta", "cerrada"
 CONSERVA = object()  # unit 076: `cambiar_sesion` without an hour keeps the one the session had
+# unit 119 (R5): the time by hand of a race, «3:12:40» or «42:10» (minutes and seconds under 60)
+_TIEMPO = re.compile(r"(?:\d+:[0-5]\d|[0-5]?\d):[0-5]\d")
+TIEMPO_MAL = "Pon el tiempo como h:mm:ss o mm:ss"
+MAXIMO_NOMBRE_AJUSTES = 100  # unit 119: the longest name of a race Ajustes takes (`nutricion.ajustes`)
 
 
 def texto_sesion(titulo: str, bloques: list[str]) -> str:
@@ -251,11 +270,12 @@ class Planes:
             for tabla, columnas in (("plan_sesion", _RELOJ), ("plan_incidencia", _VIVA), ("plan_carrera", _ESTRATEGIA),
                                     ("plan_carrera", _RESULTADO), ("plan_sesion", _DESDE_GARMIN),
                                     ("plan_sesion", _EN_GARMIN), ("plan_sesion", _HORA), ("plan_sesion", _DEPORTE),
-                                    ("plan_semana", _KM)):
+                                    ("plan_semana", _KM), ("plan", _SIGUIENTE)):
                 tiene = {f["name"] for f in conn.execute(f"PRAGMA table_info({tabla})")}
                 for columna, tipo in columnas:
                     if columna not in tiene:
                         conn.execute(f"ALTER TABLE {tabla} ADD COLUMN {columna} {tipo}")
+            conn.executescript(_AL_BORRAR_SESION)
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -479,8 +499,7 @@ class Planes:
                     conn.execute(f"UPDATE plan_sesion SET {', '.join(f'{c} = ?' for c in valores)} "  # noqa: S608
                                  "WHERE rowid = ? AND plan_id = ?", (*valores.values(), ident, plan_id))
             if cambios.anadir:
-                (orden,) = conn.execute("SELECT COALESCE(MAX(orden), -1) + 1 FROM plan_sesion WHERE plan_id = ?",
-                                        (plan_id,)).fetchone()
+                orden = orden_nuevo_de_sesion(conn, plan_id)
                 fila = conn.execute("SELECT apartado FROM plan_sesion WHERE plan_id = ? ORDER BY orden DESC LIMIT 1",
                                     (plan_id,)).fetchone()
                 if fila is not None:
@@ -527,14 +546,19 @@ class Planes:
 
     # -- unit 059: a race edited from its row of Fitness › Plan ------------------------------------------------------
 
-    def editar_carrera(self, plan_id: int, carrera: str, cambios: dict[str, Any]) -> None:
+    def editar_carrera(self, plan_id: int, carrera: str, cambios: dict[str, Any]) -> bool:
         """Changes `nombre`, `fecha` (ISO or empty), `objetivo` and `resultado` (the time by hand; empty: none, and a
         «✅ …» of the .md goes too, so Garmin's is seen) of that race of the plan, only the ones in `cambios`, in one
-        `UPDATE` of its row (its strategy stays with it). ValueError, with why, for an empty or repeated name or a bad
-        date, and nothing is saved; LookupError without that race."""
+        `UPDATE` of its row (its strategy stays with it). ValueError, with why, for an empty or repeated name, a bad
+        date or a time that is not `h:mm:ss` or `mm:ss` (unit 119, R5), and nothing is saved; LookupError without
+        that race.
+
+        Unit 119 (REC-60, R-367..R-369): when its name or its date change, the same race of Ajustes (its table
+        `carrera`, in this same SQLite: the same name without case or accents, and the date the race had) changes the
+        same, in the same transaction, keeping its days of maintenance; none is created there. True if one changed."""
         with self._connect() as conn:
-            fila = conn.execute("SELECT rowid AS id, estado FROM plan_carrera WHERE plan_id = ? AND nombre = ? "
-                                "ORDER BY orden LIMIT 1", (plan_id, carrera)).fetchone()
+            fila = conn.execute("SELECT rowid AS id, nombre, fecha, estado FROM plan_carrera WHERE plan_id = ? AND "
+                                "nombre = ? ORDER BY orden LIMIT 1", (plan_id, carrera)).fetchone()
             if fila is None:
                 raise LookupError(carrera)
             valores: dict[str, Any] = {}
@@ -553,12 +577,36 @@ class Planes:
                 valores["objetivo"] = " ".join(str(cambios["objetivo"] or "").split())
             if "resultado" in cambios:
                 resultado = " ".join(str(cambios["resultado"] or "").split())
+                if resultado and not _TIEMPO.fullmatch(resultado):
+                    raise ValueError(TIEMPO_MAL)
                 valores["resultado"] = resultado or None
                 if not resultado and str(fila["estado"] or "").startswith(HECHA):
                     valores["estado"] = "pendiente"
             if valores:
                 conn.execute(f"UPDATE plan_carrera SET {', '.join(f'{c} = ?' for c in valores)} "  # noqa: S608
                              "WHERE rowid = ?", (*valores.values(), fila["id"]))
+            return self._con_ajustes(conn, fila["nombre"], fila["fecha"], valores.get("nombre", fila["nombre"]),
+                                     valores.get("fecha", fila["fecha"]))
+
+    @staticmethod
+    def _con_ajustes(conn: sqlite3.Connection, nombre: str, fecha: str | None, nuevo: str,
+                     nueva: str | None) -> bool:
+        """Unit 119 (R-367, R-368): the race of Ajustes with the name (without case or accents) and the date a race of
+        the plan had takes its new name and date, keeping its days of maintenance; none is created. Not when the plan
+        is left without a date or with a name Ajustes would not take (it always has a date, and names of 100 at
+        most). True if one changed."""
+        if (nuevo == nombre and nueva == fecha) or fecha is None or nueva is None or len(nuevo) > MAXIMO_NOMBRE_AJUSTES:
+            return False
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'carrera'").fetchone() is None:
+            return False  # a base without Ajustes
+        iguales = [f["id"] for f in conn.execute("SELECT id, nombre FROM carrera WHERE fecha = ?", (fecha,))
+                   if _normal(f["nombre"]) == _normal(nombre)]
+        for ident in iguales:
+            if nuevo != nombre:
+                conn.execute("UPDATE carrera SET nombre = ?, fecha = ? WHERE id = ?", (nuevo, nueva, ident))
+            else:
+                conn.execute("UPDATE carrera SET fecha = ? WHERE id = ?", (nueva, ident))
+        return bool(iguales)
 
     # -- unit 063: plans by hand ---------------------------------------------------------------------------------------
 
@@ -1014,6 +1062,15 @@ class Planes:
 _HHMM = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 
 
+def orden_nuevo_de_sesion(conn: sqlite3.Connection, plan_id: int) -> int:
+    """The `orden` of a new session of that plan: after the highest of its sessions and of the ones it ever had and
+    were deleted (`plan.sesion_siguiente`), so it never takes the key of Google Calendar of a deleted one (unit 119)."""
+    (orden,) = conn.execute("SELECT MAX(COALESCE((SELECT MAX(orden) + 1 FROM plan_sesion WHERE plan_id = ?), 0), "
+                            "COALESCE((SELECT sesion_siguiente FROM plan WHERE id = ?), 0))",
+                            (plan_id, plan_id)).fetchone()
+    return int(orden)
+
+
 def hora_de(valor: Any) -> str | None:
     """Unit 076: the hour of a session as «HH:MM» («7:30» is «07:30»), or None if empty; else ValueError saying how it
     goes (00:00 to 23:59)."""
@@ -1042,6 +1099,12 @@ def _fecha(valor: Any) -> str | None:
         return date.fromisoformat(texto).isoformat()
     except ValueError:
         raise ValueError(f"La fecha «{texto}» no es una fecha válida (año-mes-día)") from None
+
+
+def _normal(texto: str | None) -> str:
+    """Lower case, no accents, single spaces: how the name of a race of the plan and of Ajustes are compared."""
+    sin_tildes = unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore").decode()
+    return " ".join(sin_tildes.lower().split())
 
 
 def _limpio(valor: Any) -> str:

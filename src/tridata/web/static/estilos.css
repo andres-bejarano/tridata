@@ -1,67 +1,100 @@
 /* Phone first (unit 010, the approved mockup): 17 px text, touch targets of 44 px or more,
-   the input box and the tabs fixed at the bottom, light and dark with the same blue palette. */
+   the input box and the tabs fixed at the bottom.
+   Unit 120 (REC-61, R-370): the look chosen on 2026-12-02 (style A: big condensed figures, clean cards, a blue accent
+   and lime for what goes well) in two themes. Light is the default whatever the phone says; dark (black) only when
+   Andrés turns on «Tema oscuro» in Ajustes, which leaves `data-tema="oscuro"` on <html> (a script in the <head> of
+   each page reads it from localStorage before painting). The lime is never text on white: in light it is only a fill,
+   and as text an olive (`--lima-texto`). The letters, Barlow Condensed (figures) and Inter (text), are served from
+   static/fuentes/ (SIL Open Font License, its text next to them) and kept by the service worker. */
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url(/static/fuentes/inter-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 500; font-display: swap;
+  src: url(/static/fuentes/inter-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 600 800; font-display: swap;
+  src: url(/static/fuentes/inter-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-style: normal; font-weight: 500 600; font-display: swap;
+  src: url(/static/fuentes/barlow-condensed-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-style: normal; font-weight: 700 900; font-display: swap;
+  src: url(/static/fuentes/barlow-condensed-latin-700-normal.woff2) format("woff2"); }
+
 :root {
-  --fondo: #f2f3f6;
+  --letra: "Inter", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
+  --letra-cifra: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --fondo: #f3f5f9;
   --tarjeta: #ffffff;
-  --texto: #15191e;
-  --suave: #5b6570;
-  --borde: #dde2e8;
-  --acento: #1a6fe8;
+  --texto: #0b1b33;
+  --suave: #4a5568;
+  --borde: #dde3ec;
+  --acento: #1f5be0;
   --acento-texto: #ffffff;
-  --acento-suave: #e6efff;
-  --planeado: #9cc0f7;
-  --pista: #e4e8ee;
+  --acento-suave: #e6edfc;
+  --planeado: #9db8f2;
+  --pista: #e3e8f0;
   --alerta: #b54708;
   --alerta-fondo: #fff4e5;
-  --bien: #1a7f37;
+  --bien: #3f6b0c;
   --error: #c62828;
   --peligro: #b42318;
-  --sombra: 0 1px 2px rgba(0, 0, 0, .06), 0 4px 16px rgba(0, 0, 0, .05);
-  --sombra-micro: 0 4px 14px rgba(26, 111, 232, .35);
+  --sombra: 0 1px 2px rgba(11, 27, 51, .05), 0 4px 16px rgba(11, 27, 51, .04);
+  --sombra-micro: 0 4px 14px rgba(31, 91, 224, .35);
   --ico-receta: #fff1e2;
-  --ico-tara: #e6efff;
-  --ico-fijo: #e5f6ea;
+  --ico-tara: #e6edfc;
+  --ico-fijo: #eef6dc;
   /* unit 017: what is done now in the bar of Hoy, and the deficit / surplus bars of the chart and the week */
   --real: #8fd0a2;
   --deficit: #1f8f4e;
   --superavit: #d4621a;
   --objetivo-peso: #7a4fc9;
-  color-scheme: light dark;
+  /* unit 120: the lime (a fill; `--lima-texto` when it is text), the yellow, the bar of tabs and the tab in sight */
+  --lima: #8db51a;
+  --lima-texto: #3f6b0c;
+  --sobre-lima: #0b1b33;
+  --amarillo: #e0a800;
+  --nado: #22b8d9;
+  --barra: #ffffff;
+  --activa: #1f5be0;
+  color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --fondo: #0e1115;
-    --tarjeta: #1a1f26;
-    --texto: #eef1f4;
-    --suave: #9ea9b5;
-    --borde: #2c343e;
-    --acento: #5b9bff;
-    --acento-texto: #08101c;
-    --acento-suave: #1c2b44;
-    --planeado: #2f5794;
-    --pista: #29313b;
-    --alerta: #ffb366;
-    --alerta-fondo: #3a2a14;
-    --bien: #4cc26b;
-    --error: #ff6b6b;
-    --peligro: #ff7a6b;
-    --sombra: none;
-    --sombra-micro: 0 4px 14px rgba(0, 0, 0, .45);
-    --ico-receta: #3a2a14;
-    --ico-tara: #1c2b44;
-    --ico-fijo: #173322;
-    --real: #2f6b45;
-    --deficit: #4cc26b;
-    --superavit: #ff9a4d;
-    --objetivo-peso: #b79cff;
-  }
+:root[data-tema="oscuro"] {
+  --fondo: #000000;
+  --tarjeta: #111418;
+  --texto: #f2f4f7;
+  --suave: #9aa3af;
+  --borde: #1f242b;
+  --acento: #6e9bff;
+  --acento-texto: #000000;
+  --acento-suave: #16223b;
+  --planeado: #2f5794;
+  --pista: #262b33;
+  --alerta: #ffb366;
+  --alerta-fondo: #2a1d0c;
+  --bien: #c6f432;
+  --error: #ff6b6b;
+  --peligro: #ff7a6b;
+  --sombra: none;
+  --sombra-micro: 0 4px 14px rgba(0, 0, 0, .45);
+  --ico-receta: #2a1d0c;
+  --ico-tara: #16223b;
+  --ico-fijo: #1a2509;
+  --real: #2f6b45;
+  --deficit: #4cc26b;
+  --superavit: #ff9a4d;
+  --objetivo-peso: #b79cff;
+  --lima: #c6f432;
+  --lima-texto: #c6f432;
+  --sobre-lima: #0b1b33;
+  --amarillo: #ffd23f;
+  --nado: #3cc8dc;
+  --barra: #0a0c0f;
+  --activa: #c6f432;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
-  font: 17px/1.4 -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
+  font: 17px/1.4 var(--letra);
   background: var(--fondo);
   color: var(--texto);
   -webkit-font-smoothing: antialiased;
@@ -70,7 +103,7 @@ body {
 [hidden] { display: none !important; }
 /* The bottom padding is the height of the fixed box and tabs (measured by app.js). */
 main { max-width: 640px; margin: 0 auto; padding: 12px 16px calc(var(--alto-abajo, 180px) + 20px); }
-h1 { font-size: 1.9rem; margin: 6px 0 12px; letter-spacing: -.01em; }
+h1 { font-size: 1.9rem; margin: 6px 0 12px; letter-spacing: -.01em; font-family: var(--letra-cifra); font-weight: 700; }
 h2 { font-size: 1.05rem; margin: 22px 4px 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 h2 small { font-weight: 500; color: var(--suave); font-size: .9rem; }
 .suave { color: var(--suave); margin: 4px 0; font-size: .92rem; }
@@ -144,9 +177,13 @@ button.signo { min-width: 48px; font-size: 1.1rem; padding: 0 12px; }
 .queda { padding: 18px 18px 14px; display: block; }
 .queda .etiqueta { font-size: .95rem; color: var(--suave); font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .nivel-activo { background: var(--acento); color: var(--acento-texto); border-radius: 999px; padding: 3px 10px; font-size: .85rem; font-weight: 700; white-space: nowrap; }
-.queda .cifra { font-size: 3.4rem; font-weight: 800; line-height: 1; letter-spacing: -.02em; margin: 6px 0 2px; }
-.queda .cifra small { font-size: 1.2rem; font-weight: 600; color: var(--suave); letter-spacing: 0; margin-left: 4px; }
-.queda.pasado .cifra, .queda.pasado #queda-texto { color: var(--peligro); }
+/* unit 120 (R-371): «A 1.040 kcal del objetivo», the figure in big Barlow Condensed, in olive / lime while short of it */
+.queda .etiqueta #queda-texto { text-transform: uppercase; letter-spacing: .08em; font-size: .8rem; }
+.queda .cifra { margin: 8px 0 2px; line-height: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.queda .cifra #queda-antes:empty { display: none; }
+.queda .cifra #queda-antes, .queda .cifra small { font-size: 1rem; font-weight: 500; color: var(--suave); }
+.queda .cifra #queda-cifra { font-family: var(--letra-cifra); font-size: 3.6rem; font-weight: 700; color: var(--lima-texto); }
+.queda.pasado .cifra #queda-cifra { color: var(--peligro); }
 .marca-objetivo { margin: 2px 0 0; font-size: .8rem; color: var(--bien); font-weight: 650; }
 .barra { margin: 14px 0 0; }
 .barra-pista { height: 16px; border-radius: 999px; background: var(--pista); position: relative; overflow: hidden; }
@@ -262,16 +299,16 @@ dialog.hoja::backdrop { background: rgba(10, 14, 20, .45); }
 
 /* -- at the bottom, always: the tabs (unit 080: no box to write or dictate) ------------- */
 .abajo { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; max-width: 640px; margin: 0 auto; }
-.pestanas { display: flex; background: var(--tarjeta); border-top: 1px solid var(--borde); padding: 4px 4px calc(6px + env(safe-area-inset-bottom)); }
+.pestanas { display: flex; background: var(--barra); border-top: 1px solid var(--borde); padding: 4px 4px calc(6px + env(safe-area-inset-bottom)); }
 .pestana { flex: 1; min-width: 0; min-height: 56px; color: var(--suave); text-decoration: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: .72rem; font-weight: 600; border-radius: 12px; }
-.pestana[aria-current="page"] { color: var(--acento); }
+.pestana[aria-current="page"] { color: var(--activa); }
 .pestana svg { width: 24px; height: 24px; } /* unit 080: four tabs */
 @media (min-width: 680px) {
   .abajo { border-left: 1px solid var(--borde); border-right: 1px solid var(--borde); border-radius: 14px 14px 0 0; overflow: hidden; }
 }
 
 /* -- Peso (peso.js) ------------------------------------------------------------------- */
-.titulo-pantalla { margin-top: 10px; }
+.titulo-pantalla { margin-top: 10px; font-size: 2.5rem; line-height: 1.05; text-transform: uppercase; letter-spacing: .02em; }
 
 /* -- unit 029: Nutrición and its selector Día · Balance · Recetas; Hoy, Fitness and Asistente say what is coming */
 .nutricion { margin-bottom: 12px; }
@@ -348,6 +385,11 @@ dialog.hoja::backdrop { background: rgba(10, 14, 20, .45); }
 .ajuste .chev { color: var(--suave); font-size: 1.3rem; }
 .ajuste.accion { color: var(--acento); font-weight: 650; }
 .ajuste.estado { cursor: default; }
+/* unit 120 (R-370): «Tema oscuro», a switch row */
+.ajuste.interruptor .pulsador { flex: none; position: relative; width: 50px; height: 30px; border-radius: 999px; background: var(--pista); border: 1px solid var(--borde); transition: background .15s; }
+.ajuste.interruptor .pulsador::after { content: ""; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 50%; background: var(--tarjeta); box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform .15s; }
+.ajuste.interruptor[aria-checked="true"] .pulsador { background: var(--lima); border-color: var(--lima); }
+.ajuste.interruptor[aria-checked="true"] .pulsador::after { transform: translateX(20px); background: var(--sobre-lima); }
 .grupo > .tarjeta { margin: 0; border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
 .estado-pc { display: flex; align-items: center; gap: 8px; }
 .punto { width: 10px; height: 10px; border-radius: 50%; background: var(--bien); flex-shrink: 0; }
@@ -560,45 +602,92 @@ button.anadir-linea { margin-top: 0; }
 .acciones-grafica button { flex: 1 1 8rem; min-height: 44px; }
 #peso-fechas-nota, #balance-fechas-nota { margin: 6px 10px; }
 
-/* -- unit 030: Hoy at a glance (hoy.js) ----------------------------------------------------------------------- */
-.hoy-cab { margin: 10px 0 6px; }
+/* -- unit 030: Hoy at a glance (hoy.js); unit 120 (REC-61): «Hoy completa» as the mockup of 2026-12-02 ----------- */
+.hoy-cab { margin: 10px 0 10px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; }
 .hoy-cab .titulo-pantalla { margin: 0; }
-.hoy-cab p { margin: 2px 0 0; }
-.tarjeta-hoy { display: block; padding: 14px 16px; cursor: pointer; }
+.hoy-cab p { margin: 0; }
+#hoy .tarjeta { border-radius: 20px; padding: 16px; margin-bottom: 12px; }
+.tarjeta-hoy, .tarjeta-ir { display: block; cursor: pointer; }
 .cab-hoy { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .cab-hoy h2 { font-size: 1.1rem; margin: 0; }
-.ver-mas { color: var(--acento); font-weight: 600; text-decoration: none; padding: 10px 0; min-height: 44px; display: inline-flex; align-items: center; }
-.grande-hoy { margin: 4px 0 2px; }
-.grande-hoy .cifra { font-size: 2.6rem; font-weight: 800; line-height: 1; letter-spacing: -.02em; }
-.grande-hoy small { font-size: 1.05rem; font-weight: 600; color: var(--suave); margin-left: 6px; }
-.tarjeta-hoy.pasado .cifra, .tarjeta-hoy.pasado #hoy-queda-texto { color: var(--peligro); }
-.actividades-hoy { display: grid; gap: 8px; }
-.actividad-hoy { display: grid; gap: 2px; }
-.actividad-hoy span { color: var(--suave); font-size: .92rem; }
+#hoy .cab-hoy h2, .dato-hoy h2 { font-size: .8rem; margin: 0; font-weight: 600; color: var(--suave); text-transform: uppercase; letter-spacing: .08em; }
+.ver-mas { color: var(--acento); text-decoration: none; font-weight: 600; font-size: .9rem; white-space: nowrap; display: inline-flex; align-items: center; min-height: 44px; }
+/* the food: «A 640 kcal del objetivo», its bar and the three macros */
+.grande-hoy { margin: 2px 0 8px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; line-height: 1; }
+.grande-hoy .antes:empty { display: none; }
+.grande-hoy .antes, .grande-hoy small { font-size: .95rem; font-weight: 500; color: var(--suave); }
+.grande-hoy .cifra { font-family: var(--letra-cifra); font-size: 3.25rem; font-weight: 700; color: var(--lima-texto); }
+.tarjeta-hoy.pasado .cifra { color: var(--peligro); }
+.barra-hoy { height: 8px; border-radius: 4px; background: var(--pista); overflow: hidden; }
+.barra-hoy span { display: block; height: 100%; width: 0; background: var(--acento); }
+.tarjeta-hoy.pasado .barra-hoy span { background: var(--peligro); }
+#hoy-comida-detalle { margin: 8px 0 0; font-size: .85rem; }
+/* unit 030: the chips (Fitness › Última actividad still uses them) */
 .chips-hoy { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 4px 0 8px; }
 .chip-hoy { background: var(--pista); border-radius: 999px; padding: 6px 12px; font-size: .95rem; }
 .chip-hoy.bien { background: var(--ico-fijo); color: var(--bien); }
 .chip-hoy.falta { color: var(--suave); font-style: italic; }
 .chip-hoy.incompleto { background: var(--alerta-fondo); color: var(--alerta); }
+.actividades-hoy { display: grid; gap: 8px; margin-top: 4px; }
+.actividad-hoy { display: grid; gap: 2px; }
+.actividad-hoy strong { font-family: var(--letra-cifra); font-size: 1.65rem; font-weight: 600; line-height: 1.1; }
+.actividad-hoy span { color: var(--suave); font-size: .9rem; }
+/* «Cómo llegas»: three rings of their own (hoy.js), the resting HR, the hour of Garmin and its button */
+.anillos { list-style: none; margin: 8px 0 4px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center; }
+.anillo { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.anillo svg { width: 76px; height: 76px; }
+.anillo .pista-anillo { fill: none; stroke: var(--pista); stroke-width: 8; }
+.anillo .arco-anillo { fill: none; stroke-width: 8; stroke-linecap: round; stroke: var(--acento); }
+.anillo .cifra-anillo { fill: var(--texto); font-family: var(--letra-cifra); font-weight: 700; font-size: 26px; }
+.anillo.falta .cifra-anillo { fill: var(--suave); }
+.anillo .nombre-anillo { font-size: .8rem; color: var(--suave); overflow-wrap: anywhere; }
+.anillo .estado-anillo { font-size: .85rem; font-weight: 600; }
+.anillo.falta .estado-anillo { color: var(--suave); font-weight: 400; font-style: italic; }
+.arco-anillo.lima, .barra-deporte.lima span, .barra-macro.lima .lleno-macro { stroke: var(--lima); background: var(--lima); }
+.arco-anillo.acento, .barra-deporte.acento span, .barra-macro.acento .lleno-macro { stroke: var(--acento); background: var(--acento); }
+.arco-anillo.amarillo, .barra-deporte.amarillo span, .barra-macro.amarillo .lleno-macro { stroke: var(--amarillo); background: var(--amarillo); }
+.arco-anillo.peligro { stroke: var(--peligro); }
+.barra-deporte.nado span { background: var(--nado); }
+.pulso-hoy { margin: 6px 0 0; text-align: center; font-size: .9rem; }
+.pulso-hoy.falta { color: var(--suave); font-style: italic; }
+.pulso-hoy.incompleto { color: var(--alerta); }
+#hoy-garmin-hora { text-align: center; font-size: .85rem; }
 #hoy-actualizar { width: 100%; min-height: 48px; margin-top: 6px; }
 #hoy-actualizar:disabled { opacity: .75; }
 #hoy-garmin-error { margin: 6px 0 0; }
-
-/* -- unit 099: the card «Macros» of Hoy and its 8 weeks (hoy.js), light and dark with the tokens ------------------ */
-.tarjeta-macros { display: block; padding: 14px 16px; cursor: pointer; }
-.tarjeta-macros .ver-semanas { font-weight: 600; color: var(--acento); }
-.tarjeta-macros .ver-semanas::after { content: " ›"; }
-.tarjeta-macros[aria-expanded="true"] .ver-semanas::after { content: " ⌄"; }
+/* unit 099 → 120: the macros inside the food, unfolded; tapping them opens their 8 weeks in place */
+.macros-hoy { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--borde); cursor: pointer; border-radius: 0; }
+.cab-macros { display: flex; justify-content: space-between; align-items: center; margin: 0; font-size: .8rem; color: var(--suave); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; min-height: 28px; }
+.cab-macros .ver-semanas { color: var(--acento); text-transform: none; letter-spacing: 0; font-size: .9rem; }
+.cab-macros .ver-semanas::after { content: " ›"; }
+.macros-hoy[aria-expanded="true"] .ver-semanas::after { content: " ⌄"; }
 .aviso-macros { color: var(--alerta); background: var(--alerta-fondo); padding: 8px 12px; border-radius: 12px;
-  margin: 8px 0 0; font-size: .92rem; }
-.macros-barras { list-style: none; margin: 8px 0 6px; padding: 0; display: grid; gap: 10px; }
-.macro-fila { display: grid; gap: 4px; }
-.macro-texto { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; font-size: .95rem; }
-.macro-texto .objetivo-macro { color: var(--suave); }
-.barra-macro { position: relative; height: 10px; border-radius: 999px; background: var(--pista); overflow: hidden; }
-.barra-macro .rango-macro { position: absolute; top: 0; bottom: 0; background: var(--acento-suave);
-  border-left: 2px solid var(--acento); border-right: 2px solid var(--acento); }
-.barra-macro .lleno-macro { position: absolute; left: 0; top: 3px; bottom: 3px; border-radius: 999px; background: var(--acento); }
+  margin: 8px 0 0; font-size: .9rem; }
+.macros-barras { list-style: none; margin: 8px 0 6px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.macro-fila { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.macro-fila .nombre-macro { font-size: .78rem; color: var(--suave); }
+.macro-fila .cifra-macro { font-family: var(--letra-cifra); font-size: 1.35rem; font-weight: 600; line-height: 1.1; overflow-wrap: anywhere; }
+.macro-fila .objetivo-macro { font-size: .8rem; font-weight: 500; color: var(--suave); white-space: nowrap; }
+.barra-macro { position: relative; height: 6px; border-radius: 3px; background: var(--pista); overflow: hidden; }
+.barra-macro .lleno-macro { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--acento); }
+#hoy-macros-ayer { margin: 6px 0 0; font-size: .85rem; }
+/* «Esta semana»: name · bar · what was done (and «N de M» when the plan foresaw it) */
+.semana-hoy { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; gap: 10px 10px; align-items: center; margin-top: 8px; }
+.fila-deporte { display: contents; }
+.nombre-deporte { font-size: .9rem; }
+.barra-deporte { height: 8px; border-radius: 4px; background: var(--pista); overflow: hidden; }
+.barra-deporte span { display: block; height: 100%; width: 0; }
+.barra-deporte.sin-plan { visibility: hidden; }
+.valor-deporte { text-align: right; font-size: .88rem; color: var(--suave); white-space: nowrap; }
+.valor-deporte small { font-size: inherit; }
+#hoy-semana-sesiones { font-size: .85rem; margin: 0; }
+/* the next race and the weight, side by side (one alone takes the whole row) */
+.pareja-hoy { display: flex; gap: 12px; }
+.pareja-hoy > .dato-hoy { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.cifra-hoy { font-family: var(--letra-cifra); font-size: 2.1rem; font-weight: 700; line-height: 1; }
+.dato-hoy .suave { margin: 0; font-size: .85rem; overflow-wrap: anywhere; }
+.linea-peso-hoy { width: 100%; max-width: 140px; height: 22px; }
+.linea-peso-hoy polyline { fill: none; stroke: var(--acento); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .macros-semanas { margin-top: 8px; border-top: 1px solid var(--borde); padding-top: 8px; display: grid; gap: 8px; }
 .macro-semana { display: grid; gap: 2px; font-size: .92rem; }
 .macro-semana strong { font-size: .95rem; }
@@ -619,8 +708,8 @@ button.candidato { min-height: 48px; text-align: left; padding: 8px 12px; white-
 .sin-corte { white-space: nowrap; }
 
 /* -- unit 031: Fitness (fitness.js) and Ajustes › Pulso y zonas -------------------------------------------------- */
-:root { --ctl: #1a6fe8; --atl: #d4621a; --tsb: #9cc0f7; }
-@media (prefers-color-scheme: dark) { :root { --ctl: #5b9bff; --atl: #ff9a4d; --tsb: #2f5794; } }
+:root { --ctl: #1f5be0; --atl: #d4621a; --tsb: #9db8f2; }
+:root[data-tema="oscuro"] { --ctl: #6e9bff; --atl: #ff9a4d; --tsb: #2f5794; }
 .intro-fitness { margin: -4px 4px 10px; }
 .bloque-fitness { display: block; padding: 14px 16px; }
 .cifras-carga { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 4px; }
@@ -795,18 +884,16 @@ button.hecha[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .seccion-hora.aproximada { color: var(--suave); border-style: dashed; }
 .editor-hora { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-weight: 500; }
 .editor-hora input, .editor-hora button { min-height: 44px; }
-.editor-hora input { color-scheme: light dark; }
+.editor-hora input { color-scheme: inherit; }
 
 /* -- unit 090: Fitness — the range of the load, «¿Cómo se calcula?» and «Tus semanas» (fitness.js, grafica.js) ---- */
 :root {
-  --dep-correr: #d4621a; --dep-bici: #1a6fe8; --dep-nadar: #0f9bb0; --dep-fuerza: #7a4fc9; --dep-otros: #8a94a0;
+  --dep-correr: #d4621a; --dep-bici: #1f5be0; --dep-nadar: #0f9bb0; --dep-fuerza: #7a4fc9; --dep-otros: #8a94a0;
   --zona-1: #9cc0f7; --zona-2: #3fae62; --zona-3: #d9a400; --zona-4: #e0701c; --zona-5: #c8372d;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --dep-correr: #ff9a4d; --dep-bici: #5b9bff; --dep-nadar: #3cc8dc; --dep-fuerza: #b79cff; --dep-otros: #8d98a5;
-    --zona-1: #4f7fc4; --zona-2: #4cc26b; --zona-3: #f0c330; --zona-4: #ff9a4d; --zona-5: #ff6b5e;
-  }
+:root[data-tema="oscuro"] {
+  --dep-correr: #ff9a4d; --dep-bici: #6e9bff; --dep-nadar: #3cc8dc; --dep-fuerza: #b79cff; --dep-otros: #8d98a5;
+  --zona-1: #4f7fc4; --zona-2: #4cc26b; --zona-3: #f0c330; --zona-4: #ff9a4d; --zona-5: #ff6b5e;
 }
 .selector-fitness { display: flex; background: var(--pista); border-radius: 12px; padding: 3px; gap: 3px; margin: 10px 0 4px; }
 .selector-fitness button { flex: 1; min-width: 0; min-height: 44px; padding: 0 2px; border: 0; border-radius: 10px; background: transparent; font-size: .9rem; white-space: nowrap; }
@@ -958,7 +1045,7 @@ button.hecha[aria-expanded="true"] .chev { transform: rotate(90deg); }
 
 /* -- unit 108 (REC-51): «Tus semanas» as a line, «por zonas», the week in large and two periods (fitness.js, grafica.js) */
 :root { --serie-a: var(--dep-correr); --serie-b: #5a6b80; }
-@media (prefers-color-scheme: dark) { :root { --serie-b: #b8c4d2; } }
+:root[data-tema="oscuro"] { --serie-b: #b8c4d2; }
 .grafica .area-semanas { fill: var(--serie-a); fill-opacity: .16; stroke: none; }
 .grafica .linea-semanas { fill: none; stroke: var(--serie-a); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .grafica .linea-semanas.serie-b { stroke: var(--serie-b); stroke-width: 2; stroke-dasharray: 5 4; }

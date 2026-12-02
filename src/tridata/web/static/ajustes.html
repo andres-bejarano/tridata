@@ -3,9 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f2f3f6" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0e1115" media="(prefers-color-scheme: dark)">
+  <!-- unit 120 (R-370): light whatever the phone says; dark only when Andrés turned on «Tema oscuro» in Ajustes -->
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f3f5f9">
+  <script>
+    try { /* before painting: the theme this phone chose (localStorage, never the server); light without one */
+      if (localStorage.getItem("tridata.tema") === "oscuro") {
+        document.documentElement.dataset.tema = "oscuro";
+        document.querySelector('meta[name="color-scheme"]').content = "dark";
+        document.querySelector('meta[name="theme-color"]').content = "#000000";
+      }
+    } catch (e) { /* private mode: light */ }
+  </script>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="TriData">
   <title>TriData · Ajustes</title>
@@ -20,6 +29,15 @@
     <h1 class="titulo-pantalla">Ajustes</h1>
     <p class="nota">Cada dato vale desde la fecha que digas; los días anteriores siguen con lo que valía entonces.</p>
     <p id="mensaje" role="status" aria-live="polite"></p>
+
+    <!-- unit 120 (R-370): the theme of this phone; light by default, black with the switch, remembered here -->
+    <h2 id="t-pantalla">Pantalla</h2>
+    <article class="tarjeta grupo" aria-labelledby="t-pantalla">
+      <button id="tema-oscuro" type="button" class="ajuste interruptor" role="switch" aria-checked="false">
+        <span class="que">Tema oscuro<span>Fondo negro en toda la app; lo recuerda este teléfono</span></span>
+        <span class="pulsador" aria-hidden="true"></span>
+      </button>
+    </article>
 
     <h2 id="t-perfil">Perfil</h2>
     <article id="perfil" class="tarjeta grupo" aria-labelledby="t-perfil"></article>

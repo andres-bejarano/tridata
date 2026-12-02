@@ -61,11 +61,10 @@ def test_tarjeta_macros_y_sus_ocho_semanas(servidor, abrir, capturar, oscuro):  
     assert tarjeta.bounding_box()["y"] > p.locator("#hoy-comida").bounding_box()["y"]
     expect(tarjeta).to_contain_text("Macros")
     barras = p.locator("#hoy-macros-barras")
-    expect(barras).to_contain_text("llevas 95 g")
-    expect(barras).to_contain_text("de 112-140 g")
-    expect(barras).to_contain_text("de 420-700 g")
-    expect(barras).to_contain_text("22 % de las kcal")
-    expect(barras).to_contain_text("≥ 20 %")
+    # unit 120 (R-372, C-472): «eaten / objective in g», the fat too in grams (≥ 20 % of the day's kcal)
+    expect(barras).to_contain_text("95 / 112-140 g")
+    expect(barras).to_contain_text("300 / 420-700 g")
+    expect(barras).to_contain_text(re.compile(r"24 / ≥ \d+ g"))
     expect(p.locator("#hoy-macros-barras .barra-macro")).to_have_count(3)
     expect(p.locator("#hoy-macros-ayer")).to_have_text("Ayer: proteína alto · hidratos bajo · grasa bien")
     expect(p.locator("#hoy-macros-semanas")).to_be_hidden()
@@ -117,10 +116,11 @@ def test_tarjeta_bajo_el_80_solo_el_aviso_y_su_objetivo(servidor, abrir, captura
     expect(barras.locator(".barra-macro")).to_have_count(0)
     expect(barras).to_contain_text("112-140 g")  # its objective of the day (S-95)
     expect(barras).to_contain_text("420-700 g")
-    expect(barras).to_contain_text("≥ 20 %")
-    expect(barras).not_to_contain_text("llevas")
+    expect(barras).to_contain_text(re.compile(r"objetivo ≥ \d+ g"))  # unit 120: the fat's objective in grams
+    expect(barras).not_to_contain_text(" / ")  # nothing eaten next to its objective
     expect(barras).not_to_contain_text("de las kcal")  # no % of fat
-    expect(p.locator("#hoy-macros")).not_to_contain_text(re.compile(r"(?<![\d-])40 g"))  # the 40 g eaten, not 112-140
+    # the 40 g eaten, not 112-140 (unit 120: nor the fat's objective, «≥ 40 g» with these 1.800 kcal)
+    expect(p.locator("#hoy-macros")).not_to_contain_text(re.compile(r"(?<!≥ )(?<![\d-])40 g"))
     assert p.evaluate("document.documentElement.scrollWidth") <= 390
     capturar(p, f"macros-bajo-80-{'oscuro' if oscuro else 'claro'}", completa=True)
 
@@ -128,9 +128,9 @@ def test_tarjeta_bajo_el_80_solo_el_aviso_y_su_objetivo(servidor, abrir, captura
 def test_las_otras_tarjetas_siguen_igual(servidor, abrir):  # «NO debe haber cambiado»: Comida still goes to Día
     servidor.dia_de_prueba()
     p = _abrir_hoy(abrir, servidor)
-    expect(p.locator("#hoy-comida")).to_contain_text("760 kcal comidas")
+    expect(p.locator("#hoy-comida")).to_contain_text(re.compile(r"760 de [\d.]+ kcal comidas"))  # unit 120: «de» its objective
     expect(p.locator("section#hoy .tarjeta-hoy")).to_have_count(3)
     p.locator("#hoy-macros").click()
     expect(p.locator("section#hoy")).to_be_visible()  # the card of the macros does not navigate
-    p.locator("#hoy-comida").click()
+    p.locator("#hoy-comida .grande-hoy").click()  # unit 120: the macros are inside the food (they open their weeks)
     expect(p.locator("section#dia")).to_be_visible()

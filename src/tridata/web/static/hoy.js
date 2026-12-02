@@ -18,6 +18,12 @@
 // Unit 106 (REC-50, R-308): between the warnings and the questions, one line per run of today or yesterday
 // (`carrera` in `zapatillas`): «25/11: 12,4 km con SonicBlast» · «Cambiar» (or «… · Sin zapatilla» · «Elegir»); tapping
 // it shows a button per shoe in use and one tap gives it that shoe and repaints Hoy. That run is not asked again.
+// Unit 120 (REC-61, R-371..R-376): «Hoy completa», with the look chosen on 2026-12-02. On top, «Cómo llegas» in three
+// rings (sleep, HRV, form) with their state in words and the resting HR under them; then the training of today; the
+// food in positive («A 640 kcal del objetivo», «120 kcal por encima del objetivo», `comida_frase`) with a bar and,
+// unfolded, protein, carbohydrates and fat as «112 / 112-140 g» with a bar each (fat in grams, `grasa_objetivo_g`); the
+// week by sport (`semana`) with «N de M» when the plan foresaw sessions of it; the next race (`proxima_carrera`) and
+// the weight with its trend (`peso`), each only when there is something to say. The rings are SVG of their own.
 
 import { lineaZapatilla, preguntaZapatilla } from "./fitness.js";
 
@@ -30,6 +36,9 @@ const NO_HA_LLEGADO = "aún no ha llegado";
 const decimal = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const VEREDICTO = { bajo: "bajo", en_rango: "en rango", alto: "alto", bien: "bien" };
 const MACROS = [["proteina", "proteína", "Proteína"], ["hidratos", "hidratos", "Hidratos"]];
+const SVG = "http://www.w3.org/2000/svg";
+const RADIO = 36;
+const VUELTA = 2 * Math.PI * RADIO; // the length of a whole ring
 const fechaCorta = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short" });
 
 let api = null; // app.js's `api` (it keeps the «sin conexión» notice)
@@ -46,9 +55,10 @@ export function iniciarHoy(opciones) {
   macros.addEventListener("keydown", (evento) => {
     if (evento.key === "Enter" || evento.key === " ") { evento.preventDefault(); alternarSemanas(); }
   });
-  for (const tarjeta of document.querySelectorAll("#hoy .tarjeta-hoy")) {
+  for (const tarjeta of document.querySelectorAll("#hoy .tarjeta-hoy, #hoy .tarjeta-ir")) {
     tarjeta.addEventListener("click", (evento) => {
-      if (evento.target.closest("a, button")) return; // its link and the Garmin button do their own thing
+      // its link, the Garmin button and the macros (they open their weeks) do their own thing
+      if (evento.target.closest("a, button, #hoy-macros")) return;
       location.hash = tarjeta.dataset.ir;
     });
   }
@@ -67,10 +77,13 @@ export async function cargarHoy() {
 
 function pintarHoy(h) {
   $("hoy-fecha").textContent = fechaLarga.format(new Date(`${h.fecha}T12:00:00`)).replace(",", "");
-  pintarComida(h.comida);
-  if (h.macros) pintarMacros(h.macros);
+  pintarComida(h.comida, h.comida_frase);
+  if (h.macros) pintarMacros(h.macros, h.grasa_objetivo_g);
   pintarEntreno(h.entreno);
   pintarComoLlegas(h.como_llegas);
+  pintarSemana(h.semana);
+  pintarCarrera(h.proxima_carrera);
+  pintarPeso(h.peso);
   pintarZapatillas(h.zapatillas ?? []);
   motivos = h.garmin_sync.motivos ?? {};
   $("hoy-garmin-hora").textContent = h.garmin_sync.texto_hora;
@@ -105,13 +118,18 @@ async function elegirZapatilla(carrera, zapatilla) {
   return null;
 }
 
-function pintarComida(c) {
-  const pasado = Math.round(c.queda_kcal) < 0;
-  $("hoy-comida").querySelector(".cifra").textContent = enteras.format(Math.round(Math.abs(c.queda_kcal)));
-  $("hoy-queda-texto").textContent = pasado ? "kcal te has pasado" : "kcal te quedan";
-  $("hoy-comida").classList.toggle("pasado", pasado);
+// Unit 120 (R-371): in positive, the figure in big between «A» and «kcal del objetivo» (or «… por encima del objetivo»)
+function pintarComida(c, frase) {
+  const f = frase ?? { antes: "A", cifra: enteras.format(Math.round(Math.abs(c.queda_kcal))), despues: "kcal del objetivo",
+    encima: Math.round(c.queda_kcal) < 0 };
+  const tarjeta = $("hoy-comida");
+  tarjeta.querySelector(".antes").textContent = f.antes;
+  tarjeta.querySelector(".cifra").textContent = f.cifra;
+  $("hoy-queda-texto").textContent = f.despues;
+  tarjeta.classList.toggle("pasado", f.encima);
+  $("hoy-comida-barra").style.width = `${Math.max(0, Math.min(100, c.pct ?? 0))}%`;
   const nivel = c.nivel === 0 ? "mantenimiento" : `nivel ${conSigno(c.nivel)} %`;
-  const partes = [`${kcal(c.total_kcal)} comidas`, nivel];
+  const partes = [`${enteras.format(Math.round(c.total_kcal))} de ${kcal(c.objetivo_kcal)} comidas`, nivel];
   if (c.planeado_kcal > 0) partes.push(`${kcal(c.planeado_kcal)} planeadas`);
   $("hoy-comida-detalle").textContent = partes.join(" · ");
 }
@@ -125,50 +143,49 @@ function nodo(etiqueta, clase, texto) {
   return n;
 }
 
-// A bar from 0 to 120 % of the top of the range, with the range shaded and what is eaten filled.
-function barra(llevas, desde, hasta) {
-  const b = nodo("div", "barra-macro");
-  const escala = hasta * 1.2;
-  const pct = (v) => `${Math.max(0, Math.min(100, (v / escala) * 100))}%`;
-  if (desde !== null) {
-    const rango = nodo("span", "rango-macro");
-    rango.style.left = pct(desde);
-    rango.style.width = hasta === null ? "0" : `calc(${pct(hasta)} - ${pct(desde)})`;
-    b.append(rango);
-  }
+// Unit 120 (R-372): a bar from 0 to the top of the objective (fat: its minimum), what is eaten filled with the colour
+// of its macro; past the top, full.
+function barra(llevas, tope, color) {
+  const b = nodo("div", `barra-macro ${color}`);
   const lleno = nodo("span", "lleno-macro");
-  lleno.style.width = pct(llevas);
+  lleno.style.width = tope ? `${Math.max(0, Math.min(100, (llevas / tope) * 100))}%` : "0";
   b.append(lleno);
   return b;
 }
 
+// «Proteína» · «112 / 112-140 g» · its bar, as the mockup of 2026-12-02 (C-472)
 function filaMacro(nombre, llevas, objetivo, laBarra) {
   const fila = nodo("li", "macro-fila");
-  const texto = nodo("div", "macro-texto num");
-  texto.append(nodo("strong", "", llevas === null ? nombre : `${nombre}: ${llevas}`),
-    nodo("span", "objetivo-macro", objetivo));
-  fila.append(texto);
+  fila.append(nodo("span", "nombre-macro", nombre));
+  const cifra = nodo("strong", "cifra-macro num");
+  if (llevas !== null) cifra.append(`${llevas} `);
+  cifra.append(nodo("small", "objetivo-macro", objetivo));
+  fila.append(cifra);
   if (laBarra) fila.append(laBarra);
   return fila;
 }
 
+const COLORES = { proteina: "lima", hidratos: "acento" };
+const gramos = (g) => enteras.format(Math.round(g));
+const objetivoGrasa = (g) => (g ? `≥ ${g} g` : "≥ 20 %");
+
 // Unit 101 (R-277, C-341): below 80 % of what is eaten with macros, only its objective: no bars, no grams eaten, no
-// % of fat, no verdict (the warning above says the share and how many foods to ask the team for).
-function soloObjetivo(d) {
+// verdict (the warning above says the share and how many foods to ask the team for).
+function soloObjetivo(d, grasaG) {
   const filas = MACROS.map(([clave, , titulo]) => {
     const x = d[clave];
     const [a, b] = x.objetivo_g ?? x.objetivo_g_kg;
     const rango = x.objetivo_g ? `${a}-${b} g` : `${decimal.format(a)}-${decimal.format(b)} g/kg`;
     return filaMacro(titulo, null, `objetivo ${rango}`, null);
   });
-  filas.push(filaMacro("Grasa", null, `objetivo ≥ ${d.grasa.objetivo_pct_min} %`, null));
+  filas.push(filaMacro("Grasa", null, `objetivo ${objetivoGrasa(grasaG)}`, null));
   return filas;
 }
 
-function pintarMacros(m) {
+function pintarMacros(m, grasaG) {
   const d = m.hoy;
   if (d.estado !== "completo") {
-    $("hoy-macros-barras").replaceChildren(...soloObjetivo(d));
+    $("hoy-macros-barras").replaceChildren(...soloObjetivo(d, grasaG));
     pintarAvisos(d);
     $("hoy-macros-ayer").textContent = `Ayer: ${textoVeredicto(m.ayer)}`;
     pintarSemanas(m.semanas);
@@ -177,17 +194,14 @@ function pintarMacros(m) {
   const filas = MACROS.map(([clave, , titulo]) => {
     const x = d[clave];
     if (x.objetivo_g) {
-      return filaMacro(titulo, `llevas ${enteras.format(Math.round(x.g))} g`,
-        `de ${x.objetivo_g[0]}-${x.objetivo_g[1]} g`, barra(x.g, x.objetivo_g[0], x.objetivo_g[1]));
+      return filaMacro(titulo, gramos(x.g), `/ ${x.objetivo_g[0]}-${x.objetivo_g[1]} g`,
+        barra(x.g, x.objetivo_g[1], COLORES[clave]));
     }
     const [a, b] = x.objetivo_g_kg; // without a weight: only g/kg (R-274, C-347)
-    return filaMacro(titulo, `llevas ${enteras.format(Math.round(x.g))} g`,
-      `de ${decimal.format(a)}-${decimal.format(b)} g/kg`, barra(0, null, 1));
+    return filaMacro(titulo, `${gramos(x.g)} g`, `/ ${decimal.format(a)}-${decimal.format(b)} g/kg`,
+      barra(0, 0, COLORES[clave]));
   });
-  const g = d.grasa;
-  const pct = g.pct_kcal === null ? "—" : `${g.pct_kcal} % de las kcal`;
-  filas.push(filaMacro("Grasa", pct, `≥ ${g.objetivo_pct_min} %`,
-    barra(g.pct_kcal ?? 0, g.objetivo_pct_min, g.objetivo_pct_min * 2)));
+  filas.push(filaMacro("Grasa", gramos(d.grasa.g), `/ ${objetivoGrasa(grasaG)}`, barra(d.grasa.g, grasaG, "amarillo")));
   $("hoy-macros-barras").replaceChildren(...filas);
   pintarAvisos(d);
   $("hoy-macros-ayer").textContent = `Ayer: ${textoVeredicto(m.ayer)}`;
@@ -253,32 +267,134 @@ function pintarEntreno(actividades) {
   $("hoy-actividades").replaceChildren(...filas);
 }
 
-function chip(id, texto, estado) {
-  const nodo = $(id);
-  nodo.textContent = estado === "incompleto" ? `${texto} ⚠ incompleto` : texto;
-  nodo.classList.toggle("falta", estado === "no_ha_llegado");
-  nodo.classList.toggle("incompleto", estado === "incompleto");
-}
-
 function horas(segundos) {
   const minutos = Math.round(segundos / 60);
-  return `${Math.floor(minutos / 60)} h ${minutos % 60} min`;
+  return `${Math.floor(minutos / 60)} h ${String(minutos % 60).padStart(2, "0")}`;
+}
+
+// -- unit 120 (R-376): «Cómo llegas» in three rings ------------------------------------------------------------------
+
+// A ring of its own (no library): the track, the arc filled to `parte` (0-1) with the colour of its state, the figure.
+function anillo(cifra, parte, color, etiqueta) {
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("viewBox", "0 0 84 84");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", etiqueta);
+  const circulo = (clase) => {
+    const c = document.createElementNS(SVG, "circle");
+    for (const [k, v] of [["cx", 42], ["cy", 42], ["r", RADIO], ["class", clase]]) c.setAttribute(k, v);
+    return c;
+  };
+  const pista = circulo("pista-anillo");
+  svg.append(pista);
+  if (parte > 0) {
+    const arco = circulo(`arco-anillo ${color}`);
+    const largo = Math.max(0, Math.min(1, parte)) * VUELTA;
+    arco.setAttribute("stroke-dasharray", `${largo.toFixed(1)} ${VUELTA.toFixed(1)}`);
+    arco.setAttribute("transform", "rotate(-90 42 42)");
+    svg.append(arco);
+  }
+  const texto = document.createElementNS(SVG, "text");
+  for (const [k, v] of [["x", 42], ["y", 51], ["text-anchor", "middle"], ["class", "cifra-anillo"]]) texto.setAttribute(k, v);
+  texto.textContent = cifra;
+  svg.append(texto);
+  return svg;
+}
+
+function pintarAnillo(id, { cifra, parte, color, nombre, estado, falta }) {
+  const caja = $(id);
+  caja.classList.toggle("falta", Boolean(falta));
+  caja.replaceChildren(anillo(cifra, parte, color, `${nombre} ${cifra}, ${estado}`),
+    nodo("span", "nombre-anillo", nombre), nodo("span", "estado-anillo", estado));
+}
+
+const FALTA = { cifra: "—", parte: 0, color: "", estado: NO_HA_LLEGADO, falta: true };
+
+// Sleep: by its score (80 or more «bien», 60 or more «regular», else «flojo»); without a score, by its hours (7 h, 6 h).
+function sueno(s) {
+  if (s.estado === "no_ha_llegado") return { ...FALTA, nombre: "Sueño" };
+  const h = s.segundos / 3600;
+  const nivel = s.puntuacion ? (s.puntuacion >= 80 ? 2 : s.puntuacion >= 60 ? 1 : 0) : (h >= 7 ? 2 : h >= 6 ? 1 : 0);
+  return { cifra: s.puntuacion ? String(s.puntuacion) : decimal.format(h), parte: s.puntuacion ? s.puntuacion / 100 : h / 8,
+    color: ["peligro", "amarillo", "lima"][nivel], nombre: `Sueño · ${horas(s.segundos)}`,
+    estado: ["flojo", "regular", "bien"][nivel] };
+}
+
+// HRV: against the mean of its 7 nights, within ±10 % «en rango», else «baja» or «alta».
+function vfc(v) {
+  const media = v.media_7d ? ` · media ${enteras.format(Math.round(v.media_7d))}` : "";
+  if (v.estado === "no_ha_llegado") return { ...FALTA, nombre: `VFC${media}` };
+  const valor = Math.round(v.valor);
+  let estado = "en rango";
+  if (v.media_7d && v.valor < v.media_7d * 0.9) estado = "baja";
+  else if (v.media_7d && v.valor > v.media_7d * 1.1) estado = "alta";
+  return { cifra: enteras.format(valor), parte: v.media_7d ? v.valor / (v.media_7d * 1.4) : 0.7,
+    color: estado === "en rango" ? "acento" : "amarillo", nombre: `VFC ${enteras.format(valor)} ms${media}`, estado };
+}
+
+// Form (TSB): above +5 «fresco», from −5 «equilibrado», from −30 «cargado», below «muy cargado».
+function forma(f) {
+  if (f.estado === "no_ha_llegado") return { ...FALTA, nombre: "Forma" };
+  const t = Math.round(f.valor);
+  const [estado, color] = t > 5 ? ["fresco", "lima"] : t >= -5 ? ["equilibrado", "lima"]
+    : t >= -30 ? ["cargado", "amarillo"] : ["muy cargado", "peligro"];
+  return { cifra: conSigno(t) || "0", parte: Math.max(0.04, (t + 30) / 60), color, nombre: "Forma (TSB)", estado };
 }
 
 function pintarComoLlegas(c) {
-  const s = c.sueno;
-  chip("hoy-sueno", s.estado === "no_ha_llegado" ? `😴 Sueño: ${NO_HA_LLEGADO}`
-    : `😴 ${horas(s.segundos)}${s.puntuacion ? ` · ${s.puntuacion} puntos` : ""}`, s.estado);
+  pintarAnillo("hoy-sueno", sueno(c.sueno));
+  pintarAnillo("hoy-hrv", vfc(c.hrv));
+  pintarAnillo("hoy-frescura", forma(c.frescura));
   const p = c.pulso_reposo;
-  chip("hoy-pulso", p.estado === "no_ha_llegado" ? `❤️ Reposo: ${NO_HA_LLEGADO}` : `❤️ reposo ${p.valor}`, p.estado);
-  const v = c.hrv;
-  const media = v.media_7d ? ` · media 7 días ${enteras.format(Math.round(v.media_7d))}` : "";
-  chip("hoy-hrv", v.estado === "no_ha_llegado" ? `HRV: ${NO_HA_LLEGADO}${media}`
-    : `HRV ${enteras.format(Math.round(v.valor))} ms${media}`, v.estado);
-  const f = c.frescura;
-  chip("hoy-frescura", f.estado === "no_ha_llegado" ? `Frescura: ${NO_HA_LLEGADO}` : `Frescura (TSB) ${conSigno(f.valor)}`,
-    f.estado);
-  $("hoy-frescura").classList.toggle("bien", f.estado === "ok" && Math.round(f.valor) > 0);
+  const pulso = $("hoy-pulso");
+  pulso.textContent = p.estado === "no_ha_llegado" ? `Pulso en reposo: ${NO_HA_LLEGADO}`
+    : `Pulso en reposo ${p.valor} ppm${p.estado === "incompleto" ? " ⚠ incompleto" : ""}`;
+  pulso.classList.toggle("falta", p.estado === "no_ha_llegado");
+  pulso.classList.toggle("incompleto", p.estado === "incompleto");
+}
+
+// -- unit 120 (R-373..R-375): the week by sport, the next race and the weight -------------------------------------
+
+const COLOR_DEPORTE = { natacion: "nado", bici: "acento", carrera: "lima", gimnasio: "amarillo" };
+
+function pintarSemana(s) {
+  if (!s) return;
+  $("hoy-semana-sesiones").textContent = s.sesiones ? `${s.sesiones.hechas} de ${s.sesiones.previstas} sesiones` : "";
+  $("hoy-semana-filas").replaceChildren(...s.deportes.map((d) => {
+    const fila = nodo("div", "fila-deporte");
+    const pista = nodo("div", `barra-deporte ${COLOR_DEPORTE[d.clave]}`);
+    const lleno = nodo("span");
+    lleno.style.width = d.previstas ? `${Math.min(100, (d.sesiones / d.previstas) * 100)}%` : "0";
+    pista.append(lleno);
+    pista.classList.toggle("sin-plan", !d.previstas);
+    const valor = nodo("span", "valor-deporte num", d.texto);
+    if (d.previstas) valor.append(nodo("small", "", ` · ${d.sesiones} de ${d.previstas}`));
+    fila.append(nodo("span", "nombre-deporte", d.nombre), pista, valor);
+    return fila;
+  }));
+}
+
+function pintarCarrera(c) {
+  $("hoy-carrera").hidden = !c;
+  if (!c) return;
+  $("hoy-carrera-dias").textContent = c.dias === 0 ? "Hoy" : c.dias === 1 ? "1 día" : `${c.dias} días`;
+  $("hoy-carrera-texto").textContent = [c.nombre, c.objetivo ? `objetivo ${c.objetivo}` : null].filter(Boolean).join(" · ");
+}
+
+function pintarPeso(p) {
+  $("hoy-peso").hidden = !p;
+  if (!p) return;
+  $("hoy-peso-kg").textContent = `${decimal.format(p.kg)} kg`;
+  const dia = p.dia === undefined || p.dia === null ? "" : fechaCorta.format(new Date(`${p.dia}T12:00:00`));
+  $("hoy-peso-texto").textContent = p.texto ?? `último, ${dia}`;
+  const linea = $("hoy-peso-linea"); // an SVG: `hidden` is its attribute (SVG elements have no `.hidden`)
+  const conLinea = Boolean(p.serie && p.serie.length > 1);
+  linea.toggleAttribute("hidden", !conLinea);
+  if (!conLinea) return;
+  const min = Math.min(...p.serie), max = Math.max(...p.serie), alto = max - min || 1;
+  const paso = 120 / (p.serie.length - 1);
+  linea.querySelector("polyline").setAttribute("points",
+    p.serie.map((kg, i) => `${(i * paso).toFixed(1)},${(3 + ((max - kg) / alto) * 16).toFixed(1)}`).join(" "));
 }
 
 // The routine's words for the failure (R-101); «already running» and the rest say what the server says.

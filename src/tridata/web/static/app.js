@@ -304,13 +304,15 @@ async function cerrarDia() {
   pintarDia(datos.dia);
 }
 
-// The «Te quedan» card: the level being looked at in big, the others as buttons (R1).
+// The card of the big figure: the level being looked at in big, the others as buttons (R1).
 function pintarTarjeta(dia) {
   const n = nivelMirado(dia);
   const m = dia.margenes.find((x) => x.nivel === n);
-  const pasado = m.kcal < 0;
-  $("queda-texto").textContent = pasado ? "Te has pasado" : "Te quedan para comer";
+  const pasado = Math.round(m.kcal) < 0;
+  // unit 120 (R-371, C-470, C-471): in positive, «A 1.040 kcal del objetivo» / «500 kcal por encima del objetivo»
+  $("queda-antes").textContent = pasado ? "" : "A";
   $("queda-cifra").textContent = kcalEnteras(Math.abs(m.kcal));
+  $("queda-despues").textContent = pasado ? "kcal por encima del objetivo" : "kcal del objetivo";
   $("queda").classList.toggle("pasado", pasado);
   $("nivel-activo").textContent = n === 0 ? "Mantenimiento" : `Nivel ${signo(n)} %`;
   $("queda-objetivo").hidden = !m.objetivo;
@@ -1187,6 +1189,19 @@ document.addEventListener("visibilitychange", mirarElDia);
 document.addEventListener("peso-cambiado", () => { if (pestanaActual() === "balance") pintarBalance($("balance-contenido"), irADia); });
 setInterval(mirarElDia, MINUTO_MS);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+
+// Unit 120 (R-370): the <head> puts the theme of this phone before painting; a page brought back from the history, or
+// a change made in another tab (Ajustes › Pantalla), takes it again here.
+function aplicarTema() {
+  let oscuro = false;
+  try { oscuro = localStorage.getItem("tridata.tema") === "oscuro"; } catch { /* private mode: light */ }
+  if (oscuro) document.documentElement.dataset.tema = "oscuro";
+  else delete document.documentElement.dataset.tema;
+  document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", oscuro ? "dark" : "light");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", oscuro ? "#000000" : "#f3f5f9");
+}
+window.addEventListener("pageshow", aplicarTema);
+window.addEventListener("storage", (evento) => { if (evento.key === "tridata.tema" || evento.key === null) aplicarTema(); });
 
 // -- unit 010: the sheet and the tabs ----------------------------------------------------
 

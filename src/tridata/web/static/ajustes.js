@@ -14,6 +14,9 @@
 // Unit 102 (REC-46, S-96): «Strava» says «Sin conectar» or «Conectado · última lectura …» and why the last read failed;
 // «Conectar Strava» opens Strava's permission in the browser of the PC and reads the shoes at once. Without
 // TRIDATA_STRAVA_CLIENTE in .env it says what is missing.
+// Unit 120 (REC-61, R-370): «Pantalla › Tema oscuro», a switch that turns the whole app black at once and leaves it in
+// localStorage (`tridata.tema`, a preference of this phone, like `tridata.nivel-que-miras`): the <head> of each page
+// reads it before painting. Without it, light.
 
 import { avisoPropuesta } from "./fitness.js";
 
@@ -604,4 +607,28 @@ async function cargarCoach() {
 }
 
 $("anadir-carrera").addEventListener("click", () => { carreraAbierta = "nueva"; abierto = null; mensaje(""); pintar(); });
+
+// -- unit 120 (R-370 · C-469): the theme of this phone -----------------------------------------------------------------
+
+const CLAVE_TEMA = "tridata.tema";
+
+function ponerTema(oscuro) {
+  if (oscuro) document.documentElement.dataset.tema = "oscuro";
+  else delete document.documentElement.dataset.tema;
+  document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", oscuro ? "dark" : "light");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", oscuro ? "#000000" : "#f3f5f9");
+  $("tema-oscuro").setAttribute("aria-checked", String(oscuro));
+}
+
+$("tema-oscuro").addEventListener("click", () => {
+  const oscuro = document.documentElement.dataset.tema !== "oscuro";
+  ponerTema(oscuro);
+  try { localStorage.setItem(CLAVE_TEMA, oscuro ? "oscuro" : "claro"); } catch { /* private mode: only for this visit */ }
+});
+ponerTema(document.documentElement.dataset.tema === "oscuro");
+window.addEventListener("pageshow", () => {
+  let oscuro = false;
+  try { oscuro = localStorage.getItem(CLAVE_TEMA) === "oscuro"; } catch { /* private mode: light */ }
+  ponerTema(oscuro);
+});
 cargar();

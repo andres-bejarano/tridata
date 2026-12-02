@@ -45,7 +45,12 @@ def test_sw_en_la_raiz_sin_cache_y_solo_el_cascaron(cliente):  # R7
                           "/static/hoy.js",  # unit 030: the cards of Hoy
                           "/static/fitness.js",  # unit 031: the Fitness tab
                           "/static/plan.js",  # unit 040: Fitness › Plan
-                          "/static/suplementacion.js"}  # unit 082: the block «Suplementación» of Nutrición › Día
+                          "/static/suplementacion.js",  # unit 082: the block «Suplementación» of Nutrición › Día
+                          # unit 120 (R2): the letters of the app, so it opens with them without network
+                          "/static/fuentes/barlow-condensed-latin-600-normal.woff2",
+                          "/static/fuentes/barlow-condensed-latin-700-normal.woff2",
+                          "/static/fuentes/inter-latin-400-normal.woff2", "/static/fuentes/inter-latin-500-normal.woff2",
+                          "/static/fuentes/inter-latin-600-normal.woff2"}
     # unit 080: cola.js, dictado.js, asistente.js and conversaciones.js are retired
     assert '"/api/"' in r.text  # the fetch handler leaves /api/* to the network
     for ruta in rutas:

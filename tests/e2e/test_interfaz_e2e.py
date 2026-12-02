@@ -49,7 +49,7 @@ def test_te_quedan_en_grande_y_nivel_que_miras(servidor, abrir):  # R1, R2
     servidor.dia_de_prueba()
     p = abrir(servidor)
     _listo(p)
-    expect(p.locator("#queda-texto")).to_have_text("Te quedan para comer")
+    expect(p.locator("#queda .cifra")).to_have_text("A 1.040 kcal del objetivo")  # unit 120 (R-371): in positive
     expect(p.locator("#queda-cifra")).to_contain_text("1.040")
     expect(p.locator("#nivel-activo")).to_have_text("Nivel −10 %")
     assert _textos(p.locator("#otros .otro")) == ["Mantenimiento 1.240", "+10 % 1.440"]
@@ -109,7 +109,7 @@ def test_te_has_pasado(servidor, abrir):  # R16
     servidor.apuntar("Paella", HOY, 900, 2300)
     p = abrir(servidor)
     _listo(p)
-    expect(p.locator("#queda-texto")).to_have_text("Te has pasado")
+    expect(p.locator("#queda .cifra")).to_have_text("500 kcal por encima del objetivo")  # unit 120 (R-371)
     expect(p.locator("#queda-cifra")).to_contain_text("500")
     expect(p.locator("#nivel-activo")).to_have_text("Nivel −10 %")
     expect(p.locator("#queda")).to_have_class(re.compile(r"\bpasado\b"))

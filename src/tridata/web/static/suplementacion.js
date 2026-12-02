@@ -10,6 +10,10 @@
 // carrera» by minute («min 60»), and «Sodio: N mg» only when some dose has sodium. In the card of a gel or a salt:
 // its saved product (its values × the number, without typing them), the number, the mg per unit, the hour or the
 // minute. «Productos» in «Añadir» saves, changes and deletes the saved gels and salts (delete asks first).
+//
+// Unit 122 (REC-62, R-379): the block comes folded, like the sections of the day: its title, how many doses («2
+// cosas») and the caffeine; a tap on the title unfolds it (and folds it again). «Añadir» is always at hand, and opening
+// a new dose unfolds it. Another day comes folded again.
 
 const FORMAS = [["expreso", "Expreso"], ["doble", "Doble"], ["ingles", "Inglés"], ["italiana", "Italiana"],
   ["soluble", "Soluble"]];
@@ -19,6 +23,7 @@ const mgTexto = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 0 });
 const numTexto = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
 let abierta = null; // { clave: "toma:N" | "nueva:AAAA-MM-DD", nodo } kept between repaints (what is typed stays)
 let productos = []; // the saved gels and salts (unit 109), from the day or from /api/producto
+let desplegada = null; // unit 122: the day (AAAA-MM-DD) whose block is unfolded on this screen, or null
 
 function el(etiqueta, props = {}, ...hijos) {
   const nodo = document.createElement(etiqueta);
@@ -320,9 +325,22 @@ export function pintarSuplementacion(dia, { api, alCambiar }) {
   if (abierta && abierta.clave.startsWith("toma:") && !todas.some((t) => `toma:${t.id}` === abierta.clave)) abierta = null;
   if (abierta && abierta.clave.startsWith("nueva:") && abierta.clave !== `nueva:${dia.fecha}`) abierta = null;
   const foco = abierta && abierta.nodo.contains(document.activeElement) ? document.activeElement : null;
-  const cab = el("div", { className: "sup-cab" }, el("span", { className: "sup-titulo", textContent: "Suplementación" }));
+  if (desplegada !== null && desplegada !== dia.fecha) desplegada = null;
+  const abierto = desplegada === dia.fecha || Boolean(abierta);
+  const n = todas.length;
+  const cab = el("button", { type: "button", className: "sup-cab sup-abrir" },
+    el("span", { className: "sup-titulo", textContent: "Suplementación" }),
+    el("span", { className: "sup-cuantas", textContent: n ? `${n} ${n === 1 ? "cosa" : "cosas"}` : "" }));
+  cab.setAttribute("aria-expanded", String(abierto));
+  cab.addEventListener("click", () => {
+    if (!n && !s.leche) return; // nothing to unfold: «Añadir» is next to it
+    desplegada = abierto ? null : dia.fecha;
+    if (abierto) abierta = null;
+    repintar();
+  });
   if (todas.length) cab.append(el("span", { className: "sup-resumen num", textContent: resumenCafeina(s) }));
   const nodos = [cab];
+  const plegables = [];
   const lista = (tomas, clase, enCarrera) => {
     const ul = el("ul", { className: clase });
     for (const t of tomas) {
@@ -334,26 +352,32 @@ export function pintarSuplementacion(dia, { api, alCambiar }) {
     }
     return ul;
   };
-  if (s.tomas.length) nodos.push(lista(s.tomas, "sup-tomas", false));
+  if (s.tomas.length) plegables.push(lista(s.tomas, "sup-tomas", false));
   if (carrera.length) {
-    nodos.push(el("p", { className: "sup-sub", textContent: "En carrera" }), lista(carrera, "sup-tomas sup-carrera", true));
+    plegables.push(el("p", { className: "sup-sub", textContent: "En carrera" }), lista(carrera, "sup-tomas sup-carrera", true));
   }
-  if (!vacio(s.sodio_mg)) nodos.push(el("p", { className: "sup-sodio num", textContent: `Sodio: ${mgTexto.format(s.sodio_mg)} mg` }));
+  if (!vacio(s.sodio_mg)) plegables.push(el("p", { className: "sup-sodio num", textContent: `Sodio: ${mgTexto.format(s.sodio_mg)} mg` }));
   if (s.leche) {
     const donde = s.leche.repartida ? "repartida entre los cafés" : "a lo largo del día";
-    nodos.push(el("p", { className: "sup-leche suave",
+    plegables.push(el("p", { className: "sup-leche suave",
       textContent: `Leche de los cafés: ${mgTexto.format(s.leche.ml)} ml · ${mgTexto.format(s.leche.kcal ?? 0)} kcal, ${donde}` }));
   }
+  for (const nodo of plegables) nodo.hidden = !abierto; // unit 122 (R-379): folded until it is tapped
+  nodos.push(...plegables);
   const claveNueva = `nueva:${dia.fecha}`;
   if (abierta && abierta.clave === claveNueva) {
     nodos.push(conservada(claveNueva, () => fichaToma(null, dia.fecha, opciones)));
   } else {
     const anadir = el("button", { type: "button", className: "anadir-toma", textContent: "Añadir" });
-    anadir.addEventListener("click", () => { abierta = { clave: claveNueva, nodo: fichaToma(null, dia.fecha, opciones) }; repintar(); });
+    anadir.addEventListener("click", () => {
+      desplegada = dia.fecha; // unit 122: the new dose is seen with the others
+      abierta = { clave: claveNueva, nodo: fichaToma(null, dia.fecha, opciones) };
+      repintar();
+    });
     nodos.push(anadir);
   }
   // folded (title and «Añadir» side by side) only while nothing is open: the card of a new dose needs the whole width
-  bloque.classList.toggle("plegado", !todas.length && !s.leche && !(abierta && abierta.clave === claveNueva));
+  bloque.classList.toggle("plegado", !abierto && !(abierta && abierta.clave === claveNueva));
   bloque.replaceChildren(...nodos);
   bloque.hidden = false;
   if (foco && foco.isConnected && document.activeElement !== foco) foco.focus({ preventScroll: true });

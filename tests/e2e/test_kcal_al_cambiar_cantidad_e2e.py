@@ -22,6 +22,7 @@ def _con_avena(servidor, abrir):
     servidor.registro.anadir(Alimento(nombre="Avena de prueba", dia=HOY, cantidad=100, unidad="g", kcal=380), hoy=HOY)
     p = abrir(servidor)
     expect(p.locator("#queda-cifra")).not_to_have_text("—")
+    p.locator("#lista-dia .seccion-abrir").first.click()  # unit 122 (R-379): the sections come folded
     p.locator("#lista-dia .fila", has_text="Avena de prueba").click()
     return p, p.locator("#lista-dia .tarjeta")
 

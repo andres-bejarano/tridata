@@ -278,30 +278,35 @@
         <button id="siguiente" type="button" class="flecha" aria-label="Día siguiente" disabled>▶</button>
       </nav>
 
-      <!-- unit 120 (R-371): the big figure in positive, «A 1.040 kcal del objetivo» / «500 kcal por encima del objetivo» -->
+      <!-- unit 120 (R-371): the big figure in positive, «A 1.040 kcal del objetivo» / «500 kcal por encima del objetivo».
+           Unit 122 (REC-62, R-377): «Objetivo del día» with two bars, the day's (it supposes the steps of the day and the
+           planned training) and «Ahora, sin suponer» (only what is done); no paragraph and no other levels under them.
+           Tapping the bars opens «ajustar el día» (the sheet), the same as the button. -->
       <article id="queda" class="tarjeta queda" aria-label="Lo que falta para el objetivo">
         <div class="etiqueta">
-          <span id="queda-texto">Comida</span>
+          <span id="queda-texto">Objetivo del día</span>
           <span id="nivel-activo" class="nivel-activo">Nivel</span>
         </div>
         <p class="cifra num"><span id="queda-antes">A</span> <span id="queda-cifra">—</span> <small id="queda-despues">kcal del objetivo</small></p>
         <p id="queda-objetivo" class="marca-objetivo" hidden>objetivo del día</p>
-        <section id="barra" class="barra" aria-label="Lo comido frente al objetivo del día">
-          <div class="barra-pista" id="barra-pista">
-            <div class="barra-real" id="barra-real" hidden></div>
-            <div class="barra-planeado" id="barra-planeado" hidden></div>
-            <div class="barra-relleno" id="barra-relleno"></div>
-            <div class="barra-limite" id="barra-limite" hidden></div>
-          </div>
-          <div class="barra-leyenda" id="barra-leyenda">
-            <span><strong id="barra-pct" class="num"></strong> <span id="barra-quedan"></span></span>
-            <span id="barra-leyenda-planeado" hidden>▨ planeado</span>
-          </div>
-          <p id="barra-leyenda-real" class="barra-leyenda-real" hidden><span class="ley-hecho" aria-hidden="true">▮</span> con lo hecho · <span class="ley-plan" aria-hidden="true">▮</span> si cumples el plan</p>
-          <p id="barra-real-texto" class="barra-real-texto" hidden></p>
-          <p id="barra-aviso" class="aviso" hidden></p>
-        </section>
-        <div id="otros" class="otros" aria-label="Otros niveles: toca uno para mirarlo"></div>
+        <div id="barras" class="barras" role="button" tabindex="0" aria-haspopup="dialog" aria-label="Ajustar el día: el gasto y el objetivo">
+          <section id="barra" class="barra" aria-label="Lo comido frente al objetivo del día">
+            <p class="barra-cab"><span id="barra-titulo"></span></p>
+            <div class="barra-pista" id="barra-pista">
+              <div class="barra-planeado" id="barra-planeado" hidden></div>
+              <div class="barra-relleno" id="barra-relleno"></div>
+              <div class="barra-limite" id="barra-limite" hidden></div>
+            </div>
+            <p class="barra-pie"><span id="barra-cifras" class="barra-cifras num"></span></p>
+            <p id="barra-leyenda-planeado" class="barra-leyenda" hidden><span class="ley-plan" aria-hidden="true"></span> planeado</p>
+            <p id="barra-aviso" class="aviso" hidden></p>
+          </section>
+          <section id="barra-ahora" class="barra ahora" aria-label="Lo comido frente al objetivo de lo hecho ahora" hidden>
+            <p class="barra-cab"><span id="barra-ahora-titulo"></span></p>
+            <div class="barra-pista"><div class="barra-relleno" id="barra-ahora-relleno"></div></div>
+            <p class="barra-pie"><span id="barra-ahora-cifras" class="barra-cifras num"></span></p>
+          </section>
+        </div>
         <button id="abrir-hoja" type="button" class="ajustar" aria-haspopup="dialog">
           <span>⚙︎ Ajustar el día</span><span id="ajustar-resumen" class="resumen"></span>
         </button>
@@ -310,15 +315,19 @@
       <p id="mensaje" role="status" aria-live="polite"></p>
       <p id="sin-conexion" class="aviso" hidden>Sin conexión con el PC.</p>
 
-      <!-- unit 082: coffees and B12 with their hour, apart from the meals and without kcal (suplementacion.js) -->
+      <!-- unit 082: coffees and B12 with their hour, apart from the meals and without kcal (suplementacion.js);
+           unit 122 (R-379): folded, with how many -->
       <section id="suplementacion" class="tarjeta suplementacion" aria-label="Suplementación" hidden></section>
-      <h2 id="t-comido"><span id="t-comido-dia">Tu día</span> <small id="total" class="num"></small></h2>
+      <h2 id="t-comido"><span id="t-comido-dia">Comidas</span> <small id="total" class="num"></small></h2>
       <div id="avisos"></div>
-      <!-- unit 014: the state of the day, its balance and the week (and «Cerrar el día» under the list) -->
-      <section id="cierre" class="tarjeta cierre" aria-label="Cierre del día" hidden>
+      <!-- unit 014: the state of the day, its balance and the week (and «Cerrar el día» under the list); unit 122
+           (R-380): «Balance de hoy −64 kcal (−2 %)» with where it comes from small, and «Media de la semana …»; the
+           state only once the food is closed -->
+      <section id="cierre" class="tarjeta cierre" aria-label="Balance del día" hidden>
         <p class="cierre-cab"><span id="cierre-marca" class="cierre-marca" aria-hidden="true"></span><strong id="cierre-estado"></strong></p>
         <p id="cierre-balance" class="cierre-balance num"></p>
-        <p id="cierre-semana" class="suave"></p>
+        <p id="cierre-balance-nota" class="cierre-nota suave"></p>
+        <p id="cierre-semana" class="cierre-semana num"></p>
         <div id="cierre-rastro" class="cierre-rastro" hidden></div>
       </section>
       <article id="lista-dia" class="tarjeta lista" hidden></article>
@@ -355,30 +364,25 @@
   </main>
 
   <!-- ================= HOJA: AJUSTES DEL DÍA ================= -->
+  <!-- Unit 122 (REC-62, R-378): read top to bottom — the expenditure of the day as a sum (one line per part and the
+       total), the objective, the planned training, the levels with what is left in each, and at the end, folded, how it
+       is computed, then «Actualizar Garmin». Every control of before is still here, with its id. -->
   <dialog id="hoja" class="hoja" aria-labelledby="hoja-titulo">
     <div class="hoja-in">
       <div class="asa" aria-hidden="true"></div>
       <div class="hoja-cab"><h3 id="hoja-titulo">Ajustes de hoy</h3><button id="cerrar-hoja" type="button" class="cerrar">Listo</button></div>
 
-      <article id="bloque-nivel" class="tarjeta bloque">
-        <div class="dato-fila"><h4>Nivel que miras</h4><button id="abrir-niveles" type="button" class="enlace-boton">Cambiar niveles</button></div>
-        <div id="segmentado" class="segmentado" role="group" aria-label="Nivel que miras"></div>
-        <div id="niveles" class="desplegable" hidden>
-          <label class="campo"><span>De 1 a 5 niveles, entre −50 y +50 % (separa con ;)</span>
-            <input id="niveles-texto" type="text" inputmode="text" autocomplete="off"></label>
-          <div class="acciones">
-            <button id="niveles-guardar" type="button" class="principal">Usar estos hoy</button>
-            <button id="niveles-defecto" type="button">−10 / 0 / +10</button>
-          </div>
-          <p id="niveles-error" class="aviso" hidden></p>
-        </div>
+      <article id="bloque-gasto" class="tarjeta bloque">
+        <div class="dato-fila"><h4 id="gasto-titulo">Gasto de hoy</h4><strong id="gasto-total" class="num"></strong></div>
+        <div id="desglose" class="desglose"></div>
+        <div id="gasto-avisos"></div>
       </article>
 
       <article id="objetivo-hoy" class="tarjeta bloque">
         <div class="dato-fila"><h4 id="objetivo-titulo">Objetivo de hoy</h4><strong id="objetivo-valor" class="num"></strong></div>
-        <p id="objetivo-kcal" class="suave"></p>
+        <p id="objetivo-kcal" class="objetivo-kcal num"></p>
         <p id="objetivo-actual" class="suave"></p>
-        <p id="objetivo-dia" class="objetivo-dia" hidden></p>
+        <p id="objetivo-dia" class="objetivo-dia suave" hidden></p>
         <p id="retraso" class="fuerte" hidden></p>
         <div class="botones">
           <button id="abrir-pct" type="button" class="boton">Cambiar %</button>
@@ -409,14 +413,30 @@
         <p id="previsto-error" class="aviso" hidden></p>
       </article>
 
-      <article id="bloque-gasto" class="tarjeta bloque">
-        <div class="dato-fila"><h4 id="gasto-titulo">Gasto de hoy</h4><strong id="gasto-total" class="num"></strong></div>
-        <div id="desglose" class="desglose"></div>
-        <p id="gasto" class="suave"></p>
-        <div id="bloque-garmin" class="garmin">
-          <p id="garmin-estado" class="suave" role="status" aria-live="polite"></p>
-          <button id="actualizar-garmin" type="button" class="principal">↻ Actualizar Garmin</button>
+      <article id="bloque-nivel" class="tarjeta bloque">
+        <div class="dato-fila"><h4>Niveles</h4><button id="abrir-niveles" type="button" class="enlace-boton">Cambiar niveles</button></div>
+        <p class="suave">Lo que te queda en cada uno; toca uno para mirarlo arriba.</p>
+        <div id="segmentado" class="segmentado niveles-queda" role="group" aria-label="Nivel que miras"></div>
+        <div id="niveles" class="desplegable" hidden>
+          <label class="campo"><span>De 1 a 5 niveles, entre −50 y +50 % (separa con ;)</span>
+            <input id="niveles-texto" type="text" inputmode="text" autocomplete="off"></label>
+          <div class="acciones">
+            <button id="niveles-guardar" type="button" class="principal">Usar estos hoy</button>
+            <button id="niveles-defecto" type="button">−10 / 0 / +10</button>
+          </div>
+          <p id="niveles-error" class="aviso" hidden></p>
         </div>
+      </article>
+
+      <details id="como-se-calcula" class="tarjeta bloque plegable-hoja">
+        <summary>Cómo se calcula</summary>
+        <div id="como-texto" class="como-texto"></div>
+        <p id="gasto" class="suave"></p>
+      </details>
+
+      <article id="bloque-garmin" class="tarjeta bloque garmin">
+        <p id="garmin-estado" class="suave" role="status" aria-live="polite"></p>
+        <button id="actualizar-garmin" type="button" class="principal">↻ Actualizar Garmin</button>
       </article>
     </div>
   </dialog>

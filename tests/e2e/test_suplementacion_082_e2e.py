@@ -68,6 +68,7 @@ def test_tocar_una_toma_y_cambiar_la_hora(servidor, abrir, capturar):  # R3 · C
     doble = sup.apuntar(HOY, {"que": "cafe", "forma": "doble", "hora": "10:00", "mg": 130}, hoy=HOY, ahora=AHORA)
     p = abrir(servidor)
     bloque = p.locator("#suplementacion")
+    bloque.locator(".sup-abrir").click()  # unit 122 (R-379): the block comes folded
     bloque.locator(".toma", has_text="Café doble").click()
     ficha = bloque.locator(".ficha-toma")
     expect(ficha.get_by_label("Hora", exact=True)).to_have_value("10:00")
@@ -83,6 +84,7 @@ def test_borrar_sin_confirmar_no_borra(servidor, abrir):  # R3 · C-283
     _, doble = _tres_tomas(servidor)
     p = abrir(servidor)
     bloque = p.locator("#suplementacion")
+    bloque.locator(".sup-abrir").click()  # unit 122 (R-379): the block comes folded
     bloque.locator(".toma", has_text="Café doble").click()
     ficha = bloque.locator(".ficha-toma")
     ficha.get_by_role("button", name="Borrar").click()

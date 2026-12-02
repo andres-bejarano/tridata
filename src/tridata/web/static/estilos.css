@@ -194,12 +194,7 @@ button.signo { min-width: 48px; font-size: 1.1rem; padding: 0 12px; }
 .barra-leyenda { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: .92rem; color: var(--suave); }
 .barra-leyenda strong { color: var(--texto); }
 .barra .aviso { margin: 8px 0 0; font-size: .9rem; }
-.otros { display: flex; gap: 8px; margin-top: 14px; }
-.otros:empty { display: none; }
-.otro { flex: 1; min-width: 0; min-height: 52px; border: 1px solid var(--borde); background: var(--fondo); border-radius: 14px; padding: 6px 4px; text-align: center; line-height: 1.2; font-weight: 400; }
-.otro span { display: block; font-size: .8rem; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.otro strong { font-size: 1.05rem; }
-.otro.objetivo, .segmentado button.objetivo { box-shadow: inset 0 -3px 0 var(--bien); }
+.segmentado button.objetivo { box-shadow: inset 0 -3px 0 var(--bien); }
 .ajustar {
   width: 100%; margin-top: 12px; min-height: 48px; border: 0; border-radius: 14px; background: var(--acento-suave); color: var(--acento);
   font-weight: 650; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 14px; font-size: 1rem;
@@ -483,14 +478,6 @@ button.cerrar-dia { margin-top: 10px; }
 .aviso-cierre p { flex: 1 1 14em; margin: 0; font-size: .95rem; }
 .aviso-cierre button { min-height: 44px; flex-shrink: 0; }
 .desglose .calibracion { margin: 6px 0 0; color: var(--suave); }
-
-/* -- unit 017: the bar of Hoy in two layers -------------------------------------------------------- */
-.barra-real { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--real); border-radius: 999px 0 0 999px; }
-.barra-leyenda-real { margin: 6px 0 0; font-size: .85rem; color: var(--suave); }
-.barra-leyenda-real .ley-hecho, .barra-leyenda-real .ley-plan { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; color: transparent; overflow: hidden; }
-.barra-leyenda-real .ley-hecho { background: var(--real); }
-.barra-leyenda-real .ley-plan { background: var(--pista); box-shadow: inset 0 0 0 1px var(--borde); }
-.barra-real-texto { margin: 6px 0 0; font-size: .92rem; color: var(--texto); }
 
 /* -- unit 017: the weight-and-deficit chart (grafica.js), in Peso and Balance ----------------------- */
 .grafica .cabeza-grafica { padding: 0 10px 6px; }
@@ -1092,3 +1079,117 @@ button.hecha[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .barra-zona-panel { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--pista); }
 .trozo-zona { display: block; min-width: 2px; background: currentColor; }
 .sin-zonas-semana { margin: 6px 0; font-size: .85rem; }
+
+/* -- unit 122 (REC-62, R-377..R-382): Nutrición › Día, «ajustar el día» and Ajustes with the look of 2026-12-02 ------
+   The tokens are unit 120's, so light and dark come for free. */
+/* the two bars: the day's objective and «Ahora, sin suponer»; the whole block opens the sheet */
+.barras { display: grid; gap: 14px; margin: 14px -6px 0; padding: 6px; border-radius: 14px; cursor: pointer; }
+.barras:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+.barras:active { background: var(--acento-suave); }
+.barras .barra { margin: 0; }
+.barra-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: .9rem; color: var(--suave); }
+.barra-cab strong { color: var(--texto); font-weight: 650; }
+.barra.pasada .barra-cab strong { color: var(--peligro); }
+.barra-pie { margin: 4px 0 0; text-align: right; font-size: .8rem; color: var(--suave); }
+.barra-cifras { white-space: nowrap; }
+.barras .barra-pista { height: 12px; }
+.barras .barra.ahora .barra-pista { height: 10px; }
+.barras .barra-pista::after { /* where the objective of this bar is (the scale is shared, so it may end before) */
+  content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--meta, 100%) - 2px); width: 2px; background: var(--texto); opacity: .35;
+}
+.barra.ahora .barra-relleno { background: var(--lima); }
+.barra.ahora.pasada .barra-relleno { background: var(--peligro); }
+.barra-leyenda { margin: 6px 0 0; font-size: .8rem; color: var(--suave); justify-content: flex-start; }
+.barra-leyenda .ley-plan { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px;
+  background: repeating-linear-gradient(-45deg, var(--planeado) 0 3px, transparent 3px 6px); box-shadow: inset 0 0 0 1px var(--borde); }
+
+/* the sections of the day, folded: name, how many, kcal and a chevron; a tap unfolds them */
+.lista > .seccion-cab {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto 18px; align-items: center; gap: 4px 10px;
+  min-height: 56px; padding: 4px 14px; cursor: pointer;
+}
+.seccion-abrir {
+  display: flex; align-items: baseline; gap: 8px; min-width: 0; min-height: 44px; padding: 0; border: 0; border-radius: 0;
+  background: transparent; color: var(--texto); text-align: left; font-weight: 600;
+}
+.lista .seccion-nombre { font-size: 1.02rem; font-variant-caps: normal; letter-spacing: 0; color: var(--texto); }
+.seccion-cuantas { font-size: .85rem; font-weight: 400; color: var(--suave); white-space: nowrap; }
+.lista .seccion-kcal { grid-column: 3; font-family: var(--letra-cifra); font-size: 1.25rem; font-weight: 600; color: var(--texto); }
+.lista .seccion-hora { grid-column: 2; margin: 0; }
+.seccion-chev { grid-column: 4; width: 9px; height: 9px; justify-self: center; border: solid var(--suave); border-width: 0 2px 2px 0;
+  transform: rotate(45deg) translate(-2px, -2px); transition: transform .15s; }
+.seccion-abrir[aria-expanded="true"] ~ .seccion-chev { transform: rotate(-135deg) translate(-2px, -2px); }
+.seccion-abrir:not([aria-expanded]) ~ .seccion-chev { visibility: hidden; }
+.lista .seccion-vacia, .lista .seccion-cab .editor-hora { grid-column: 1 / -1; }
+.lista > .seccion-cab.destino .seccion-nombre, .lista > .seccion-cab.destino .seccion-kcal { color: var(--acento); }
+
+/* a food: the name on top, under it small its quantity and where it comes from, the kcal on the right */
+.lista > .fila { min-height: 56px; padding: 8px 14px; }
+.lista > .fila .que .detalle { display: block; margin-top: 1px; font-size: .85rem; color: var(--suave); }
+.lista > .fila .detalle .marca { display: inline; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; font-size: inherit; color: inherit; vertical-align: baseline; }
+.lista > .fila .detalle .marca.alerta { color: var(--alerta); font-weight: 600; }
+.lista > .fila .detalle > * + *::before { content: " · "; color: var(--suave); font-weight: 400; }
+.lista > .fila .kcal { font-family: var(--letra-cifra); font-size: 1.25rem; font-weight: 600; }
+
+/* the supplements, folded like the sections */
+.suplementacion .sup-abrir {
+  width: 100%; min-height: 44px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--texto);
+  text-align: left; font-weight: 600; align-items: baseline; justify-content: flex-start;
+}
+.sup-abrir .sup-titulo { font-size: 1.02rem; font-variant-caps: normal; letter-spacing: 0; color: var(--texto); }
+.sup-cuantas { font-size: .85rem; font-weight: 400; color: var(--suave); }
+.sup-abrir .sup-resumen { margin-left: auto; font-size: .9rem; font-weight: 500; color: var(--suave); }
+
+/* the balance in plain words */
+.cierre .cierre-balance { font-size: 1rem; font-weight: 500; }
+.cierre .cierre-balance strong { font-family: var(--letra-cifra); font-size: 1.5rem; font-weight: 700; margin-left: 4px; }
+.cierre .cierre-nota { margin: -2px 0 4px; font-size: .8rem; }
+.cierre .cierre-semana { font-size: .95rem; }
+.cierre .cierre-semana strong { font-weight: 700; }
+
+/* «ajustar el día», top to bottom */
+#hoja .desglose .linea span:first-child { min-width: 0; }
+#hoja .desglose .linea.total { border-top: 2px solid var(--texto); margin-top: 2px; font-size: 1.02rem; }
+#hoja .objetivo-kcal { font-weight: 600; }
+.niveles-queda button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 52px; line-height: 1.15; }
+.niveles-queda .nivel-queda { font-size: .78rem; font-weight: 500; color: var(--suave); white-space: nowrap; }
+.plegable-hoja { display: block; }
+.plegable-hoja > summary {
+  list-style: none; display: flex; align-items: center; min-height: 44px; font-weight: 600; cursor: pointer;
+}
+.plegable-hoja > summary::-webkit-details-marker { display: none; }
+.plegable-hoja > summary::after { content: "›"; margin-left: auto; font-size: 1.3rem; color: var(--suave); transition: transform .15s; }
+.plegable-hoja[open] > summary::after { transform: rotate(90deg); }
+.como-texto p { margin: 4px 0; font-size: .92rem; }
+#bloque-garmin { display: flex; }
+
+/* Ajustes: the header with the app's illustration, the switch and the groups with a coloured icon */
+.cabecera-ajustes {
+  display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 14px; align-items: center; margin: 0 0 12px;
+  padding: 16px; border-radius: 22px; background: #0b1b33; color: #ffffff;
+}
+.cabecera-ajustes img { width: 72px; height: 72px; border-radius: 18px; object-fit: cover; }
+.cabecera-texto { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cabecera-nombre { font-family: var(--letra-cifra); font-size: 1.6rem; font-weight: 700; line-height: 1; }
+.cabecera-datos { font-size: .85rem; color: #c9d4e5; }
+.cabecera-carrera { align-self: flex-start; padding: 3px 10px; border-radius: 999px; background: #c6f432; color: #0b1b33; font-size: .8rem; font-weight: 600; }
+.ajustes h2 { justify-content: flex-start; align-items: center; gap: 10px; margin: 20px 4px 8px; font-size: .82rem; font-weight: 600;
+  color: var(--suave); text-transform: uppercase; letter-spacing: .08em; }
+.icono-grupo {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 9px;
+  background: #c5ccd8; color: #0b1b33; font-size: .7rem; font-weight: 700; letter-spacing: 0; text-transform: none;
+}
+.icono-grupo::before { content: attr(data-ini); }
+.icono-grupo.pantalla { background: #c5ccd8; }
+.icono-grupo.perfil { background: #9be7b0; }
+.icono-grupo.plan { background: #c6f432; }
+.icono-grupo.pulso { background: #ff9aa2; }
+.icono-grupo.carreras { background: #9db8ff; }
+.icono-grupo.calendario { background: #7fddf0; }
+.icono-grupo.strava { background: #ffc48a; }
+.icono-grupo.coach { background: #ffe27a; }
+.icono-grupo.conexion { background: #c9b6ff; }
+.ajustes .grupo { border-radius: 18px; }
+.ajustes .ajuste { min-height: 56px; }
+.ajuste.interruptor[aria-checked="true"] .pulsador { background: var(--acento); border-color: var(--acento); }
+.ajuste.interruptor[aria-checked="true"] .pulsador::after { background: #ffffff; }

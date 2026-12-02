@@ -109,6 +109,7 @@ def test_cambiar_y_borrar_un_gel_con_confirmacion(servidor, abrir):  # R5 · C-4
     sup, gel = _cafe_gel_sal(servidor)
     p = abrir(servidor)
     bloque = p.locator("#suplementacion")
+    bloque.locator(".sup-abrir").click()  # unit 122 (R-379): the block comes folded
     bloque.locator(".toma", has_text="Gel cola de prueba").click()
     ficha = bloque.locator(".ficha-toma")
     expect(ficha.get_by_label("mg de cafeína por unidad", exact=True)).to_have_value("100")

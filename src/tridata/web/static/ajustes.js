@@ -17,6 +17,9 @@
 // Unit 120 (REC-61, R-370): «Pantalla › Tema oscuro», a switch that turns the whole app black at once and leaves it in
 // localStorage (`tridata.tema`, a preference of this phone, like `tridata.nivel-que-miras`): the <head> of each page
 // reads it before painting. Without it, light.
+// Unit 122 (REC-62, R-382): the look of the mockup — a header with the app's illustration and Andrés's data (age, height,
+// last weight from /api/peso, the next race with the days left), the theme switch first and each group with a coloured
+// icon. Every setting of before is still here and works the same.
 
 import { avisoPropuesta } from "./fitness.js";
 
@@ -48,6 +51,7 @@ let hoyISO = null;
 let abierto = null; // key of the setting whose change card is open
 let carreraAbierta = null; // id of the race being changed, or "nueva"
 let preguntaLimite = null; // { desde } while the healthy-limit question is shown
+let ultimoPeso = null; // unit 122: the last weight written down (kg), for the header
 const PULSO = "pulso"; // `abierto` when the «Pulso y zonas» card is open (unit 031)
 // unit 096: the sports with zones of their own, and the key each one saves
 const DEPORTES = { carrera: { nombre: "Carrera", clave: "zonas_fc" }, bici: { nombre: "Bici", clave: "zonas_fc_bici" },
@@ -451,7 +455,34 @@ function planDeHoy(plan) {
   return `Hoy: ${plan.objetivo_pct === 0 ? "mantenimiento, 0 %" : pct(plan.objetivo_pct, true)}${motivo} · ${limite}.`;
 }
 
+// Unit 122 (R-382): «38 años · 1,78 m · 71,4 kg» and «Maratón de Valencia en 4 días» (what is known of it).
+const metros = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function pintarCabecera() {
+  const edad = vista.vigentes.edad?.valor;
+  const altura = vista.vigentes.altura_cm?.valor;
+  const datos = [];
+  if (edad !== null && edad !== undefined) datos.push(`${numero.format(edad)} años`);
+  if (altura !== null && altura !== undefined) datos.push(`${metros.format(altura / 100)} m`);
+  if (ultimoPeso !== null) datos.push(`${kilos.format(ultimoPeso)} kg`);
+  $("cabecera-datos").textContent = datos.length ? datos.join(" · ") : "Pon tu edad y tu altura en Perfil";
+  const dias = (iso) => Math.round((new Date(`${iso}T12:00:00`) - new Date(`${hoyISO}T12:00:00`)) / 86_400_000);
+  const proxima = vista.carreras.filter((c) => c.fecha >= hoyISO).sort((a, b) => a.fecha.localeCompare(b.fecha))[0];
+  $("cabecera-carrera").hidden = !proxima;
+  if (!proxima) return;
+  const n = dias(proxima.fecha);
+  $("cabecera-carrera").textContent = n === 0 ? `${proxima.nombre} hoy` : n === 1 ? `${proxima.nombre} mañana`
+    : `${proxima.nombre} en ${n} días`;
+}
+
+async function cargarPeso() {
+  const { ok, datos } = await api(`/api/peso?hasta=${hoyISO}`);
+  if (!ok || !datos.pesos.length) return;
+  ultimoPeso = [...datos.pesos].sort((a, b) => a.dia.localeCompare(b.dia)).at(-1).kg;
+  pintarCabecera();
+}
+
 function pintar() {
+  pintarCabecera();
   for (const seccion of ["perfil", "plan"]) {
     $(seccion).replaceChildren(...DATOS.filter((d) => d.seccion === seccion).flatMap(filaDato));
   }
@@ -470,6 +501,7 @@ async function cargar() {
   vista = datos;
   hoyISO = datos.fecha;
   pintar();
+  cargarPeso(); // unit 122: the header
   cargarCalendario(); // unit 043
   cargarStrava(); // unit 102
   cargarCoach(); // unit 080

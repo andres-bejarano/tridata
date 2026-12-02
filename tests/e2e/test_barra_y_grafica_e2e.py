@@ -44,7 +44,7 @@ def _etiquetas_legibles(grafica) -> list[str]:
 # -- R10, R11: the bar in two layers ------------------------------------------------------------------
 
 @pytest.mark.parametrize("oscuro", [False, True], ids=["claro", "oscuro"])
-def test_barra_de_dos_capas(arrancar, abrir, capturar, oscuro):  # R10, R11 · R-23
+def test_barra_de_dos_capas(arrancar, abrir, capturar, oscuro):  # R10, R11 · R-23 (unit 122, R-377: two bars)
     servidor = arrancar({"limite_saludable_pct": 25})
     servidor.hoy_con_garmin(6000, 400)
     servidor.apuntar("Comida", HOY, None, 1000)
@@ -52,48 +52,59 @@ def test_barra_de_dos_capas(arrancar, abrir, capturar, oscuro):  # R10, R11 · R
     servidor.store.save_daily_stats(DailyStats(stat_date=AYER, steps=10000, total_calories=2550))
     p = abrir(servidor, oscuro=oscuro)
     expect(p.locator("#queda-cifra")).to_contain_text("1.160")
-    real = p.locator("#barra-real")
-    expect(real).to_be_visible()
+    # unit 122: what is done now is its own bar under the day's, on the same scale (the day's objective, 2.160)
+    ahora = p.locator("#barra-ahora")
+    expect(ahora).to_be_visible()
+    expect(p.locator("#barra-ahora-titulo")).to_have_text("Ahora, sin suponer · A 656 kcal")
+    expect(p.locator("#barra-ahora-cifras")).to_have_text("objetivo con lo hecho: 1.656 kcal")
     pista = p.locator("#barra-pista").bounding_box()
-    ancho = real.bounding_box()["width"] / pista["width"]
-    assert abs(ancho - 1656 / 2160) < 0.01, ancho
     comido = p.locator("#barra-relleno").bounding_box()["width"] / pista["width"]
     assert abs(comido - 1000 / 2160) < 0.01, comido
-    expect(p.locator("#barra-real-texto")).to_have_text(
-        "Con lo hecho ahora: te quedan 656 kcal de tu objetivo (−10 %) · 6.000 de 10.000 pasos · natación prevista 400 kcal aún no está "
-        "en Garmin")
-    expect(p.locator("#barra-leyenda-real")).to_be_visible()
+    pista_ahora = ahora.locator(".barra-pista")
+    meta = pista_ahora.evaluate("(e) => parseFloat(getComputedStyle(e).getPropertyValue('--meta'))")
+    assert abs(meta / 100 - 1656 / 2160) < 0.01, meta
+    comido_ahora = p.locator("#barra-ahora-relleno").bounding_box()["width"] / pista_ahora.bounding_box()["width"]
+    assert abs(comido_ahora - 1000 / 2160) < 0.01, comido_ahora
+    # the steps done and the planned swim not yet in Garmin are said in «ajustar el día», one line each
+    desglose = p.locator("#desglose")
+    expect(desglose).to_contain_text("Pasos hechos · 6.000")
+    expect(desglose).to_contain_text("Pasos supuestos · 4.000")
+    expect(desglose).to_contain_text("Entreno previsto · Natación (40 min)")
     _sin_scroll(p, "hoy-dos-capas")
     p.locator("#queda").scroll_into_view_if_needed()
     capturar(p, "hoy-dos-capas" + ("-oscuro" if oscuro else ""))
 
     p.locator("#anterior").click()
     expect(p.locator("#titulo")).to_have_text("Ayer")
-    expect(real).to_be_hidden()
-    expect(p.locator("#barra-real-texto")).to_have_text("Con el gasto real de Garmin.")
+    expect(ahora).to_be_hidden()  # closed with Garmin: one bar, and the balance says it is the real expenditure
+    expect(p.locator("#cierre-balance-nota")).to_have_text("con el gasto real de Garmin")
     if not oscuro:
         capturar(p, "ayer-una-capa")
     p.locator("#siguiente").click()
+    expect(p.locator("#titulo")).to_have_text("Hoy")  # unit 122: painted before tapping again
     p.locator("#siguiente").click()
     expect(p.locator("#titulo")).to_have_text("Mañana")
-    expect(real).to_be_hidden()
-    expect(p.locator("#barra-real-texto")).to_be_hidden()
+    expect(ahora).to_be_hidden()
+    expect(p.locator("#barra")).to_be_visible()
 
 
-@pytest.mark.parametrize(("porcentaje", "dicho"), [(-15, "−15 %"), (0, "mantenimiento")])
-def test_con_lo_hecho_dice_contra_que_objetivo(arrancar, abrir, porcentaje, dicho):  # unit 033: R1, R2 · R-23
+@pytest.mark.parametrize(("porcentaje", "pasado"), [(-15, "1.436"), (0, "1.160")])
+def test_con_lo_hecho_dice_contra_que_objetivo(arrancar, abrir, porcentaje, pasado):  # unit 033: R1, R2 · R-23
     servidor = arrancar()
     servidor.hoy_con_garmin(6000, 400)
     servidor.objetivos.cambiar(HOY, porcentaje=porcentaje)
     servidor.apuntar("Comida", HOY, None, 3000)
     p = abrir(servidor)
-    texto = p.locator("#barra-real-texto")
-    expect(texto).to_have_text(re.compile(
-        rf"^Con lo hecho ahora: te has pasado [\d.]+ kcal de tu objetivo \({re.escape(dicho)}\) · 6\.000 de 10\.000 pasos · "))
+    texto = p.locator("#barra-ahora-titulo")
+    # done now 1.840 kcal (basal 1.600 + 6.000 steps) with the day's objective: 3.000 eaten are past it
+    expect(texto).to_have_text(f"Ahora, sin suponer · {pasado} kcal por encima")
     antes = texto.text_content()
-    otro = p.locator("#otros button").first  # look at another level: the line keeps the day's objective
+    p.locator("#barras").click()
+    otro = p.locator("#segmentado button[aria-pressed='false']").first  # another level: the bar keeps the day's
+    cifra = p.locator("#queda-cifra").text_content()
     otro.click()
-    expect(p.locator("#queda-cifra")).not_to_have_text(otro.text_content() or "")
+    p.locator("#cerrar-hoja").click()
+    expect(p.locator("#queda-cifra")).not_to_have_text(cifra)
     expect(texto).to_have_text(antes)
 
 
@@ -106,9 +117,9 @@ def test_barra_pasos_incompletos(arrancar, abrir):  # R11 · R-26
                                              name="Carrera", duration_seconds=1800, calories=400, avg_cadence=170)])
     servidor.apuntar("Comida", HOY, None, 1000)
     p = abrir(servidor)
-    expect(p.locator("#barra-real-texto")).to_contain_text(
-        "los pasos de Garmin de hoy están incompletos: lo hecho no cuenta pasos")
-    expect(p.locator("#barra-real-texto")).to_contain_text("te quedan 800 kcal")  # 2,000 × 0.9 − 1,000
+    expect(p.locator("#barra-ahora-titulo")).to_have_text("Ahora, sin suponer · A 800 kcal")  # 2,000 × 0.9 − 1,000
+    expect(p.locator("#gasto-avisos")).to_contain_text(
+        "os pasos de Garmin de hoy están incompletos: lo hecho no cuenta pasos")
 
 
 # -- R12: the chart, readable -------------------------------------------------------------------------

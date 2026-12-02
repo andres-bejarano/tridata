@@ -43,6 +43,12 @@
 // Unit 112 (R-343, S-116, C-436, C-437): a food marked as dessert stays in its section, under a «Postre» part at the
 // end of it (its kcal add up in the section as always); the change card has the box «Postre», which saves only that
 // (POST /api/alimento/N/postre) and closes the card. Dragging a dessert to another section keeps the mark there.
+// Unit 122 (REC-62, R-377..R-381): «Objetivo del día» with two bars, the day's and «Ahora, sin suponer» (the objective
+// with only what is done, `barra.real` of /api/dia), with no paragraph and no other levels under them; tapping them
+// opens the sheet, which reads top to bottom (the expenditure as a sum, the objective, the planned training, the levels
+// with what is left in each, and folded «Cómo se calcula»). Each section of the day comes folded with how many things
+// and its kcal (a tap opens it; the section of the food being changed or just added opens by itself); the balance reads
+// «Balance de hoy −64 kcal (−2 %)» and «Media de la semana …»; a food is a row with its quantity and origin small.
 
 import { pintarBalance } from "./balance.js";
 import { buscador, cajaElegida, cargarGuardado, leerOrigen, textoReceta } from "./buscador.js";
@@ -63,6 +69,9 @@ const fechaLarga = new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "num
 const signo = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + numero.format(Math.abs(n));
 const etiquetaNivel = (n) => (n === 0 ? "Mantenimiento" : `${signo(n)} %`);
 const conSignoKcal = (n) => (Math.round(n) < 0 ? `−${kcalEnteras(-n)}` : kcalEnteras(Math.max(n, 0)));
+// unit 122: −2 → «−2», −16.66 → «−16,7» (the % of the balance, as the server words it)
+const pctConSigno = (p) => (p === null || p === undefined ? "—"
+  : (p > 0 ? "+" : p < 0 ? "−" : "") + new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 }).format(Math.abs(p)));
 const signoKcal = (n) => (Math.round(n) > 0 ? "+" : Math.round(n) < 0 ? "−" : "") + kcalEnteras(Math.abs(n));
 const MINUTO_MS = 60_000; // unit 016 (R3): how often the day is asked again while it is in sight
 // unit 080: four tabs (Hoy · Nutrición · Fitness · Ajustes, the last one its own page); Nutrición has three parts,
@@ -91,6 +100,8 @@ let eligiendoSeccion = false; // unit 035: «Añadir sección» open: false · "
 let arrastre = null; // unit 035: { a, fila, asa, fantasma, destino, dy, puntero } while a row is dragged
 let diaTrasArrastre = null; // a day that came while dragging: painted when the drag ends
 let horaEditando = null; // unit 082: { clave, fecha, nodo } of the section whose hour is being changed
+let seccionesAbiertas = new Set(); // unit 122 (R-379): the sections unfolded on this screen (all folded on opening)
+let idsConocidos = null; // unit 122: the foods of the day on screen already painted (a new one opens its section)
 
 function el(etiqueta, props = {}, ...hijos) {
   const nodo = document.createElement(etiqueta);
@@ -212,7 +223,10 @@ function pintarDia(dia) {
     cargarDia(hoyISO);
     return;
   }
-  if (dia.fecha !== diaVisto) { editando = null; anadiendo = false; seccionesNuevas = new Set(); eligiendoSeccion = false; }
+  if (dia.fecha !== diaVisto) {
+    editando = null; anadiendo = false; seccionesNuevas = new Set(); eligiendoSeccion = false;
+    seccionesAbiertas = new Set(); idsConocidos = null; // unit 122: another day comes folded
+  }
   diaVisto = dia.fecha;
   ultimoDia = dia;
   // unit 018 (R12): until a day is painted ◀ ▶ have no day to move from; then the page says which one it shows
@@ -223,7 +237,7 @@ function pintarDia(dia) {
   if (pestanaActual() === "dia") document.title = `TriData · ${nombreDelDia(dia.fecha)}`;
   $("fecha").textContent = deFecha(dia.fecha);
   $("ir-hoy").hidden = esHoy;
-  $("t-comido-dia").textContent = esHoy ? "Tu día" : mayuscula(deFecha(dia.fecha));
+  $("t-comido-dia").textContent = esHoy ? "Comidas" : `Comidas del ${deFecha(dia.fecha)}`;
   $("vacio").textContent = esHoy ? "Aún no has apuntado nada hoy." : `No hay nada apuntado el ${deFecha(dia.fecha)}.`;
   $("total").textContent = `${kcalEnteras(dia.total_kcal)} kcal comidas`;
   const previstos = previstosDe(dia).length; // unit 047: several planned trainings
@@ -259,12 +273,25 @@ function pintarCierre(dia, esHoy) {
   $("cerrar-dia").hidden = futuro || !c || c.estado !== "abierto" || dia.alimentos.length === 0;
   if (futuro || !c) return;
   $("cierre").dataset.estado = c.espera_motivo ? "espera" : c.estado;
+  // unit 122 (R-380): the state only once the food is closed («Abierto» said nothing); the balance in plain words
   $("cierre-estado").textContent = c.texto;
-  $("cierre-balance").textContent = c.balance_texto;
-  $("cierre-balance").hidden = c.estado === "abierto" && dia.alimentos.length === 0; // nothing yet: no balance
+  $("cierre-estado").parentElement.hidden = c.estado === "abierto";
+  const vacio = c.estado === "abierto" && dia.alimentos.length === 0; // nothing yet: no balance
+  const cual = esHoy && c.estado === "abierto" ? "Balance de hoy" : "Balance del día";
+  $("cierre-balance").replaceChildren(`${cual} `,
+    el("strong", { textContent: `${signoKcal(c.balance_kcal)} kcal (${pctConSigno(c.balance_pct)} %)` }));
+  $("cierre-balance").hidden = vacio;
   $("cierre-balance").title = c.espera_motivo ?? "";
-  $("cierre-semana").textContent = c.semana.dias ? c.semana.texto : "";
-  $("cierre-semana").hidden = !c.semana.dias;
+  $("cierre-balance-nota").textContent = c.estado === "cerrado_garmin" ? "con el gasto real de Garmin"
+    : c.estado === "comida_cerrada" ? "provisional, según el gasto estimado" : "según el gasto estimado";
+  $("cierre-balance-nota").hidden = vacio;
+  const s = c.semana;
+  $("cierre-semana").replaceChildren(...(s.dias ? ["Media de la semana ",
+    el("strong", { textContent: `${signoKcal(s.balance_medio_kcal)} kcal/día` }),
+    ` (${s.dias} ${s.dias === 1 ? "día" : "días"})`] : []));
+  $("cierre-semana").title = s.dias ? `${pctConSigno(s.balance_pct)} % de media` : "";
+  $("cierre-semana").hidden = !s.dias;
+  $("cierre").hidden = vacio && !s.dias && c.rastro.length === 0;
   $("cierre-rastro").replaceChildren(...c.rastro.map((r) => el("p", {
     textContent: `Garmin lo corrigió el ${r.fecha.slice(0, 10)}: gasto ${kcalEnteras(r.gasto_antes)} → `
       + `${kcalEnteras(r.gasto_despues)} kcal; balance ${signoKcal(r.balance_antes)} → ${signoKcal(r.balance_despues)}`,
@@ -316,13 +343,6 @@ function pintarTarjeta(dia) {
   $("queda").classList.toggle("pasado", pasado);
   $("nivel-activo").textContent = n === 0 ? "Mantenimiento" : `Nivel ${signo(n)} %`;
   $("queda-objetivo").hidden = !m.objetivo;
-  $("otros").replaceChildren(...dia.margenes.filter((x) => x.nivel !== n).map((x) => {
-    const boton = el("button", { type: "button", className: `otro${x.objetivo ? " objetivo" : ""}`,
-      title: x.objetivo ? "Objetivo del día" : "" },
-    el("span", { textContent: etiquetaNivel(x.nivel) }), el("strong", { className: "num", textContent: conSignoKcal(x.kcal) }));
-    boton.addEventListener("click", () => mirar(x.nivel));
-    return boton;
-  }));
 }
 
 // Unit 013 (R-8): kcal without a quantity that are not an estimate count, marked «kcal a mano».
@@ -367,7 +387,9 @@ function kcalPor100(inicial, alCalcular, alEscribir = () => {}) {
 function filaAlimento(a) {
   if (a.id === editando) return fichaConservada(`cambio:${a.id}`, () => fichaCambio(a));
   const planeado = a.estado === "planeado";
-  const detalle = el("span", { className: a.cantidad === null ? "sin-cantidad" : "" }, a.cantidad === null ? "" : cantidad(a));
+  // unit 122 (R-381): the name on top, under it small the quantity and where it comes from («53 g · de tu ingrediente …»)
+  const detalle = el("span", { className: `detalle${a.cantidad === null ? " sin-cantidad" : ""}` },
+    ...(a.cantidad === null ? [] : [el("span", { className: "cant", textContent: cantidad(a) })]));
   if (a.estimado) detalle.append(el("i", { className: "marca", textContent: "estimado" }));
   if (a.provisional) detalle.append(el("i", { className: "marca", textContent: "provisional" }));
   if (a.origen) detalle.append(el("i", { className: "marca origen", textContent: leerOrigen(a.origen) }));
@@ -385,6 +407,7 @@ function filaAlimento(a) {
   asa.addEventListener("click", (evento) => evento.stopPropagation()); // the handle never opens the card (R8)
   asa.addEventListener("pointerdown", (evento) => empezarArrastre(evento, a, fila, asa));
   fila.prepend(asa);
+  fila.hidden = !seccionesAbiertas.has(a.seccion ?? ""); // unit 122 (R-379): only in an unfolded section
   if (planeado && a.dia <= hoyISO) { // a later day cannot be eaten yet (R3 of 004)
     const comido = el("button", { type: "button", className: "btn-comido", textContent: "Comido" });
     comido.addEventListener("click", (evento) => { evento.stopPropagation(); marcarComido(a, comido); });
@@ -412,6 +435,11 @@ function pintarLista(dia) {
   // each, the foods in the order they were logged
   const de = (clave) => dia.alimentos.filter((a) => (a.seccion ?? "") === clave).sort((x, y) => x.id - y.id);
   const conAlgo = new Set(dia.alimentos.map((a) => a.seccion ?? ""));
+  // unit 122 (R-379): the section of the food being changed, and of one that was not there before, unfolds by itself
+  for (const a of dia.alimentos) {
+    if (a.id === editando || (idsConocidos && !idsConocidos.has(a.id))) seccionesAbiertas.add(a.seccion ?? "");
+  }
+  idsConocidos = new Set(dia.alimentos.map((a) => a.id));
   for (const clave of conAlgo) seccionesNuevas.delete(clave); // once it has a food, emptying it removes it
   const visibles = [...SECCIONES.map(([clave]) => clave), ""].filter((c) => conAlgo.has(c) || seccionesNuevas.has(c));
   for (const clave of visibles) {
@@ -419,6 +447,7 @@ function pintarLista(dia) {
     const postres = alimentos.filter((a) => a.postre); // unit 112: the dessert, apart at the end of its section
     nodos.push(cabeceraSeccion(clave, alimentos), ...alimentos.filter((a) => !a.postre).map(filaAlimento));
     if (postres.length) nodos.push(cabeceraPostre(clave), ...postres.map(filaAlimento));
+    if (postres.length) nodos[nodos.length - postres.length - 1].hidden = !seccionesAbiertas.has(clave);
   }
   nodos.push(pieSecciones(SECCIONES.filter(([clave]) => !visibles.includes(clave))));
   nodos.push(el("div", { id: "con-planeado", className: "total", hidden: true }));
@@ -447,15 +476,29 @@ function cabeceraPostre(clave) {
 }
 
 // The name of a section and its eaten kcal (the ones that count, as the total: never the planned or a pending one).
+// Unit 122 (R-379): it folds and unfolds its foods; folded it says how many things it has («7 cosas»).
 function cabeceraSeccion(clave, alimentos) {
   const suma = alimentos.filter((a) => a.estado !== "planeado" && !a.pendiente_cantidad && a.kcal !== null)
     .reduce((total, a) => total + a.kcal, 0);
-  const cabecera = el("div", { className: "seccion-cab" },
+  const abierta = seccionesAbiertas.has(clave);
+  const n = alimentos.length;
+  const abrir = el("button", { type: "button", className: "seccion-abrir" },
     el("span", { className: "seccion-nombre", textContent: NOMBRE_SECCION[clave] }),
-    el("span", { className: "seccion-kcal num", textContent: `${kcalEnteras(suma)} kcal` }));
+    el("span", { className: "seccion-cuantas", textContent: n ? `${n} ${n === 1 ? "cosa" : "cosas"}` : "" }));
+  if (n) abrir.setAttribute("aria-expanded", String(abierta)); // an empty section has nothing to fold
+  const cabecera = el("div", { className: "seccion-cab" }, abrir,
+    el("span", { className: "seccion-kcal num", textContent: `${kcalEnteras(suma)} kcal` }),
+    el("span", { className: "seccion-chev", ariaHidden: "true" }));
   cabecera.dataset.seccion = clave;
-  if (clave) cabecera.querySelector(".seccion-nombre").after(...horaSeccion(clave)); // unit 082: «Sin sección», none
+  if (clave) abrir.after(...horaSeccion(clave)); // unit 082: «Sin sección», none
   if (!alimentos.length) cabecera.append(el("span", { className: "seccion-vacia", textContent: "Arrastra aquí un alimento" }));
+  // the whole header folds and unfolds, but its hour (a button of its own, or its editor) does what it did
+  cabecera.addEventListener("click", (evento) => {
+    if (!n || evento.target.closest(".seccion-hora, .editor-hora")) return;
+    if (seccionesAbiertas.has(clave)) seccionesAbiertas.delete(clave);
+    else seccionesAbiertas.add(clave);
+    pintarLista(ultimoDia);
+  });
   return cabecera;
 }
 
@@ -596,6 +639,7 @@ async function soltarArrastre(evento) {
     mensaje(`No se ha podido mover: ${a.nombre}. ${datos.error ?? ""}`.trim(), "error");
     return;
   }
+  seccionesAbiertas.add(destino); // unit 122: it lands in sight
   if (datos.dia.fecha === diaVisto) pintarDia(datos.dia);
 }
 
@@ -624,62 +668,57 @@ function textoObjetivo(o, gasto) {
 
 // -- unit 008: bar, breakdown, Garmin and today's controls -----------------------
 
-function pintarBarra(dia) {
-  const b = dia.barra;
-  $("barra").classList.toggle("pasada", b.pasado_kcal > 0);
-  const lim = b.limite;
-  // the scale reaches the objective and, if further, the healthy-limit mark (R-23, C-39)
-  const escala = Math.max(b.objetivo_kcal, lim ? lim.kcal : 0, 1);
-  const comido = Math.min(b.comido_kcal / escala * 100, 100);
-  $("barra-relleno").style.width = `${comido}%`;
-  const planeado = dia.planeado_kcal > 0 ? Math.min(dia.planeado_kcal / escala * 100, 100 - comido) : 0;
-  $("barra-planeado").hidden = !(planeado > 0);
-  $("barra-planeado").style.left = `${comido}%`;
-  $("barra-planeado").style.width = `${planeado}%`;
-  $("barra-leyenda-planeado").hidden = !(dia.planeado_kcal > 0);
-  $("barra-pct").textContent = `${b.pct} %`;
-  $("barra-quedan").textContent = `comido · ${kcalEnteras(b.comido_kcal)} de ${kcalEnteras(b.objetivo_kcal)}`;
-  $("barra").title = `${dia.objetivo.texto} ${mayuscula(b.texto)}.`;
-  $("barra-limite").hidden = !lim;
-  if (lim) {
-    $("barra-limite").style.left = `calc(${lim.kcal / escala * 100}% - 2px)`;
-    $("barra-limite").title = `límite saludable ${numero.format(lim.pct)} % (${kcal(lim.kcal)})`;
-  }
-  const aviso = lim && lim.aviso ? lim.aviso : "";
-  $("barra-aviso").textContent = aviso;
-  $("barra-aviso").hidden = !aviso;
-  pintarBarraReal(dia, escala);
+// Unit 122 (R-377): «A 65 kcal del objetivo» / «562 kcal por encima del objetivo» (`cola` "" for the bar of now).
+function frase(objetivo, comido, cola) {
+  const resto = Math.round(objetivo - comido);
+  return resto < 0 ? `${kcalEnteras(-resto)} kcal por encima${cola}` : `A ${kcalEnteras(resto)} kcal${cola}`;
 }
 
-// Unit 017 (R-23, asked on 2026-10-22): in the same bar, in another colour, up to the objective with what is
-// already done according to Garmin (its steps and the activities it has, no planned training); the rest of
-// the track up to the big number is what depends on the plan. One layer on a day closed with Garmin or to come.
-function pintarBarraReal(dia, escala) {
-  const r = dia.barra.real;
-  $("barra-real").hidden = !r;
-  $("barra-leyenda-real").hidden = !r;
-  const texto = $("barra-real-texto");
-  if (!r) {
-    texto.textContent = dia.gasto.origen === "garmin" ? "Con el gasto real de Garmin." : "";
-    texto.hidden = !texto.textContent;
-    return;
+// The title of a bar: «Objetivo del día · A 65 kcal del objetivo», the second part stronger.
+function tituloBarra(id, nombre, texto) {
+  $(id).replaceChildren(`${nombre} · `, el("strong", { textContent: texto }));
+}
+
+// Unit 122 (R-377, R7): two bars on the same scale, each with the eaten kcal against its objective. The first is the
+// day's objective, which supposes the steps of the day and the planned training (with the planned food striped and the
+// healthy-limit mark, unit 008); the second, «Ahora, sin suponer», the objective with only what is done according to
+// Garmin (`barra.real`). A day closed with Garmin or one to come has only the first (there is no «now»).
+function pintarBarra(dia) {
+  const b = dia.barra;
+  const r = b.real;
+  const lim = b.limite;
+  // the scale reaches the objective and, if further, the healthy-limit mark (R-23, C-39) and what is eaten
+  const escala = Math.max(b.objetivo_kcal, lim ? lim.kcal : 0, b.comido_kcal, 1);
+  const ancho = (n) => `${Math.min(Math.max(n, 0) / escala * 100, 100)}%`;
+  const pasado = Math.round(b.objetivo_kcal - b.comido_kcal) < 0;
+  $("barra").classList.toggle("pasada", pasado);
+  tituloBarra("barra-titulo", "Objetivo del día", frase(b.objetivo_kcal, b.comido_kcal, " del objetivo"));
+  $("barra-cifras").textContent = `comido ${kcalEnteras(b.comido_kcal)} de ${kcalEnteras(b.objetivo_kcal)} kcal`;
+  $("barra-relleno").style.width = ancho(b.comido_kcal);
+  $("barra-pista").style.setProperty("--meta", ancho(b.objetivo_kcal));
+  const planeado = dia.planeado_kcal > 0 ? Math.min(dia.planeado_kcal, escala - b.comido_kcal) : 0;
+  $("barra-planeado").hidden = !(planeado > 0);
+  $("barra-planeado").style.left = ancho(b.comido_kcal);
+  $("barra-planeado").style.width = ancho(planeado);
+  $("barra-leyenda-planeado").hidden = !(planeado > 0);
+  $("barra").title = `${dia.objetivo.texto} Comido ${kcal(b.comido_kcal)} de ${kcal(b.objetivo_kcal)}.`;
+  $("barra-limite").hidden = !lim;
+  if (lim) {
+    $("barra-limite").style.left = `calc(${ancho(lim.kcal)} - 2px)`;
+    $("barra-limite").title = `límite saludable ${numero.format(lim.pct)} % (${kcal(lim.kcal)})`;
   }
-  $("barra-real").style.width = `${Math.min(r.objetivo_kcal / escala * 100, 100)}%`;
+  avisar("barra-aviso", lim && lim.aviso ? lim.aviso : "");
+  $("barra-ahora").hidden = !r;
+  if (!r) return;
+  const pasadoAhora = Math.round(r.objetivo_kcal - r.comido_kcal) < 0;
+  $("barra-ahora").classList.toggle("pasada", pasadoAhora);
+  tituloBarra("barra-ahora-titulo", "Ahora, sin suponer", frase(r.objetivo_kcal, r.comido_kcal, ""));
+  $("barra-ahora-cifras").textContent = `objetivo con lo hecho: ${kcalEnteras(r.objetivo_kcal)} kcal`;
+  $("barra-ahora-relleno").style.width = ancho(r.comido_kcal);
+  $("barra-ahora-relleno").parentElement.style.setProperty("--meta", ancho(r.objetivo_kcal));
   const h = r.hecho;
-  // unit 033: it compares with the day's objective, not with the level being looked at
-  const objetivo = `de tu objetivo (${dia.objetivo.porcentaje === 0 ? "mantenimiento" : etiquetaNivel(dia.objetivo.porcentaje)})`;
-  const partes = [r.pasado_kcal > 0 ? `te has pasado ${kcalEnteras(r.pasado_kcal)} kcal ${objetivo}` : `te quedan ${kcalEnteras(r.quedan_kcal)} kcal ${objetivo}`];
-  if (h.pasos_hechos !== null) partes.push(`${enteras.format(h.pasos_hechos)} de ${enteras.format(h.pasos_del_dia)} pasos`);
-  if (h.previsto_kcal > 0 && previstosDe(dia).length > 1) { // unit 047: «Natación, Bici y Carrera»
-    partes.push(`entrenos previstos (${h.previsto_nombre}) ${kcalEnteras(h.previsto_kcal)} kcal aún no están en Garmin`);
-  } else if (h.previsto_kcal > 0) {
-    const nombre = h.previsto_nombre ? `${h.previsto_nombre.charAt(0).toLowerCase()}${h.previsto_nombre.slice(1)} prevista` : "entreno previsto";
-    partes.push(`${nombre} ${kcalEnteras(h.previsto_kcal)} kcal aún no está en Garmin`);
-  }
-  if (h.aviso) partes.push(h.aviso);
-  texto.textContent = `Con lo hecho ahora: ${partes.join(" · ")}`;
-  texto.hidden = false;
-  $("barra-real").title = `con lo hecho ahora (gasto ${kcal(h.kcal)}): objetivo ${kcal(r.objetivo_kcal)}`;
+  const pasos = h.pasos_hechos === null ? "" : `, ${enteras.format(h.pasos_hechos)} pasos`;
+  $("barra-ahora").title = `Lo hecho ahora (gasto ${kcal(h.kcal)}${pasos}): objetivo ${kcal(r.objetivo_kcal)}.${h.aviso ? ` ${mayuscula(h.aviso)}.` : ""}`;
 }
 
 // Unit 047: the planned trainings of the day (a breakdown from before has only `previsto`).
@@ -690,38 +729,65 @@ function previstosDe(dia) {
 }
 
 function linea(etiqueta, valor) {
-  return el("div", { className: "linea" }, el("span", { textContent: etiqueta }), el("span", { textContent: valor }));
+  return el("div", { className: "linea" }, el("span", { textContent: etiqueta }), el("span", { className: "num", textContent: valor }));
 }
 
+// Unit 122 (R-378): the expenditure of the day as a sum, one line per part with its kcal — basal, steps done, steps
+// supposed, each training done, each planned — and the total (on a day closed with Garmin, the estimate and the real
+// one). How each part is computed goes folded in «Cómo se calcula».
 function pintarDesglose(dia) {
   const g = dia.gasto;
   const d = g.desglose;
-  if (!d) { $("desglose").replaceChildren(); return; }
+  const avisos = [...g.avisos];
+  const hecho = dia.barra.real ? dia.barra.real.hecho : null;
+  if (hecho && hecho.aviso && !avisos.some((a) => a.toLowerCase() === hecho.aviso.toLowerCase())) avisos.push(mayuscula(hecho.aviso));
+  $("gasto-avisos").replaceChildren(...avisos.map((a) => el("p", { className: "aviso", textContent: a })));
+  if (!d) { $("desglose").replaceChildren(); pintarComo(dia); return; }
   const deBasal = dia.peso && dia.peso.basal && dia.peso.basal.origen === "peso" ? "Basal (con tu peso)" : "Basal";
   const lineas = [linea(deBasal, kcalEnteras(d.basal_kcal))];
-  const pasos = d.pasos_hechos === null
-    ? `${numero.format(g.pasos)} pasos supuestos`
-    : `${numero.format(d.pasos_hechos)} hechos + ${numero.format(d.pasos_supuestos)} supuestos`;
-  lineas.push(linea(`Pasos: ${pasos} × ${porPaso.format(d.kcal_por_paso)} kcal`, kcalEnteras(d.pasos_kcal)));
-  for (const h of d.entreno_hecho) lineas.push(linea(`Hecho: ${h.nombre} (${numero.format(h.minutos)} min)${h.sin_kcal ? " · sin kcal" : ""}`, kcalEnteras(h.kcal)));
-  for (const p of previstosDe(dia)) lineas.push(linea(`Previsto: ${p.nombre ?? "entreno"} (${numero.format(p.minutos)} min)`, kcalEnteras(p.kcal)));
+  if (d.pasos_hechos === null) {
+    lineas.push(linea(`Pasos supuestos · ${enteras.format(g.pasos)}`, kcalEnteras(d.pasos_kcal)));
+  } else {
+    const hechos = d.pasos_hechos * d.kcal_por_paso;
+    lineas.push(linea(`Pasos hechos · ${enteras.format(d.pasos_hechos)}`, kcalEnteras(hechos)));
+    if (d.pasos_supuestos > 0) lineas.push(linea(`Pasos supuestos · ${enteras.format(d.pasos_supuestos)}`, kcalEnteras(d.pasos_kcal - hechos)));
+  }
+  for (const h of d.entreno_hecho) lineas.push(linea(`Entreno hecho · ${h.nombre} (${numero.format(h.minutos)} min)${h.sin_kcal ? " · sin kcal" : ""}`, kcalEnteras(h.kcal)));
+  for (const p of previstosDe(dia)) lineas.push(linea(`Entreno previsto · ${p.nombre ?? "entreno"} (${numero.format(p.minutos)} min)`, kcalEnteras(p.kcal)));
   if (g.origen === "garmin") { // unit 014: the day closed with Garmin counts the real one
-    lineas.push(linea("Estimado", kcalEnteras(g.estimado_kcal)));
+    const estimado = linea("Estimado", kcalEnteras(g.estimado_kcal));
+    estimado.classList.add("suma");
     const real = linea("Real de Garmin", kcalEnteras(g.real_kcal));
-    real.classList.add("suma");
-    lineas.push(real);
+    real.classList.add("suma", "total");
+    lineas.push(estimado, real);
   } else {
     const total = linea("Total", kcalEnteras(g.kcal));
-    total.classList.add("suma");
+    total.classList.add("suma", "total");
     lineas.push(total);
   }
-  lineas.push(el("p", { className: "suave", textContent: mayuscula(g.garmin.texto) }));
-  for (const a of g.avisos) lineas.push(el("p", { className: "aviso", textContent: a }));
+  $("desglose").replaceChildren(...lineas);
+  pintarComo(dia);
+}
+
+// Unit 122 (R-378): «Cómo se calcula», folded at the end of the sheet: the basal formula, the steps × the kcal per step
+// (calibrated with Garmin or not), what Garmin brought and the explanation of the expenditure (unit 008).
+function pintarComo(dia) {
+  const g = dia.gasto;
+  const d = g.desglose;
+  const basal = dia.peso && dia.peso.basal;
+  const partes = [];
+  if (basal && basal.explicacion) partes.push(el("p", {}, el("strong", { textContent: "Basal: " }), basal.explicacion));
+  if (d) {
+    partes.push(el("p", {}, el("strong", { textContent: "Pasos: " }),
+      `${enteras.format(g.pasos)} pasos × ${porPaso.format(d.kcal_por_paso)} kcal por paso`));
+  }
   if (g.calibracion) {
-    lineas.push(el("p", { className: g.calibracion.descartada_motivo ? "aviso" : "calibracion" },
+    partes.push(el("p", { className: g.calibracion.descartada_motivo ? "aviso" : "calibracion" },
       el("strong", { textContent: "Kcal por paso: " }), g.calibracion.texto));
   }
-  $("desglose").replaceChildren(...lineas);
+  partes.push(el("p", { className: "suave", textContent: mayuscula(g.garmin.texto) }));
+  $("como-texto").replaceChildren(...partes);
+  $("gasto").textContent = `${g.origen === "garmin" ? "Gasto" : "Gasto estimado"} ${kcal(g.kcal)}: ${g.explicacion}.`;
 }
 
 const avisar = (id, texto) => { $(id).textContent = texto; $(id).hidden = !texto; };
@@ -736,7 +802,6 @@ function pintarHoja(dia, esHoy) {
   $("hoja-titulo").textContent = esHoy ? "Ajustes de hoy" : `Ajustes del ${deFecha(dia.fecha)}`;
   $("gasto-titulo").textContent = esHoy ? "Gasto de hoy" : "Gasto del día";
   $("gasto-total").textContent = `${kcalEnteras(dia.gasto.kcal)} kcal`;
-  $("gasto").textContent = `${dia.gasto.origen === "garmin" ? "Gasto" : "Gasto estimado"} ${kcal(dia.gasto.kcal)}: ${dia.gasto.explicacion}.`;
   pintarDesglose(dia);
   pintarSegmentado(dia);
   for (const id of ["abrir-niveles", "objetivo-hoy", "previsto"]) $(id).hidden = !ajustable;
@@ -749,7 +814,7 @@ function pintarHoja(dia, esHoy) {
   const o = dia.objetivo;
   const cual = o.porcentaje === 0 ? "Mantenimiento" : `${signo(o.porcentaje)} %`;
   $("objetivo-valor").textContent = `${cual} · ${o.origen === "dia" ? (esHoy ? "hoy" : "del día") : o.origen === "plan" ? "plan" : "sin plan"}`;
-  $("objetivo-kcal").textContent = `${kcalEnteras(o.kcal)} kcal de ${kcalEnteras(dia.gasto.kcal)} de gasto.`;
+  $("objetivo-kcal").textContent = `${kcalEnteras(o.kcal)} kcal de ${kcalEnteras(dia.gasto.kcal)} de gasto`;
   // the server words it for today (margen.py); another day says «del día» (unit 034, R5)
   $("objetivo-actual").textContent = esHoy ? o.texto : o.texto.replace(/^Objetivo de hoy/, "Objetivo del día");
   const dicho = textoObjetivo(dia.objetivo_dia, dia.gasto);
@@ -816,12 +881,16 @@ async function abrirEditorPrevisto(editor, p, posicion) {
   actividad.append(...otras.map(opcionReciente));
 }
 
-// «Nivel que miras» in the sheet: the levels as a selector, the same effect as the card buttons.
+// «Niveles» in the sheet: the levels as a selector, each with what is left in it (unit 122, R-378); tapping one looks at
+// it in the card, the same as the buttons that were under the bar.
 function pintarSegmentado(dia) {
   const n = nivelMirado(dia);
   $("segmentado").replaceChildren(...dia.margenes.map((m) => {
+    const resto = Math.round(m.kcal);
     const boton = el("button", { type: "button", className: m.objetivo ? "objetivo" : "",
-      textContent: m.nivel === 0 ? "Mant." : `${signo(m.nivel)} %`, title: m.objetivo ? "Objetivo del día" : "" });
+      title: m.objetivo ? "Objetivo del día" : "" },
+    el("span", { className: "nivel-nombre", textContent: m.nivel === 0 ? "Mant." : `${signo(m.nivel)} %` }),
+    el("small", { className: "nivel-queda num", textContent: resto < 0 ? `+${kcalEnteras(-resto)} kcal` : `a ${kcalEnteras(resto)} kcal` }));
     boton.setAttribute("aria-pressed", String(m.nivel === n));
     boton.addEventListener("click", () => mirar(m.nivel));
     return boton;
@@ -1207,7 +1276,13 @@ window.addEventListener("storage", (evento) => { if (evento.key === "tridata.tem
 
 function enlazarHoja() {
   const hoja = $("hoja");
-  $("abrir-hoja").addEventListener("click", () => { if (!hoja.open) hoja.showModal(); });
+  const abrir = () => { if (!hoja.open) hoja.showModal(); };
+  $("abrir-hoja").addEventListener("click", abrir);
+  // unit 122 (R-378): tapping the two bars opens it too
+  $("barras").addEventListener("click", abrir);
+  $("barras").addEventListener("keydown", (evento) => {
+    if (evento.key === "Enter" || evento.key === " ") { evento.preventDefault(); abrir(); }
+  });
   $("cerrar-hoja").addEventListener("click", () => hoja.close());
   // a tap outside the sheet lands on the <dialog> itself (its backdrop): it closes
   hoja.addEventListener("click", (evento) => { if (evento.target === hoja) hoja.close(); });

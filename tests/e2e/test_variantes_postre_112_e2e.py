@@ -96,6 +96,7 @@ def test_marcar_postre_lo_pasa_al_final_de_la_cena_y_el_total_no_cambia(servidor
     expect(cena).to_have_text("317 kcal")
     cifra = p.locator("#queda-cifra").text_content()
     expect(p.locator("#lista-dia .postre-cab")).to_have_count(0)
+    p.locator("#lista-dia .seccion-cab[data-seccion='cena'] .seccion-abrir").click()  # unit 122 (R-379): folded
     _fila(p, "yogur de prueba").click()
     tarjeta = p.locator("#lista-dia .tarjeta")
     casilla = tarjeta.get_by_role("checkbox", name="Postre")

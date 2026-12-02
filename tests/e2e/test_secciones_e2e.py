@@ -48,8 +48,18 @@ def _cuentas(p) -> tuple:
             p.locator("#con-planeado").text_content(), _textos(p.locator("#otros .otro")))
 
 
+def _desplegar(p) -> None:
+    """Unit 122 (R-379): the sections of the day come folded; unfold them all, as Andrés taps them."""
+    plegadas = p.locator("#lista-dia .seccion-abrir[aria-expanded='false']")
+    for _ in range(plegadas.count()):  # each tap repaints the list: always the first one still folded
+        plegadas.first.click()
+    expect(plegadas).to_have_count(0)
+
+
 def _arrastrar(p, nombre: str, destino, *, durante=None) -> None:
-    """Drags the row `nombre` from its handle ⠿ to `destino` with a finger; `durante(p)` runs before lifting it."""
+    """Drags the row `nombre` from its handle ⠿ to `destino` with a finger; `durante(p)` runs before lifting it.
+    Unit 122: the sections are unfolded first (they come folded), so the row is in sight."""
+    _desplegar(p)
     asa = _fila(p, nombre).locator(".asa")
     asa.scroll_into_view_if_needed()
     a, d = asa.bounding_box(), destino.bounding_box()
@@ -201,6 +211,7 @@ def test_tocar_la_fila_abre_la_ficha_y_comido_sigue(servidor, abrir):  # R8
     servidor.registro.mover_seccion(3, "cena")  # the planned salmon
     p = abrir(servidor)
     expect(p.locator("#queda-cifra")).not_to_have_text("—")
+    _desplegar(p)  # unit 122 (R-379)
     p.locator("#lista-dia .fila .asa").first.tap()  # the handle does not open anything
     expect(p.locator("#lista-dia .tarjeta")).to_have_count(0)
     _fila(p, "Avena").locator(".que").tap()

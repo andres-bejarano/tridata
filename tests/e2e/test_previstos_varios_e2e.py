@@ -72,8 +72,8 @@ def test_tres_entrenos_previstos_en_la_hoja(servidor, abrir, capturar):  # R1, R
         expect(filas.nth(i).get_by_role("button", name="Cambiar")).to_be_visible()
         expect(filas.nth(i).get_by_role("button", name="Ya hecho")).to_be_visible()
     _gasto_es(p, gasto + 310 + 540 + 330)
-    for texto in ("Previsto: Natación técnica (40 min)", "Previsto: Bici de prueba (60 min)",
-                  "Previsto: Carrera de prueba (30 min)"):
+    for texto in ("Entreno previsto · Natación técnica (40 min)", "Entreno previsto · Bici de prueba (60 min)",
+                  "Entreno previsto · Carrera de prueba (30 min)"):  # unit 122 (R-378): one line per part
         expect(p.locator("#desglose")).to_contain_text(texto)
     expect(p.locator("#ajustar-resumen")).to_contain_text("3 entrenos")
     capturar(p, "047-tres-previstos", completa=True)

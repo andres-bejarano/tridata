@@ -1,5 +1,7 @@
 <p align="center"><sub><b>English</b> · <a href="README.es.md">Español</a></sub></p>
 
+<p align="center"><img src="src/tridata/web/static/icono-app-192.png" width="120" alt="TriData icon"></p>
+
 <h1 align="center">TriData</h1>
 
 <p align="center">

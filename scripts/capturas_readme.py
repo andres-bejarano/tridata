@@ -217,16 +217,6 @@ PANTALLAS = (  # (file, how to get there, dark theme)
 )
 
 
-ICONO_NEUTRO = (
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#1F5BDF"/>'
-    '<text x="32" y="41" font-family="sans-serif" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">'
-    'TD</text></svg>')
-
-
-def _icono_neutro(ruta) -> None:
-    ruta.fulfill(status=200, content_type="image/svg+xml", body=ICONO_NEUTRO)
-
-
 def capturar(navegador, servidor, conftest, nombre: str, ir, oscuro: bool, salida: Path) -> tuple[int, float]:
     """Photographs one screen at the first scale whose PNG fits under `LIMITE`; returns (bytes, scale)."""
     destino = salida / f"{nombre}.png"
@@ -242,7 +232,6 @@ def capturar(navegador, servidor, conftest, nombre: str, ir, oscuro: bool, salid
             p.clock.install(time=conftest.RELOJ_DEL_MOVIL)
             if oscuro:
                 p.add_init_script(f"try {{ localStorage.setItem('{CLAVE_TEMA}', 'oscuro'); }} catch (e) {{}}")
-            p.route("**/icono-app*", _icono_neutro)  # the app's icon is a personal photo: never in a screenshot
             p.url_base = servidor.url
             arriba = ir(p)
             p.evaluate("(s) => window.scrollTo(0, s ? document.querySelector(s).getBoundingClientRect().top"

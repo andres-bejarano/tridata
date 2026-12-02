@@ -33,3 +33,12 @@ def test_dos_bloques_distintos_seguidos_no_se_agrupan():
 def test_la_tira_sigue_teniendo_un_tramo_por_bloque():
     bloques = ["20' a 5:00-6:00", "8' a 4:00", "2'", "8' a 4:00", "2'", "8' a 4:00", "20' a 5:00-6:00"]
     assert len(lectura(bloques)["tira"]) == len(bloques)
+
+
+def test_calentamiento_y_vuelta_iguales_con_un_trabajo_en_medio_no_se_agrupan():  # revisión 133, hueco 1
+    for bloques in (["15' a 5:30", "40' a 4:30", "15' a 5:30"], ["10 km a 5:00", "2 km a 4:00", "10 km a 5:00"]):
+        assert _textos(bloques) == bloques
+
+
+def test_dos_pares_sin_rec_si_se_agrupan():
+    assert _textos(["8' a 4:00", "2'", "8' a 4:00", "2'"]) == ["2 × 8' a 4:00 (2')"]

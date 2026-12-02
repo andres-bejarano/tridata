@@ -394,9 +394,13 @@ function segundosDe(tiempo) {
 // bug 133: «✅ 36:14 (3:38/km). En 2025, mismo circuito: 38:44 (3:54)» → {tiempo: "36:14", resto: "(3:38/km). En 2025…"}:
 // only the time goes to the right column, the rest small under the name, so a long result never squeezes the name
 function partirResultado(c) {
-  const texto = c.estado.startsWith("✅") ? String(c.resultado?.tiempo ?? c.estado.slice(1)).trim() : "";
-  const m = texto.match(/^(\d{1,2}(?::\d{2}){1,2})\s*[.·,]?\s*(.*)$/s);
-  return m ? { tiempo: m[1], resto: m[2].trim() } : { tiempo: texto, resto: "" };
+  const partir = (texto) => {
+    const m = String(texto ?? "").trim().match(/^(\d{1,2}(?::\d{2}){1,2})\s*[.·,]?\s*(.*)$/s);
+    return m ? { tiempo: m[1], resto: m[2].trim() } : { tiempo: String(texto ?? "").trim(), resto: "" };
+  };
+  if (!c.estado.startsWith("✅")) return { tiempo: "", resto: "" };
+  const delEstado = partir(c.estado.slice(1));  // the rest («(3:38/km). En 2025…») always from the written result
+  return { tiempo: c.resultado?.tiempo ? partir(c.resultado.tiempo).tiempo : delEstado.tiempo, resto: delEstado.resto };
 }
 
 // the right of a race: its result (✓), the days to it (★ for the main one), or its state

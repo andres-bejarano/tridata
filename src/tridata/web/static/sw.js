@@ -7,16 +7,17 @@
 // change it when the list below changes (v11: unit 032, the chat; v12: unit 035, the sections of the day; v13:
 // unit 040, plan.js; v14: unit 080, the app without the paid AI: the queue, the dictation, the cards and the chat
 // are gone, and the new version makes the phone let go of the old cache and its pages; v15: unit 082, suplementacion.js)
-// unit 120 keeps v19: tests/test_recetas_comodas.py (unit 118) pins it; the list below changed, so the phone installs
-// this worker again and `addAll` puts the letters in that same cache (nothing left the list: nothing to purge)
-const VERSION = "tridata-cascaron-v19";  // unit 118: the illustrated icon, under new names
+// unit 120 kept v19 (the letters went into that same cache); unit 121 moves to v20: the maskable icon with margin
+// (new name), and every piece is fetched skipping the browser's HTTP cache so no old CSS sneaks into a new worker
+const VERSION = "tridata-cascaron-v20";  // unit 121: the Android icon with margin
 const CASCARON = [
   "/", "/static/app.js", "/static/estilos.css",
   // unit 010: the Peso tab, the settings page and the home-screen icon
   "/static/peso.js", "/ajustes", "/static/ajustes.js", "/static/manifest.json",
   // unit 118: the illustrated icon, with new names so no cache keeps the photo of the 084
   "/static/icono-app-32.png", "/static/icono-app-180.png", "/static/icono-app-192.png", "/static/icono-app-512.png",
-  "/static/icono-app-maskable-512.png",
+  // unit 121: the maskable icon at 64 % on its blurred background (Android only shows the central 66.7 %)
+  "/static/icono-app-maskable-64-512.png",
   // unit 011: the Recetas tab
   "/static/recetas.js",
   // unit 017: the Balance tab and the weight-and-deficit chart
@@ -41,7 +42,10 @@ const CASCARON = [
 const ESPERA_RED_MS = 4000; // a PC that is off over Tailscale may hang instead of failing
 
 self.addEventListener("install", (evento) => {
-  evento.waitUntil(caches.open(VERSION).then((cache) => cache.addAll(CASCARON)).then(() => self.skipWaiting()));
+  // unit 121: `reload` skips the browser's HTTP cache, so a new worker never stores an old estilos.css
+  evento.waitUntil(caches.open(VERSION)
+    .then((cache) => cache.addAll(CASCARON.map((ruta) => new Request(ruta, { cache: "reload" }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (evento) => {
@@ -60,7 +64,9 @@ function conEspera(promesa, ms) {
 async function redPrimero(peticion, ruta) {
   const cache = await caches.open(VERSION);
   try {
-    const respuesta = await conEspera(fetch(peticion), ESPERA_RED_MS);
+    // unit 121: `no-cache` revalidates with the server (a cheap 304 with the ETag) instead of trusting a stale copy;
+    // by its URL, because a navigation Request (/, /ajustes) cannot be copied with options (TypeError)
+    const respuesta = await conEspera(fetch(peticion.url, { cache: "no-cache" }), ESPERA_RED_MS);
     if (respuesta.ok) await cache.put(ruta, respuesta.clone());
     return respuesta;
   } catch (error) {

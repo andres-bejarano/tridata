@@ -159,7 +159,7 @@ def test_las_herramientas_explican_geles_y_sal(mundo):  # R6 · R-322, S-108
         assert palabra in toma, palabra
     producto = tools["guardar_producto_suplemento"]
     assert not producto.annotations.read_only_hint
-    assert "«sí»" in producto.description and "Andrés" in producto.description and "Hecho" in producto.description
+    assert "«sí»" in producto.description and "athlete" in producto.description and "Hecho" in producto.description
     assert set(producto.input_schema["required"]) == {"papel", "nombre", "tipo"}
 
 

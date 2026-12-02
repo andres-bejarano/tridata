@@ -95,9 +95,12 @@ def test_hoy_y_fitness_dan_la_misma_frescura(web):  # R8
 
 def test_la_pagina_trae_fitness(web):  # R1-R4 · the client
     html = web.cliente.get("/").text
-    for id_ in ("fitness-carga", "fitness-grafica", "fitness-ultima", "fitness-detalle", "fitness-recuperacion",
-                "fitness-pulso"):
+    # unit 123 (R-383): Tu forma, Tus semanas, the summary and Zapatillas; no last activity nor recovery any more
+    for id_ in ("fitness-carga", "fitness-grafica", "fitness-pulso", "fitness-semanas", "fitness-resumen",
+                "fitness-zapatillas"):
         assert f'id="{id_}"' in html
+    for id_ in ("fitness-ultima", "fitness-detalle", "fitness-recuperacion"):
+        assert f'id="{id_}"' not in html
     assert web.cliente.get("/static/fitness.js").status_code == 200
     assert "fitness.js" in web.cliente.get("/static/app.js").text
     assert "graficaCarga" in web.cliente.get("/static/grafica.js").text
@@ -207,4 +210,7 @@ def test_la_pagina_trae_elegir_fechas_y_comparar(web):  # R1 · the client; unit
         assert f'id="{id_}"' in html
     assert "Frente al periodo anterior" not in html and 'id="fitness-comparar-tabla"' not in html
     assert "pintarComparacion" not in web.cliente.get("/static/fitness.js").text
-    assert "Elegir fechas" in html and 'data-dias="fechas"' in html
+    # unit 123 (R-385): «desde» and «hasta» always there in «Tus semanas», and «comparar con» three ways
+    assert "Elegir fechas" not in html and 'data-dias="fechas"' not in html
+    for id_ in ("fitness-comparar-anterior", "fitness-comparar-ano"):
+        assert f'id="{id_}"' in html

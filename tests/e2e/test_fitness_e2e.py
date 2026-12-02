@@ -1,5 +1,5 @@
-"""Unit 031 in a real Chromium at 390 × 844, light and dark (E2E-4 of `ver-fitness`): Fitness with its three blocks
-(load with its 14-day chart, last activity, recovery) and where today's HR comes from; tapping the activity opens its
+"""Unit 031 in a real Chromium at 390 × 844, light and dark (E2E-4 of `ver-fitness`): Fitness (unit 123: four blocks;
+the load behind «Analizar ›», a session from its week) and where today's HR comes from; tapping the activity opens its
 laps with the zone of each one and its weather; Ajustes › «Pulso y zonas» saves and refuses a resting HR above the
 max. Uses the `conftest.py` of unit 010. Every value is invented (C-146, C-147, C-152, R6, R7).
 """
@@ -58,35 +58,31 @@ def test_recorrido_de_fitness(servidor, abrir, ir_a, capturar, oscuro):  # E2E-4
     pantalla = p.locator("section#fitness")
     expect(pantalla).to_be_visible()
 
+    # unit 123 (R-383): «Tu forma» with its three figures; its chart behind «Analizar ›»
     carga = p.locator("#fitness-carga")
     for texto in ("Forma", "Fatiga", "Frescura"):
         expect(carga).to_contain_text(texto)
+    p.locator("#fitness-analizar").click()
     expect(p.locator("#fitness-grafica svg")).to_be_visible()
     expect(p.locator("#fitness-grafica svg .linea-ctl")).to_have_count(1)
-    # unit 090: it opens in 6 weeks (the 39 days this history has); «14 días» gives the 14 bars of before
+    # unit 090: it opens in 3 months (unit 123; the 39 days this history has); «14 días» gives the 14 bars of before
     expect(p.locator("#fitness-grafica svg .barra-tsb")).to_have_count(39)
     p.locator("#fitness-rango").get_by_role("button", name="14 días").click()
     expect(p.locator("#fitness-grafica svg .barra-tsb")).to_have_count(14)
     expect(p.locator("#fitness-pulso")).to_contain_text("de tu prueba de esfuerzo de 2025-11")
-
-    ultima = p.locator("#fitness-ultima")
-    expect(ultima).to_contain_text("Carrera de prueba")
-    expect(ultima).to_contain_text("10,0 km")
-    expect(ultima).to_contain_text("50 min")
-    expect(ultima).to_contain_text("Pulso medio 147")
-    expect(ultima).to_contain_text("10 vueltas")
-
-    recuperacion = p.locator("#fitness-recuperacion")
-    expect(recuperacion).to_contain_text("Sueño")
-    expect(recuperacion).to_contain_text("7 h 0 min")
-    expect(recuperacion).to_contain_text("aún no ha llegado")  # today's resting HR (G-47)
-    expect(recuperacion).to_contain_text("media 7 días")
+    # unit 123 (R-383): no last activity nor recovery in Fitness (the recovery is in Hoy)
+    expect(p.locator("#fitness-ultima")).to_have_count(0)
+    expect(p.locator("#fitness-recuperacion")).to_have_count(0)
     _sin_scroll(p, "fitness")
     capturar(p, f"fitness{sufijo}", completa=True)
 
-    expect(p.locator("#fitness-detalle")).to_be_hidden()
-    ultima.click()
-    detalle = p.locator("#fitness-detalle")
+    # the run of yesterday, from its week (unit 123: said by what it was), opens its laps and its weather
+    p.locator(f'#fitness-grafica-semanas g.semana[data-lunes="{(HOY - timedelta(days=2)).isoformat()}"]').click()
+    fila = p.locator("#fitness-semana-lista .actividad-semana", has_text="Series")
+    expect(fila).to_contain_text("10,0 km a 5:00 /km · FC media 147")
+    expect(fila).to_contain_text("50′")
+    fila.click()
+    detalle = p.locator("#fitness-sesion")
     expect(detalle).to_be_visible()
     expect(detalle.locator(".vuelta")).to_have_count(10)
     expect(detalle.locator(".vuelta").first).to_contain_text("Z2")
@@ -176,12 +172,13 @@ def test_rango_semanas_y_como_se_calcula(servidor, abrir, ir_a, capturar, oscuro
     p = abrir(servidor, "/#dia", oscuro=oscuro)
     ir_a(p, "fitness")
 
-    # C-289: it opens in 6 weeks
+    # C-289: it opens in 3 months (unit 123, R-383; before, 6 weeks); the load behind «Analizar ›»
     rango = p.locator("#fitness-rango")
-    expect(rango.locator('button[aria-pressed="true"]')).to_have_text("6 semanas")
-    expect(p.locator("#fitness-grafica svg .barra-tsb")).to_have_count(42)
+    expect(rango.locator('button[aria-pressed="true"]')).to_have_text("3 meses")
+    p.locator("#fitness-analizar").click()
+    expect(p.locator("#fitness-grafica svg .barra-tsb")).to_have_count(91)
     semanas = p.locator("#fitness-grafica-semanas svg .semana")
-    expect(semanas).to_have_count(6)
+    expect(semanas).to_have_count(13)
     expect(p.locator("#fitness-grafica-semanas svg .semana.en-curso")).to_have_count(1)
     expect(p.locator("#fitness-grafica-semanas")).to_contain_text("en curso")
     expect(p.locator("#fitness-medida button[aria-pressed=\"true\"]")).to_have_text("Horas")
@@ -264,6 +261,9 @@ def test_semanas_de_un_deporte(servidor, abrir, ir_a, capturar, oscuro):  # E2E-
     sufijo = "-oscuro" if oscuro else "-claro"
     p = abrir(servidor, "/#dia", oscuro=oscuro)
     ir_a(p, "fitness")
+    # unit 123 (R-385): the sport is chosen in the screen of «Tus semanas»; here over 6 weeks
+    p.locator("#fitness-semanas-abrir").click()
+    p.locator("#fitness-rango").get_by_role("button", name="6 semanas").click()
     grafica = p.locator("#fitness-grafica-semanas")
     puntos = grafica.locator("svg .punto-semana")
     zonas = grafica.locator("svg .barra-zona")

@@ -74,10 +74,10 @@ def test_semana_lista_y_sesion(servidor, abrir, ir_a, capturar, oscuro):  # E2E-
     # C-298: the 5 activities (4 of the test + conftest's swim on Sunday 18), the newest on top
     filas = semana.locator(".actividad-semana")
     expect(filas).to_have_count(5)
-    expect(filas.first).to_contain_text("Natación técnica")
-    expect(filas.nth(1)).to_contain_text("Tirada larga")
+    expect(filas.first).to_contain_text("Natación")  # unit 123 (R-386): what it was
+    expect(filas.nth(1)).to_contain_text("Rodaje Z3")
     expect(filas.nth(1)).to_contain_text("16,0 km")
-    expect(filas.last).to_contain_text("Rodaje suave")
+    expect(filas.last).to_contain_text("Rodaje Z2")
     # C-300: the totals of the week, each next to the mean of the 4 before
     totales = semana.locator(".totales-semana")
     expect(totales).to_contain_text("sesiones")
@@ -87,7 +87,7 @@ def test_semana_lista_y_sesion(servidor, abrir, ir_a, capturar, oscuro):  # E2E-
     capturar(p, f"fitness-semana{sufijo}", completa=True)
 
     # C-308: a ride of the list opens its session, with its cadence (R-244)
-    filas.filter(has_text="Salida en bici").click()
+    filas.filter(has_text="Bici").click()
     sesion = p.locator("#fitness-sesion")
     expect(sesion).to_be_visible()
     expect(sesion.locator(".vuelta")).to_have_count(3)
@@ -98,7 +98,7 @@ def test_semana_lista_y_sesion(servidor, abrir, ir_a, capturar, oscuro):  # E2E-
     p.locator("#fitness-deporte").get_by_role("button", name="Correr").click()
     expect(filas).to_have_count(3)
     expect(sesion).to_be_hidden()
-    filas.filter(has_text="Series de prueba").click()
+    filas.filter(has_text="mié 14").click()
     expect(sesion.locator(".vuelta")).to_have_count(4)
     primera = sesion.locator(".vuelta").first
     expect(primera).to_contain_text("172 ppm")
@@ -168,6 +168,7 @@ def test_cada_semana_con_su_fecha_y_en_curso_aparte(servidor, abrir, ir_a, captu
     _sembrar(servidor)
     p = abrir(servidor, "/#dia", oscuro=oscuro)
     ir_a(p, "fitness")
+    p.locator("#fitness-rango").get_by_role("button", name="6 semanas").click()  # unit 123: it opens in 3 months
     grafica = p.locator("#fitness-grafica-semanas")
     expect(grafica.locator("g.semana")).to_have_count(6)
     eje = _eje(grafica)
@@ -201,6 +202,8 @@ def test_anterior_y_siguiente_entre_semanas(servidor, abrir, ir_a, capturar, osc
     _sembrar(servidor)
     p = abrir(servidor, "/#dia", oscuro=oscuro)
     ir_a(p, "fitness")
+    p.locator("#fitness-semanas-abrir").click()  # unit 123 (R-385): the sport is chosen in «Tus semanas»
+    p.locator("#fitness-rango").get_by_role("button", name="6 semanas").click()
     grafica = p.locator("#fitness-grafica-semanas")
     p.locator("#fitness-deporte").get_by_role("button", name="Bici").click()  # unit 091's filter is kept
     grafica.locator(f'g.semana[data-lunes="{LUNES.isoformat()}"]').click()
@@ -213,7 +216,7 @@ def test_anterior_y_siguiente_entre_semanas(servidor, abrir, ir_a, capturar, osc
     expect(semana.get_by_role("button", name="Cerrar")).to_be_visible()
     expect(titulo).to_have_text("Semana del 12 oct al 18 oct")
     expect(semana.locator(".actividad-semana")).to_have_count(1)
-    expect(semana.locator(".actividad-semana")).to_contain_text("Salida en bici")
+    expect(semana.locator(".actividad-semana")).to_contain_text("Bici")
     elegida = grafica.locator("g.semana.elegida")
     semana.scroll_into_view_if_needed()
     capturar(p, f"fitness-semana-anterior-siguiente{'-oscuro' if oscuro else '-claro'}", completa=True)
@@ -225,7 +228,7 @@ def test_anterior_y_siguiente_entre_semanas(servidor, abrir, ir_a, capturar, osc
     expect(semana.locator(".totales-semana")).to_contain_text("sesiones")
     siguiente.click()
     expect(titulo).to_have_text("Semana del 12 oct al 18 oct")
-    expect(semana.locator(".actividad-semana")).to_contain_text("Salida en bici")
+    expect(semana.locator(".actividad-semana")).to_contain_text("Bici")
     siguiente.click()  # the week in course: the last one, «›» off
     expect(titulo).to_contain_text("en curso")
     expect(elegida).to_have_attribute("data-lunes", (LUNES + timedelta(weeks=1)).isoformat())

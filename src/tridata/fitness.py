@@ -34,6 +34,12 @@
   `fitness` takes a second period (`otro`, its «hasta» may be after today, and then the first one's too) and answers
   it as `otro: {periodo, semanas, historial_desde}`, both periods with the weeks only up to the one in course; the
   table of this period against the one before (unit 097, `comparar`) is gone (R-264).
+- Unit 123 (REC-63, R-386): each activity of `actividades_semana` also carries `nombre_contenido` and `linea`, what it
+  was: with a session of the plan in course that day and of its sport, its title and its blocks («Umbral 2×5′» ·
+  «15′ calentar · 2×5′ a 4:05 · 15′ soltar»); without one, a type deduced (Rodaje Z2, Tirada larga, Series, Natación,
+  Bici, Fuerza) and «10,2 km a 5:12 /km · FC media 141». Never Garmin's name (`nombre` is still there, for the detail).
+  A race written down that day (plan or Ajustes, of a compatible sport) is said by its name and «42,2 km en 3:05:12 a
+  4:23 /km»; one Garmin marks as a race without one written down, «Carrera».
 
 Every Garmin datum carries its state, as in `hoy.py` (G-47, never an invented 0): `ok`, `no_ha_llegado` (not given
 yet) or `incompleto` (given half-done: a resting HR of a day whose totals Garmin cached before finishing it, or a
@@ -41,6 +47,7 @@ night of sleep without its score yet).
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from datetime import date, timedelta
 from typing import Any
@@ -506,6 +513,222 @@ def _cifras(semana: dict[str, Any], deporte: str, sesiones: int) -> dict[str, An
     return {"horas": t["horas"], "km": t["km"], "carga": t["carga"], "sesiones": sesiones}
 
 
+# -- Unit 123 (REC-63, R-386): each activity of a week said by what it was, never by Garmin's name ------------------
+
+_SESION_A_SEMANA = {"carrera": "correr", "bici": "bici", "natacion": "nadar", "gimnasio": "fuerza"}
+NOMBRE_DEPORTE = {"bici": "Bici", "nadar": "Natación", "fuerza": "Fuerza"}
+TIRADA_KM = 18.0  # a run of 18 km or more (or 100 min) is a long run
+TIRADA_S = 100 * 60
+SERIES_PCT = 0.2  # a run with a fifth of its time with HR in Z4–Z5 was series
+_RITMO_BLOQUE = str.maketrans({"'": "′", "’": "′", "´": "′", '"': "″", "”": "″"})
+
+
+def _sesiones_del_plan(store: DataStore, dias: set[str]) -> dict[str, list[dict[str, Any]]]:
+    """The sessions of the plan in course on each of `dias` (ISO), in their order, with the sport of «Tus semanas»
+    they are (`_deporte_sesion` of `hoy.py`: the one saved or read from the title; a rest day, none). Read only: a base
+    without plans (no `plan_sesion` yet) has none, and nothing is created."""
+    import sqlite3
+
+    from .hoy import _deporte_sesion
+    from .plan import Planes
+
+    conn = sqlite3.connect(store.db_path)
+    try:
+        hay = conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'plan_sesion'").fetchone()
+    finally:
+        conn.close()
+    if not hay or not dias:
+        return {}
+    planes = Planes(store.db_path)
+    resultado: dict[str, list[dict[str, Any]]] = {}
+    for dia in sorted(dias):
+        fecha = date.fromisoformat(dia)
+        ident = planes.en_curso(fecha)
+        if ident is None:
+            continue
+        for s in planes.sesiones_garmin(ident, fecha, fecha):
+            clave = _deporte_sesion(s)
+            if clave is not None:
+                resultado.setdefault(dia, []).append({**s, "deporte_semana": _SESION_A_SEMANA[clave]})
+    return resultado
+
+
+def _bloques_dichos(bloques: list[Any]) -> str:
+    """«15′ calentar · 2×5′ a 4:05 · 15′ soltar»: each block as written, without what goes between brackets (the
+    recovery) nor a heart-rate figure (G-59), with the marks of minutes and seconds."""
+    from .calendario.sincronizar import _sin_pulso
+
+    dichos = []
+    for b in bloques:
+        texto = re.sub(r"\([^()]*\)", " ", str(b))
+        texto = re.sub(r"(\d)\s*[xX×]\s*(\d)", r"\1×\2", _sin_pulso(texto)).translate(_RITMO_BLOQUE)
+        texto = " ".join(texto.split()).strip(" ,;·-")
+        if texto:
+            dichos.append(texto)
+    return " · ".join(dichos)
+
+
+def _coma1(valor: float) -> str:
+    return f"{valor:.1f}".replace(".", ",")
+
+
+def _mmss_texto(segundos: float) -> str:
+    s = round(segundos)
+    return f"{s // 60}:{s % 60:02d}"
+
+
+def _linea_hecha(a: dict, deporte: str) -> str:
+    """What it was, from Garmin's figures: «10,2 km a 5:12 /km · FC media 141» (a ride in km/h, a swim in metres and
+    /100 m, strength only its HR). What Garmin did not give is left out."""
+    metros, segundos = float(a.get("distance_meters") or 0), float(a.get("duration_seconds") or 0)
+    partes = []
+    if metros and deporte == "nadar":
+        partes.append(f"{metros:,.0f} m".replace(",", ".") + (f" a {_mmss_texto(segundos / metros * 100)} /100 m"
+                                                               if segundos else ""))
+    elif metros and deporte == "bici":
+        partes.append(f"{_coma1(metros / 1000)} km" + (f" a {_coma1(metros / segundos * 3.6)} km/h" if segundos else ""))
+    elif metros and deporte != "fuerza":
+        partes.append(f"{_coma1(metros / 1000)} km" + (f" a {_mmss_texto(segundos / metros * 1000)} /km"
+                                                       if segundos else ""))
+    if a.get("avg_hr"):
+        partes.append(f"FC media {round(a['avg_hr'])}")
+    return " · ".join(partes)
+
+
+def _tipo_deducido(store: DataStore, historial: HistorialFC | None, a: dict, deporte: str) -> str:
+    """Without a session of the plan: a long run, series, «Rodaje Z2» (the zone where most of its time went, with the
+    zones of its sport that day, as «Tus semanas» counts them) or the sport."""
+    if deporte != "correr":
+        return NOMBRE_DEPORTE.get(deporte) or _deporte(a.get("activity_type"))
+    km, segundos = float(a.get("distance_meters") or 0) / 1000, float(a.get("duration_seconds") or 0)
+    if km >= TIRADA_KM or segundos >= TIRADA_S:
+        return "Tirada larga"
+    dia = date.fromisoformat(a["activity_date"])
+    pulso = historial.vigente(dia) if historial is not None else None
+    limites = zonas_sesion(pulso, a.get("activity_type"))[0]
+    zonas = _zonas_de(a, store.get_laps(a["activity_id"]), store.leer_detalle(a["activity_id"]), limites)
+    con_pulso = {k: v for k, v in zonas.items() if k != "sin_pulso" and v > 0}
+    total = sum(con_pulso.values())
+    if not total:
+        return "Rodaje"
+    if (con_pulso.get("z4", 0) + con_pulso.get("z5", 0)) / total >= SERIES_PCT:
+        return "Series"
+    return f"Rodaje {max(con_pulso, key=lambda k: con_pulso[k]).upper()}"
+
+
+def _carreras_apuntadas(store: DataStore, dias: set[str]) -> dict[str, list[str]]:
+    """The races written down for each of `dias` (ISO): those of every plan (`plan_carrera`) and those of Ajustes
+    (`carrera`), without repeating a name. Read only: a table that does not exist yet has none."""
+    import sqlite3
+
+    resultado: dict[str, list[str]] = {}
+    if not dias:
+        return resultado
+    marcas = ",".join("?" * len(dias))
+    conn = sqlite3.connect(store.db_path)
+    try:
+        tablas = {f[0] for f in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        for tabla in ("plan_carrera", "carrera"):
+            if tabla not in tablas:
+                continue
+            filas = conn.execute(f"SELECT fecha, nombre FROM {tabla} WHERE fecha IN ({marcas}) "  # noqa: S608
+                                 "ORDER BY fecha, rowid", sorted(dias)).fetchall()
+            for fecha, nombre in filas:
+                nombres = resultado.setdefault(fecha, [])
+                if nombre and nombre.strip().lower() not in (n.lower() for n in nombres):
+                    nombres.append(nombre.strip())
+    finally:
+        conn.close()
+    return resultado
+
+
+def _de_la_carrera(nombre: str, delas: list[dict]) -> list[dict]:
+    """The activities of its day that ARE the race `nombre`, as Plan reads its result (`plan.semanas._de_garmin`):
+    a race on foot, the longest run; a triathlon, the multisport (or the swim, ride and run of the day); else the
+    longest of the sports with a race."""
+    from .plan.semanas import _A_PIE, _CORRER, _RESISTENCIA, _TIPOS, _TRIATLON, MULTIDEPORTE, _metros, _plano
+
+    plano = _plano(nombre)
+    if _TRIATLON.search(plano) and not _CORRER.search(plano):
+        multi = [a for a in delas if a.get("activity_type") in MULTIDEPORTE]
+        return [max(multi, key=_metros)] if multi else [a for a in delas if a.get("activity_type") in _RESISTENCIA]
+    tipos = _TIPOS["carrera"] if _A_PIE.search(plano) else _RESISTENCIA + MULTIDEPORTE
+    candidatas = [a for a in delas if a.get("activity_type") in tipos]
+    return [max(candidatas, key=_metros)] if candidatas else []
+
+
+def _tiempo_carrera(segundos: float) -> str:
+    """«3:05:12», or «40:00» under one hour."""
+    s = round(segundos)
+    return f"{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60}:{s % 60:02d}"
+
+
+def _linea_carrera(a: dict, deporte: str) -> str:
+    """A race: its distance, its time and its pace (or speed) — «42,2 km en 3:05:12 a 4:23 /km · FC media 160»."""
+    metros, segundos = float(a.get("distance_meters") or 0), float(a.get("duration_seconds") or 0)
+    if not metros or not segundos:
+        return _linea_hecha(a, deporte)
+    if deporte == "nadar":
+        partes = [f"{metros:,.0f} m".replace(",", ".") + f" en {_tiempo_carrera(segundos)}"
+                  f" a {_mmss_texto(segundos / metros * 100)} /100 m"]
+    elif deporte == "bici":
+        partes = [f"{_coma1(metros / 1000)} km en {_tiempo_carrera(segundos)} a {_coma1(metros / segundos * 3.6)} km/h"]
+    else:
+        partes = [f"{_coma1(metros / 1000)} km en {_tiempo_carrera(segundos)}"
+                  f" a {_mmss_texto(segundos / metros * 1000)} /km"]
+    if a.get("avg_hr"):
+        partes.append(f"FC media {round(a['avg_hr'])}")
+    return " · ".join(partes)
+
+
+def _carreras_de(store: DataStore, actividades: list[dict]) -> dict[str, str]:
+    """`{activity_id: name}` of the activities that were a race written down that day (plan or Ajustes); Garmin's
+    races (`event_type` «race») without one written down, «Carrera»."""
+    dias = {a["activity_date"] for a in actividades}
+    apuntadas = _carreras_apuntadas(store, dias)
+    resultado: dict[str, str] = {}
+    for dia, nombres in apuntadas.items():
+        delas = [a for a in actividades if a["activity_date"] == dia]
+        for nombre in nombres:
+            for a in _de_la_carrera(nombre, delas):
+                resultado.setdefault(a["activity_id"], nombre)
+    for a in actividades:
+        if a.get("event_type") == "race":
+            resultado.setdefault(a["activity_id"], "Carrera")
+    return resultado
+
+
+def _contenidos(store: DataStore, historial: HistorialFC | None, actividades: list[dict]) -> dict[str, dict[str, str]]:
+    """R-386 (C-486, C-487): `{activity_id: {nombre_contenido, linea}}`. An activity paired with a session of the plan
+    in course that day and of its sport (the first of the day with the first session, in their order) is its title and
+    its blocks; any other, its type deduced and what it was. A race (written down in the plan or in Ajustes that day,
+    or marked so by Garmin) is said by its name, or «Carrera», with its distance, time and pace."""
+    sesiones = _sesiones_del_plan(store, {a["activity_date"] for a in actividades})
+    pareja: dict[str, dict[str, Any]] = {}
+    por_dia: dict[tuple[str, str], list[dict]] = {}
+    for a in sorted(actividades, key=lambda a: (a.get("start_time_local") or "", a["activity_id"])):
+        por_dia.setdefault((a["activity_date"], deporte_semana(a)), []).append(a)
+    for (dia, deporte), lista in por_dia.items():
+        delas = [s for s in sesiones.get(dia, []) if s["deporte_semana"] == deporte]
+        for a, s in zip(lista, delas, strict=False):
+            pareja[a["activity_id"]] = s
+    carreras = _carreras_de(store, actividades)  # a race day: the race wins over the session of the plan
+    resultado = {}
+    for a in actividades:
+        deporte, sesion = deporte_semana(a), pareja.get(a["activity_id"])
+        if a["activity_id"] in carreras:
+            resultado[a["activity_id"]] = {"nombre_contenido": carreras[a["activity_id"]],
+                                           "linea": _linea_carrera(a, deporte)}
+        elif sesion is not None:
+            nombre = " ".join(str(sesion["titulo"]).translate(_RITMO_BLOQUE).split())
+            resultado[a["activity_id"]] = {"nombre_contenido": nombre, "linea": _bloques_dichos(sesion["bloques"])
+                                           or _linea_hecha(a, deporte)}
+        else:
+            resultado[a["activity_id"]] = {"nombre_contenido": _tipo_deducido(store, historial, a, deporte),
+                                           "linea": _linea_hecha(a, deporte)}
+    return resultado
+
+
 def actividades_semana(store: DataStore | None, historial: HistorialFC | None, lunes: date, deporte: str,
                        hoy: date) -> dict[str, Any]:
     """Unit 093 (R-239, R-240, R-243): `{lunes, domingo, en_curso, deporte, actividades, totales, media,
@@ -533,8 +756,10 @@ def actividades_semana(store: DataStore | None, historial: HistorialFC | None, l
 
     de_esta = [a for a in delas if a["activity_date"] >= lunes.isoformat()]
     de_esta.sort(key=lambda a: (a["activity_date"], a.get("start_time_local") or "", a["activity_id"]), reverse=True)
+    contenidos = _contenidos(store, historial, de_esta) if store is not None else {}
     return {"lunes": esta["lunes"], "domingo": esta["domingo"], "en_curso": esta["en_curso"], "deporte": deporte,
-            "actividades": [_resumen(store, historial, a) for a in de_esta] if store is not None else [],
+            "actividades": [{**_resumen(store, historial, a), **contenidos[a["activity_id"]]} for a in de_esta]
+            if store is not None else [],
             "totales": _cifras(esta, deporte, sesiones[esta["lunes"]]), "media": media,
             "semanas_media": len(con_historia)}
 

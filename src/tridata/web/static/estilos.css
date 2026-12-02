@@ -733,11 +733,12 @@ button.candidato { min-height: 48px; text-align: left; padding: 8px 12px; white-
 .n-vuelta { width: 22px; color: var(--suave); text-align: right; flex: none; }
 .datos-vuelta { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .zona-vuelta { flex: none; min-width: 34px; text-align: center; border-radius: 999px; padding: 2px 8px; background: var(--pista); font-weight: 650; }
-.zona-vuelta.z1 { background: var(--pista); }
-.zona-vuelta.z2 { background: var(--acento-suave); color: var(--acento); }
-.zona-vuelta.z3 { background: var(--ico-fijo); color: var(--bien); }
-.zona-vuelta.z4 { background: var(--alerta-fondo); color: var(--alerta); }
-.zona-vuelta.z5 { background: var(--peligro); color: var(--tarjeta); }
+/* unit 123 (R-384): the lap pills in the colours of the zones (the watch's) */
+.zona-vuelta.z1 { background: var(--zona-1); color: #0b1b33; }
+.zona-vuelta.z2 { background: var(--zona-2); color: #0b1b33; }
+.zona-vuelta.z3 { background: var(--zona-3); color: #0b1b33; }
+.zona-vuelta.z4 { background: var(--zona-4); color: #0b1b33; }
+.zona-vuelta.z5 { background: var(--zona-5); color: #fff; }
 .recuperacion .dato-recuperacion strong { font-size: 1.3rem; display: block; }
 .recuperacion .dato-recuperacion small { display: block; color: var(--suave); font-size: .85rem; }
 .recuperacion .dato-recuperacion.falta strong { color: var(--suave); font-style: italic; font-size: 1rem; font-weight: 600; }
@@ -876,11 +877,12 @@ button.hecha[aria-expanded="true"] .chev { transform: rotate(90deg); }
 /* -- unit 090: Fitness — the range of the load, «¿Cómo se calcula?» and «Tus semanas» (fitness.js, grafica.js) ---- */
 :root {
   --dep-correr: #d4621a; --dep-bici: #1f5be0; --dep-nadar: #0f9bb0; --dep-fuerza: #7a4fc9; --dep-otros: #8a94a0;
-  --zona-1: #9cc0f7; --zona-2: #3fae62; --zona-3: #d9a400; --zona-4: #e0701c; --zona-5: #c8372d;
+  /* unit 123 (R-384): the zones in the colours of the Garmin watch: grey, sky blue, green, orange, red */
+  --zona-1: #9E9E9E; --zona-2: #3FA9F5; --zona-3: #43B02A; --zona-4: #FF8A00; --zona-5: #E5252A;
 }
 :root[data-tema="oscuro"] {
   --dep-correr: #ff9a4d; --dep-bici: #6e9bff; --dep-nadar: #3cc8dc; --dep-fuerza: #b79cff; --dep-otros: #8d98a5;
-  --zona-1: #4f7fc4; --zona-2: #4cc26b; --zona-3: #f0c330; --zona-4: #ff9a4d; --zona-5: #ff6b5e;
+  --zona-1: #A6A6A6; --zona-2: #4DB3F7; --zona-3: #4CC23A; --zona-4: #FF9A1F; --zona-5: #F0443F;
 }
 .selector-fitness { display: flex; background: var(--pista); border-radius: 12px; padding: 3px; gap: 3px; margin: 10px 0 4px; }
 .selector-fitness button { flex: 1; min-width: 0; min-height: 44px; padding: 0 2px; border: 0; border-radius: 10px; background: transparent; font-size: .9rem; white-space: nowrap; }
@@ -1193,3 +1195,49 @@ button.hecha[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .ajustes .ajuste { min-height: 56px; }
 .ajuste.interruptor[aria-checked="true"] .pulsador { background: var(--acento); border-color: var(--acento); }
 .ajuste.interruptor[aria-checked="true"] .pulsador::after { background: #ffffff; }
+
+/* -- unit 123 (REC-63): Fitness in four blocks and the screen of «Tus semanas» (`#fitness/semanas`, fitness.js) ---- */
+#fitness-forma[data-vista="resumen"] .solo-semanas { display: none !important; }
+#fitness-forma[data-vista="semanas"] .solo-resumen { display: none !important; }
+#fitness:has(#fitness-forma[data-vista="semanas"]:not([hidden])) > .titulo-pantalla,
+#fitness:has(#fitness-forma[data-vista="semanas"]:not([hidden])) > #fitness-partes { display: none; }
+#fitness-forma > .bloque-fitness, #fitness-forma > .propuestas-umbral, #fitness-forma > #fitness-retiradas { margin-bottom: 12px; }
+.cab-subpantalla { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }
+.cab-subpantalla h2 { margin: 0; font-size: 1.6rem; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; }
+.volver-subpantalla { flex: none; width: 44px; height: 44px; border: 1px solid var(--borde); border-radius: 12px; background: var(--tarjeta); color: var(--texto); font: inherit; font-size: 1.6rem; line-height: 1; }
+.periodo-fitness #fitness-rango { margin: 0 0 12px; }
+#fitness-forma[data-vista="semanas"] .periodo-fitness { display: grid; gap: 10px; margin-bottom: 12px; padding: 12px 14px; border: 1px solid var(--borde); border-radius: 20px; background: var(--tarjeta); }
+#fitness-forma[data-vista="semanas"] .periodo-fitness #fitness-rango { margin: 0; }
+.periodo-fitness .fechas-fitness { margin: 0; }
+.acciones-comparar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+.acciones-comparar .suave { font-size: .85rem; }
+.pildora { min-height: 44px; padding: 0 14px; border: 1px solid var(--borde); border-radius: 999px; background: var(--tarjeta); color: var(--texto); font: inherit; font-size: .9rem; font-weight: 600; }
+.pildora[aria-pressed="true"] { background: var(--acento); border-color: var(--acento); color: #fff; }
+.cab-bloque { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.cab-bloque h2, .resumen-fitness h2, .zapatillas-fitness > h2 { margin: 0; font-size: .8rem; font-weight: 650; color: var(--suave); text-transform: uppercase; letter-spacing: .08em; }
+.zapatillas-fitness > h2 { margin-bottom: 8px; }
+.enlace-bloque { min-height: 44px; padding: 0 2px; border: 0; background: transparent; color: var(--acento); font: inherit; font-weight: 650; cursor: pointer; }
+.tu-forma .cifra-carga { border: 0; padding: 0; }
+.tu-forma .cifra-carga strong { font-size: 1.9rem; }
+.cambio-forma { font-size: .85rem; font-weight: 650; color: var(--suave); }
+.cambio-forma.sube { color: var(--bien); }
+.frase-forma { margin: 6px 0 0; font-size: .9rem; }
+.analisis-forma { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--borde); }
+.analisis-forma > p { margin: 4px 0; font-size: .85rem; }
+.cifras-periodo-fila, #fitness-resumen-cifras { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+#fitness-resumen-cifras:has(.vacio-periodo) { display: block; }
+.cifras-periodo { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--borde); }
+.resumen-fitness .cifras-periodo, #fitness-resumen-cifras { border-top: 0; padding-top: 0; }
+.cifra-periodo { min-width: 0; }
+.cifra-periodo span { display: block; color: var(--suave); font-size: .8rem; }
+.cifra-periodo strong { display: block; font-size: 1.5rem; line-height: 1.2; font-weight: 750; overflow-wrap: anywhere; }
+.cifra-periodo .diferencia { font-size: .85rem; font-weight: 650; color: var(--suave); }
+.nota-periodo { display: block; margin-top: 6px; font-size: .82rem; }
+.vacio-periodo { margin: 0; }
+.barra-zapatilla { display: block; height: 10px; border-radius: 5px; background: var(--pista); overflow: hidden; }
+.relleno-zapatilla { display: block; height: 100%; border-radius: 5px; background: var(--bien); }
+.relleno-zapatilla.pronto { background: var(--alerta); }
+.relleno-zapatilla.pasada { background: var(--peligro); }
+.marca-zapatilla.bien { color: var(--suave); background: transparent; border-color: var(--borde); }
+.cab-zapatilla { justify-content: space-between; }
+.duracion-actividad { flex: none; font-size: 1.05rem; font-weight: 700; }

@@ -76,6 +76,9 @@ def test_linea_punto_tocado_y_por_zonas(servidor, abrir, ir_a, capturar, oscuro)
     sufijo = "-oscuro" if oscuro else "-claro"
     p = abrir(servidor, "/#dia", oscuro=oscuro)
     ir_a(p, "fitness")
+    # unit 123 (R-385): all of it lives in the screen of «Tus semanas», here over 6 weeks (it opens in 3 months)
+    p.locator("#fitness-semanas-abrir").click()
+    p.locator("#fitness-rango").get_by_role("button", name="6 semanas").click()
     grafica = p.locator("#fitness-grafica-semanas")
     cabecera = p.locator("#fitness-semana-cabecera")
 
@@ -110,7 +113,7 @@ def test_linea_punto_tocado_y_por_zonas(servidor, abrir, ir_a, capturar, oscuro)
     semana = p.locator("#fitness-semana")
     expect(semana).to_be_visible()
     expect(semana.locator(".actividad-semana")).to_have_count(2)
-    expect(semana).to_contain_text("Tirada de prueba")
+    expect(semana).to_contain_text("Tirada larga")  # unit 123 (R-386): what it was, not Garmin's name
     expect(p.locator("#fitness-semana-zonas .barra-zona-panel")).to_be_visible()
     _sin_scroll(p, "punto tocado")
     p.locator("#fitness-semanas").scroll_into_view_if_needed()
@@ -158,6 +161,7 @@ def test_comparar_dos_periodos(servidor, abrir, ir_a, capturar, oscuro):  # E2E-
     sufijo = "-oscuro" if oscuro else "-claro"
     p = abrir(servidor, "/#dia", oscuro=oscuro)
     ir_a(p, "fitness")
+    p.locator("#fitness-semanas-abrir").click()  # unit 123 (R-385): «comparar con» is in «Tus semanas»
     grafica = p.locator("#fitness-grafica-semanas")
     p.locator("#fitness-deporte").get_by_role("button", name="Correr").click()
     p.locator("#fitness-medida").get_by_role("button", name="Km").click()

@@ -112,20 +112,24 @@
         <a href="#fitness" data-parte="forma">Forma</a>
         <a href="#fitness/plan" data-parte="plan">Plan</a>
       </nav>
-      <div id="fitness-forma">
-      <p class="suave intro-fitness">Aquí ves tu carga, tu último entreno y tu recuperación.</p>
-      <article id="fitness-carga" class="tarjeta bloque-fitness" aria-labelledby="t-carga">
-        <div class="cab-hoy"><h2 id="t-carga">Carga de entreno</h2><span id="fitness-rango-texto" class="suave">últimas 6 semanas</span></div>
-        <!-- unit 090 (R-232): the range of the chart and of the weeks; fitness.js asks /api/fitness?dias= -->
-        <div id="fitness-rango" class="segmentado selector-fitness" role="group" aria-label="Rango de la carga">
+      <!-- unit 123 (REC-63, R-383..R-385): four blocks — Tu forma, Tus semanas, the summary of the period and Zapatillas —
+           and «Tus semanas» on a screen of its own (`#fitness/semanas`, data-vista="semanas"): its period, «comparar
+           con», its figures and the week tapped. The rest of Fitness hides there; «‹» goes back. -->
+      <div id="fitness-forma" data-vista="resumen">
+      <div id="fitness-semanas-cab" class="cab-subpantalla solo-semanas">
+        <button id="fitness-volver" type="button" class="volver-subpantalla" aria-label="Volver a Fitness">‹</button>
+        <h2>Tus semanas</h2>
+      </div>
+      <!-- unit 090 (R-232) and unit 123: the period of all Fitness; fitness.js asks /api/fitness?dias= -->
+      <section id="fitness-periodo" class="periodo-fitness" aria-label="Periodo">
+        <div id="fitness-rango" class="segmentado selector-fitness" role="group" aria-label="Periodo de Fitness">
           <button type="button" data-dias="14" aria-pressed="false">14 días</button>
-          <button type="button" data-dias="42" aria-pressed="true">6 semanas</button>
-          <button type="button" data-dias="91" aria-pressed="false">3 meses</button>
+          <button type="button" data-dias="42" aria-pressed="false">6 semanas</button>
+          <button type="button" data-dias="91" aria-pressed="true">3 meses</button>
           <button type="button" data-dias="365" aria-pressed="false">1 año</button>
-          <button type="button" data-dias="fechas" aria-pressed="false" aria-expanded="false" aria-controls="fitness-fechas">Elegir fechas</button>
         </div>
-        <!-- unit 097 (R-263, R-268): a period of its own, from 7 days to 2 years, «hasta» up to today -->
-        <form id="fitness-fechas" class="fechas-fitness" hidden>
+        <!-- unit 097 (R-263, R-268): a period of its own, from 7 days to 2 years, «hasta» up to today (in «Tus semanas») -->
+        <form id="fitness-fechas" class="fechas-fitness solo-semanas">
           <div class="fechas-campos">
             <label class="campo-fecha">Desde <input id="fitness-desde" type="date" required></label>
             <label class="campo-fecha">Hasta <input id="fitness-hasta" type="date" required></label>
@@ -133,31 +137,69 @@
           </div>
           <p id="fitness-fechas-error" class="aviso" role="alert" hidden></p>
         </form>
-        <div class="cifras-carga">
-          <div class="cifra-carga"><span>Forma</span><strong id="fitness-ctl" class="num">—</strong><small>CTL</small></div>
-          <div class="cifra-carga"><span>Fatiga</span><strong id="fitness-atl" class="num">—</strong><small>ATL</small></div>
-          <div class="cifra-carga"><span>Frescura</span><strong id="fitness-tsb" class="num">—</strong><small>TSB</small></div>
+        <!-- unit 123 (R-385): «comparar con» the period before, a year before or dates (unit 108's form) -->
+        <div class="acciones-comparar solo-semanas" role="group" aria-label="Comparar con">
+          <span class="suave">Comparar con</span>
+          <button id="fitness-comparar-anterior" type="button" class="pildora" aria-pressed="false">Periodo anterior</button>
+          <button id="fitness-comparar-ano" type="button" class="pildora" aria-pressed="false">Hace un año</button>
+          <button id="fitness-comparar-abrir" type="button" class="pildora" aria-pressed="false" aria-expanded="false" aria-controls="fitness-comparar-form">Fechas…</button>
+          <button id="fitness-comparar-quitar" type="button" class="pildora" hidden>Quitar</button>
         </div>
-        <div id="fitness-grafica" class="grafica grafica-carga"></div>
-        <p id="fitness-pulso" class="suave pulso-fitness"></p>
-        <!-- unit 090 (R-233): how it is computed, folded when it opens -->
-        <details id="fitness-como" class="como-se-calcula">
-          <summary>¿Cómo se calcula?</summary>
-          <p><strong>La carga</strong> de cada sesión sale de su duración y de tu pulso en ella, comparado con tu FC
-            máxima y tu FC en reposo de Ajustes (las de ese día). Es el TRIMP de Banister: no es el TSS de potencia,
-            aunque a veces se le llame «TSS».</p>
-          <p><strong>La forma</strong> (CTL) es la media de tu carga de unos 42 días; <strong>la fatiga</strong> (ATL),
-            la de 7 días; y <strong>la frescura</strong> (TSB) es la forma de ayer menos la fatiga de ayer.</p>
-          <p>Es una tendencia, no una medida exacta: se queda corta en fuerza y en natación por series, donde el pulso
-            dice poco del esfuerzo.</p>
-        </details>
+        <form id="fitness-comparar-form" class="fechas-fitness comparar-form solo-semanas" hidden>
+          <fieldset class="fechas-campos">
+            <legend>Tu periodo</legend>
+            <label class="campo-fecha">Desde <input id="fitness-este-desde" type="date" required></label>
+            <label class="campo-fecha">Hasta <input id="fitness-este-hasta" type="date" required></label>
+          </fieldset>
+          <fieldset class="fechas-campos">
+            <legend>Comparar con</legend>
+            <label class="campo-fecha">Desde <input id="fitness-otro-desde" type="date" required></label>
+            <label class="campo-fecha">Hasta <input id="fitness-otro-hasta" type="date" required></label>
+          </fieldset>
+          <button id="fitness-comparar-aplicar" type="submit" class="principal">Comparar</button>
+          <p id="fitness-comparar-error" class="aviso" role="alert" hidden></p>
+        </form>
+      </section>
+      <!-- unit 123 (R-383): Tu forma, today's form, fatigue and freshness with a short sentence; «Analizar ›» opens the
+           chart of the load of unit 090 (the screen of Tu forma is unit 125) -->
+      <article id="fitness-carga" class="tarjeta bloque-fitness tu-forma solo-resumen" aria-labelledby="t-carga">
+        <div class="cab-bloque">
+          <h2 id="t-carga">Tu forma</h2>
+          <button id="fitness-analizar" type="button" class="enlace-bloque" aria-expanded="false" aria-controls="fitness-analisis">Analizar ›</button>
+        </div>
+        <div class="cifras-carga">
+          <div class="cifra-carga"><span>Forma física</span><strong id="fitness-ctl" class="num">—</strong></div>
+          <div class="cifra-carga"><span>Fatiga</span><strong id="fitness-atl" class="num">—</strong></div>
+          <div class="cifra-carga"><span>Frescura</span><strong id="fitness-tsb" class="num">—</strong></div>
+        </div>
+        <p id="fitness-forma-frase" class="suave frase-forma"></p>
+        <div id="fitness-analisis" class="analisis-forma" hidden>
+          <p class="suave">Carga <span id="fitness-rango-texto">de los últimos 3 meses</span></p>
+          <div id="fitness-grafica" class="grafica grafica-carga"></div>
+          <p id="fitness-pulso" class="suave pulso-fitness"></p>
+          <!-- unit 090 (R-233): how it is computed, folded when it opens -->
+          <details id="fitness-como" class="como-se-calcula">
+            <summary>¿Cómo se calcula?</summary>
+            <p><strong>La carga</strong> de cada sesión sale de su duración y de tu pulso en ella, comparado con tu FC
+              máxima y tu FC en reposo de Ajustes (las de ese día). Es el TRIMP de Banister: no es el TSS de potencia,
+              aunque a veces se le llame «TSS».</p>
+            <p><strong>La forma</strong> (CTL) es la media de tu carga de unos 42 días; <strong>la fatiga</strong> (ATL),
+              la de 7 días; y <strong>la frescura</strong> (TSB) es la forma de ayer menos la fatiga de ayer.</p>
+            <p>Es una tendencia, no una medida exacta: se queda corta en fuerza y en natación por series, donde el pulso
+              dice poco del esfuerzo.</p>
+          </details>
+        </div>
       </article>
-      <!-- unit 090 (R-234): the weeks, Monday to Sunday; fitness.js + grafica.js. Unit 108 (REC-51): a line of points
-           with its area, «por zonas» a bar of zones under each point, and «Comparar con…» a second period -->
+      <!-- unit 090 (R-234): the weeks, Monday to Sunday; fitness.js + grafica.js. Unit 108 (REC-51): «por zonas» a bar of
+           zones under each point and a second period to compare with. Unit 123 (R-383, R-385): in Fitness the chart and
+           «Abrir ›»; tapping it (or a week) opens its screen with everything else -->
       <article id="fitness-semanas" class="tarjeta bloque-fitness" aria-labelledby="t-semanas">
-        <div class="cab-hoy"><h2 id="t-semanas">Tus semanas</h2><span class="suave">de lunes a domingo</span></div>
+        <div class="cab-bloque solo-resumen">
+          <h2 id="t-semanas">Tus semanas</h2>
+          <button id="fitness-semanas-abrir" type="button" class="enlace-bloque">Abrir ›</button>
+        </div>
         <!-- unit 091 (R-237, R-238): one sport or all of them; it only filters what the chart already has -->
-        <div id="fitness-deporte" class="segmentado selector-fitness" role="group" aria-label="Qué deporte ver">
+        <div id="fitness-deporte" class="segmentado selector-fitness solo-semanas" role="group" aria-label="Qué deporte ver">
           <button type="button" data-deporte="todos" aria-pressed="true">Todos</button>
           <button type="button" data-deporte="correr" aria-pressed="false">Correr</button>
           <button type="button" data-deporte="bici" aria-pressed="false">Bici</button>
@@ -173,37 +215,21 @@
           </div>
           <button id="fitness-por-zonas" type="button" class="interruptor-zonas" aria-pressed="false">Por zonas</button>
         </div>
-        <!-- unit 108 (R-313, R-316): a second period to compare with; comparing, both «hasta» may be after today -->
-        <div class="acciones-comparar">
-          <button id="fitness-comparar-abrir" type="button" aria-expanded="false" aria-controls="fitness-comparar-form">Comparar con…</button>
-          <button id="fitness-comparar-quitar" type="button" hidden>Quitar comparación</button>
-        </div>
-        <form id="fitness-comparar-form" class="fechas-fitness comparar-form" hidden>
-          <fieldset class="fechas-campos">
-            <legend>Tu periodo</legend>
-            <label class="campo-fecha">Desde <input id="fitness-este-desde" type="date" required></label>
-            <label class="campo-fecha">Hasta <input id="fitness-este-hasta" type="date" required></label>
-          </fieldset>
-          <fieldset class="fechas-campos">
-            <legend>Comparar con</legend>
-            <label class="campo-fecha">Desde <input id="fitness-otro-desde" type="date" required></label>
-            <label class="campo-fecha">Hasta <input id="fitness-otro-hasta" type="date" required></label>
-          </fieldset>
-          <button id="fitness-comparar-aplicar" type="submit" class="principal">Comparar</button>
-          <p id="fitness-comparar-error" class="aviso" role="alert" hidden></p>
-        </form>
         <!-- unit 108 (R-312): the week marked, its dates and its distance, time and climb in large -->
-        <div id="fitness-semana-cabecera" class="cabecera-semana" aria-live="polite"></div>
+        <div id="fitness-semana-cabecera" class="cabecera-semana solo-semanas" aria-live="polite"></div>
         <!-- unit 108 (R-314, R-316): comparing, the totals of each period in one sentence, and the history warning -->
-        <p id="fitness-comparar-frase" class="frase-comparar" hidden></p>
-        <p id="fitness-comparar-aviso" class="aviso" hidden></p>
+        <p id="fitness-comparar-frase" class="frase-comparar solo-semanas" hidden></p>
+        <p id="fitness-comparar-aviso" class="aviso solo-semanas" hidden></p>
         <div id="fitness-grafica-semanas" class="grafica grafica-semanas"></div>
-        <p class="suave toca-semana">Toca una semana para ver sus actividades.</p>
+        <!-- unit 123 (R-385): the figures of the period with their difference against the one compared -->
+        <div id="fitness-semanas-cifras" class="cifras-periodo solo-semanas" aria-live="polite"></div>
+        <p class="suave toca-semana solo-semanas">Toca una semana para ver sus actividades.</p>
         <!-- unit 108 (R-315): comparing, the two weeks of the number tapped side by side -->
-        <div id="fitness-comparar-semana" class="comparar-semana" aria-live="polite" hidden></div>
+        <div id="fitness-comparar-semana" class="comparar-semana solo-semanas" aria-live="polite" hidden></div>
         <!-- unit 093 (REC-37, S-83): the week tapped, under the chart: its totals next to the mean of the 4 before,
-             its activities and the session of the one tapped; fitness.js asks /api/fitness/semana -->
-        <div id="fitness-semana" class="semana-fitness" aria-live="polite" hidden>
+             its activities (unit 123: said by what they were) and the session of the one tapped; fitness.js asks
+             /api/fitness/semana -->
+        <div id="fitness-semana" class="semana-fitness solo-semanas" aria-live="polite" hidden>
           <div class="cab-semana-fitness">
             <h3 id="fitness-semana-titulo"></h3>
             <!-- unit 107 (R2): the week before / after among those of the chart -->
@@ -217,15 +243,16 @@
           <article id="fitness-sesion" class="detalle-fitness sesion-fitness" aria-label="Sesión" hidden></article>
         </div>
       </article>
-      <h2 class="titulo-bloque">Última actividad</h2>
-      <button id="fitness-ultima" type="button" class="tarjeta actividad-fitness" aria-expanded="false" aria-controls="fitness-detalle"></button>
-      <article id="fitness-detalle" class="tarjeta detalle-fitness" aria-label="Detalle de la actividad" hidden></article>
-      <h2 class="titulo-bloque">Recuperación</h2>
-      <div id="fitness-recuperacion" class="datos recuperacion"></div>
+      <!-- unit 123 (R-383): the summary of the period — hours, km on foot and % in Z1–Z2 -->
+      <article id="fitness-resumen" class="tarjeta bloque-fitness resumen-fitness solo-resumen" aria-labelledby="fitness-resumen-titulo">
+        <h2 id="fitness-resumen-titulo">Últimos 3 meses</h2>
+        <div id="fitness-resumen-cifras" class="cifras-periodo"></div>
+      </article>
       <!-- unit 102 (REC-46, R-287..R-291): the shoes in use with their km (from Strava, or said by Andrés), their cap
-           and what is left; fitness.js paints it from GET /api/zapatillas and changes km and cap -->
-      <h2 id="t-zapatillas" class="titulo-bloque">Zapatillas</h2>
-      <article id="fitness-zapatillas" class="tarjeta bloque-fitness zapatillas-fitness" aria-labelledby="t-zapatillas">
+           and what is left; fitness.js paints it from GET /api/zapatillas and changes km and cap. Unit 123 (R-383):
+           each with its bar of km against its cap -->
+      <article id="fitness-zapatillas" class="tarjeta bloque-fitness zapatillas-fitness solo-resumen" aria-labelledby="t-zapatillas">
+        <h2 id="t-zapatillas">Zapatillas</h2>
         <p id="fitness-zapatillas-aviso" class="aviso" role="status" hidden></p>
         <!-- unit 103 (REC-47, R-294): the runs of Garmin without a shoe, a button per shoe here in use -->
         <div id="fitness-zapatillas-pregunta" class="preguntas-zapatilla" role="status" aria-live="polite" hidden></div>
@@ -235,18 +262,11 @@
         <div id="fitness-zapatillas-alta" class="alta-zapatillas"></div>
       </article>
       <!-- unit 106 (REC-50, R-305): the shoes here retired, folded; each one can be put back in use with its km -->
-      <section id="fitness-retiradas" aria-label="Zapatillas retiradas" hidden>
+      <section id="fitness-retiradas" class="solo-resumen" aria-label="Zapatillas retiradas" hidden>
         <details class="tarjeta bloque-fitness retiradas-zapatillas">
           <summary>Retiradas</summary>
           <ul id="fitness-retiradas-lista" class="lista-zapatillas"></ul>
         </details>
-      </section>
-      <!-- unit 103 (REC-47, R-295): the last runs since the start, with their shoe; it can be changed -->
-      <section id="fitness-carreras" aria-labelledby="t-carreras" hidden>
-        <h2 id="t-carreras" class="titulo-bloque">Últimas carreras</h2>
-        <article class="tarjeta bloque-fitness">
-          <ul id="fitness-carreras-lista" class="lista-carreras"></ul>
-        </article>
       </section>
       </div>
       <div id="fitness-plan" class="plan" hidden>

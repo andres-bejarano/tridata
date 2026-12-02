@@ -104,7 +104,7 @@ def test_salida_en_bici_con_zonas_de_bici(servidor, abrir, ir_a, capturar, oscur
     p = abrir(servidor, "/#dia", oscuro=oscuro)
     ir_a(p, "fitness")
     p.locator(f'#fitness-grafica-semanas g.semana[data-lunes="{LUNES.isoformat()}"]').click()
-    p.locator("#fitness-semana .actividad-semana", has_text="Salida en bici").click()
+    p.locator('#fitness-semana .actividad-semana[data-id="b-1"]').click()  # unit 123 (R-386)
     sesion = p.locator("#fitness-sesion")
     expect(sesion.locator(".vuelta").first).to_be_visible()
     expect(sesion.locator(".vuelta .zona-vuelta").first).to_have_text("Z4")  # with the run's it would be Z3

@@ -9,6 +9,10 @@
                                   from the saved ones (`guardado`, see below), same row and section
     POST /api/alimento/N/borrar   delete a saved food; only with {"confirmado": true} (R-11)
     POST /api/alimento/N/comido   mark a planned food as eaten (today or a past day only)
+    POST /api/alimento/N/duplicar unit 131 (R-402, C-506): a copy of the food with ALL its fields (name, quantity, unit,
+                                  kcal, macros, origin, provisional, estimated, dessert, state) on the same day and in
+                                  the same section; it adds up to the day as any food. The answer's `alimento` carries
+                                  `copia_de` (the original's id), only so the screen can put the copy right under it
     POST /api/alimento/N/postre   unit 112 (R-343, S-116): {"postre": true|false} marks (or unmarks) it as dessert; only
                                   the mark changes (its section, kcal and state stay). Anything but true or false is a
                                   422 and nothing changes
@@ -53,6 +57,10 @@
                                   routine's `motivos`). Unit 080: without the card of the Asistente. Writes nothing new.
                                   Unit 099 (REC-43): `macros` = {hoy, ayer, semanas} of `nutricion.macros.vista` (what
                                   is eaten against the objective of its weight and its hours, and the 8 weeks)
+                                  Unit 131 (R-400): `entreno_previsto`, the sessions of today in the plan in course
+                                  (not a rest day) with `lectura` of `web/plan.py` (`partes`, `tira`), `minutos` and
+                                  `en_garmin`; [] without any. `entreno_hecho`, `entreno` plus `km`, `ritmo` and
+                                  `pulso` (None when Garmin gave none, never 0)
                                   Unit 030 (G-48): «Actualizar Garmin» also takes the routine's lock (`sync.lock`
                                   next to the database): with `tridata sync` running it is the same 409 «en_marcha»,
                                   and it brings at least yesterday and today
@@ -242,7 +250,7 @@ from ..nutricion.recetas import ErrorDatos, _numero
 from ..nutricion.suplementacion import Suplementacion
 from ..fitness import (DIAS_POR_DEFECTO, RANGOS_DIAS, TODOS, actividades_semana, comprobar_semana, datos_periodo,
                        detalle_actividad, fitness, otro_periodo, periodo, semanas_periodo, texto_pulso)
-from ..hoy import (como_llegas, entreno, frase_kcal, peso as peso_hoy, proxima_carrera, semana as semana_hoy,
+from ..hoy import (_deporte_sesion, como_llegas, entreno, frase_kcal, peso as peso_hoy, proxima_carrera, semana as semana_hoy,
                    texto_sync, zapatillas as zapatillas_hoy)
 from ..umbral import DEPORTES as DEPORTES_ZONAS, Propuestas, para_ver
 from ..storage import DataStore
@@ -250,7 +258,7 @@ from ..sync import MOTIVOS, SyncEnMarcha, aviso_sync, cerrojo_sync
 from ..conversaciones import Conversaciones
 from .conversaciones import rutas_coach
 from .recetas import rutas as rutas_recetas
-from .plan import rutas as rutas_plan
+from .plan import lectura, rutas as rutas_plan
 from ..plan import Planes
 from ..calendario import Calendario
 from .calendario import Despertar, Sincronizacion, rutas as rutas_calendario
@@ -342,6 +350,51 @@ def _sin_estimacion_suelta(alimento: dict) -> dict:
     if alimento.get("cantidad") is None and alimento.get("estimado") and alimento.get("kcal") is not None:
         return {**alimento, "kcal": None}
     return alimento
+
+
+def _ritmo(a: dict) -> str | None:
+    """Unit 131 (R-400): «5:00/km» running, «1:55/100 m» swimming, «28,4 km/h» on the bike; None without data."""
+    tipo = str(a.get("activity_type") or "")
+    segundos = float(a.get("duration_seconds") or 0)
+    metros = float(a.get("distance_meters") or 0)
+    if not metros or not segundos:
+        return None
+    if "swim" in tipo:
+        por_100 = round(segundos / metros * 100)
+        return f"{por_100 // 60}:{por_100 % 60:02d}/100 m"
+    if "cycling" in tipo or "biking" in tipo or "ride" in tipo:
+        return f"{metros / 1000 / (segundos / 3600):.1f} km/h".replace(".", ",")
+    if "run" in tipo:
+        por_km = round(float(a.get("avg_pace_seconds_per_km") or segundos / metros * 1000))
+        return f"{por_km // 60}:{por_km % 60:02d}/km"
+    return None
+
+
+def _hecho(store: DataStore, dia: date) -> list[dict]:
+    """Unit 131 (R-400, C-504): `hoy.entreno` of `dia` plus `km`, `ritmo` and `pulso` (None when Garmin gave none)."""
+    actividades = store.activities_between(dia, dia)
+    return [{**e, "km": round(float(a["distance_meters"]) / 1000, 1) if a.get("distance_meters") else None,
+             "ritmo": _ritmo(a), "pulso": round(float(a["avg_hr"])) if a.get("avg_hr") else None}
+            for e, a in zip(entreno(store, dia), actividades, strict=True)]
+
+
+def _previsto(planes: Planes, dia: date) -> list[dict]:
+    """Unit 131 (R-400, C-503, C-505): the sessions of `dia` in the plan in course, without rest days, each with the
+    `lectura` of Fitness › Plan (`partes`, `tira`), its minutes (the strip's, an estimate) and whether it is in the
+    Garmin; [] without a plan in course or without sessions that day."""
+    ident = planes.en_curso(dia)
+    if ident is None:
+        return []
+    salida = []
+    for s in planes.sesiones_garmin(ident, dia, dia):
+        deporte = _deporte_sesion(s)
+        if deporte is None:  # «Descanso»
+            continue
+        leida = lectura(s["bloques"])
+        salida.append({"id": s["id"], "titulo": s["titulo"], "deporte": deporte, **leida,
+                       "minutos": round(sum(t["s"] for t in leida["tira"]) / 60) if leida["tira"] else None,
+                       "en_garmin": s["garmin_workout_id"] is not None})
+    return salida
 
 
 def _actividad_corta(a: dict) -> dict:
@@ -845,6 +898,28 @@ def crear_app(
             return _error(f"No se ha cambiado nada: {exc}.", 422)
         return JSONResponse({"alimento": movido, "dia": _dia(date.fromisoformat(movido["dia"]))})
 
+    def _duplicar(alimento_id: int) -> dict:
+        """Unit 131 (R-402, C-506): the copy, saved as any confirmed food in its section; the state is the original's
+        (a planned food stays planned: `guardar` decides it by its day against the «today» it is given)."""
+        o = registro.alimento(alimento_id)
+        dia = date.fromisoformat(o["dia"])
+        copia = Alimento(nombre=o["nombre"], dia=dia, cantidad=o["cantidad"], unidad=o["unidad"], kcal=o["kcal"],
+                         proteina_g=o["proteina_g"], hidratos_g=o["hidratos_g"], grasa_g=o["grasa_g"],
+                         estimado=o["estimado"], supuestos=list(o["supuestos"]), origen=o["origen"],
+                         provisional=o["provisional"], postre=o["postre"])
+        como_si_hoy = dia - timedelta(days=1) if o["estado"] == "planeado" else dia
+        (guardada,) = registro.guardar([copia], hoy=como_si_hoy, texto=f"copia de {o['nombre']}", sin_cambios=True,
+                                       seccion=o["seccion"])
+        return {"alimento": {**guardada, "copia_de": o["id"]}, "dia": _dia(dia)}
+
+    async def duplicar(request: Request) -> Response:
+        try:
+            return JSONResponse(await run_in_threadpool(_duplicar, request.path_params["id"]))
+        except KeyError:
+            return _error(f"No se ha duplicado nada: {NO_ESTA[0].lower()}{NO_ESTA[1:]}", 404)
+        except ValueError as exc:
+            return _error(f"No se ha duplicado nada: {exc}.", 422)
+
     async def postre(request: Request) -> Response:
         """Unit 112 (R-343, S-116): only the mark of dessert of a food changes; the day goes back recomputed."""
         cuerpo = await _cuerpo(request)
@@ -1107,6 +1182,9 @@ def crear_app(
                       "frescura": {"estado": "no_ha_llegado", "valor": None}}
         return {"fecha": dia_hoy.isoformat(), "comida": comida,
                 "entreno": entreno(store, dia_hoy) if store is not None else [],
+                # unit 131 (R-400): what the plan foresees today and, once Garmin brings it, what was done
+                "entreno_previsto": _previsto(planes, dia_hoy),
+                "entreno_hecho": _hecho(store, dia_hoy) if store is not None else [],
                 # unit 031 (R8): the TSB with the HR of each day in Ajustes, the same as Fitness
                 "como_llegas": (como_llegas(store, dia_hoy, limites=ajustes.historial_fc().limites)
                                 if store is not None else sin_garmin),
@@ -1235,6 +1313,7 @@ def crear_app(
         Route("/api/alimento/{id:int}/comido", comido, methods=["POST"]),
         Route("/api/alimento/{id:int}/seccion", seccion, methods=["POST"]),
         Route("/api/alimento/{id:int}/postre", postre, methods=["POST"]),
+        Route("/api/alimento/{id:int}/duplicar", duplicar, methods=["POST"]),
         Route("/api/toma", anadir_toma, methods=["POST"]),
         Route("/api/toma/{id:int}", cambiar_toma, methods=["POST"]),
         Route("/api/toma/{id:int}", borrar_toma, methods=["DELETE"]),

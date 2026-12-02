@@ -19,6 +19,14 @@
 // marked «estimado», «de etiqueta» or «sin macros»; saved by hand they are «de etiqueta» (the server decides it). The
 // card of a recipe says its macros per 100 g (or of the whole recipe, not weighed) or how many ingredients have none.
 
+// Unit 131 (REC-66, R-399; `Recetas.dc.html`): on top, a search box that filters recipes, ingredients, tares and the
+// common foods at once (by name and alias, without minding accents or capitals; «Nada con «…»» when nothing is found)
+// and the filters «Recetas N · Ingredientes N · Taras N · Comunes N» (while searching, N is what is found): one tapped
+// shows only its group, tapped again everything. Both are made here (index.html stays as it was). The recipes are
+// cards in two columns: initials with a colour, the name, the kcal in big (per 100 g, or of the whole recipe while it is
+// provisional) and «definitiva» / «provisional»; an open recipe takes the whole row with a head of its own (initials,
+// name, kcal/100 g and the weight of the batch) and everything it had: portions, grams, «Apuntar en hoy», editing.
+
 import { buscador, cuenta, fracciones, ponerGuardado, textoReceta, unidadPropia } from "./buscador.js";
 
 const numero = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1, useGrouping: "always" });
@@ -32,6 +40,8 @@ let datos = { recetas: [], fijos: [], ollas: [] };
 let abierta = null; // { tipo: "receta" | "fijo" | "olla", id: number | null } — one card at a time
 let comunesAbiertos = false; // unit 026: the group «Comunes» stays as he left it (folded at first)
 let turno = 0;
+let busqueda = ""; // unit 131: what is written in the search box
+let filtro = null; // unit 131: null (everything) · "recetas" · "fijos" · "taras" · "comunes"
 
 function el(etiqueta, props = {}, ...hijos) {
   const nodo = document.createElement(etiqueta);
@@ -107,17 +117,73 @@ function poner(respuesta) {
   ponerGuardado(datos);
 }
 
+// -- unit 131 (R-399): the search box and the filters -------------------------------------------------------------
+
+const FILTROS = [["recetas", "Recetas"], ["fijos", "Ingredientes"], ["taras", "Taras"], ["comunes", "Comunes"]];
+const plano = (t) => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const coincide = (cosa) => !busqueda || plano([cosa.nombre, ...(cosa.alias ?? [])].join(" ")).includes(plano(busqueda));
+const abiertaEs = (tipo, cosa) => abierta && abierta.tipo === tipo && abierta.id === cosa.id;
+
+function cabeza() {
+  if (seccion.querySelector(".buscar-131")) return;
+  const lupa = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  lupa.setAttribute("viewBox", "0 0 24 24");
+  lupa.setAttribute("aria-hidden", "true");
+  lupa.innerHTML = '<circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path>';
+  const entrada = el("input", { type: "search", placeholder: "Buscar receta o ingrediente", autocomplete: "off",
+    enterKeyHint: "search" });
+  entrada.setAttribute("aria-label", "Buscar receta o ingrediente");
+  entrada.addEventListener("input", () => { busqueda = entrada.value.trim(); pintar(); });
+  const filtros = el("div", { className: "filtros-131" });
+  filtros.setAttribute("role", "group");
+  filtros.setAttribute("aria-label", "Filtrar");
+  for (const [clave] of FILTROS) {
+    const boton = el("button", { type: "button", className: "filtro-131" });
+    boton.dataset.filtro = clave;
+    boton.addEventListener("click", () => { filtro = filtro === clave ? null : clave; pintar(); });
+    filtros.append(boton);
+  }
+  const nada = el("p", { className: "suave nada-131", hidden: true });
+  nada.setAttribute("role", "status");
+  $("#recetas-mensaje").before(el("label", { className: "buscar-131" }, lupa, entrada), filtros);
+  $("#recetas-mensaje").after(nada);
+}
+
 function pintar() {
-  pintarApartado("recetas", datos.recetas, filaReceta, "receta", "Aún no hay recetas.", "＋ Añadir receta");
-  pintarApartado("taras", datos.ollas, filaOlla, "olla", "Aún no hay taras.", "＋ Añadir tara");
-  pintarApartado("fijos", datos.fijos.filter((f) => !f.comun), filaFijo, "fijo", "Aún no hay ingredientes.", "＋ Añadir ingrediente");
-  pintarComunes(datos.fijos.filter((f) => f.comun));
+  cabeza();
+  const propios = datos.fijos.filter((f) => !f.comun);
+  const comunes = datos.fijos.filter((f) => f.comun);
+  const listas = { recetas: datos.recetas.filter(coincide), fijos: propios.filter(coincide), taras: datos.ollas.filter(coincide),
+    comunes: comunes.filter(coincide) };
+  for (const boton of seccion.querySelectorAll(".filtro-131")) {
+    const clave = boton.dataset.filtro;
+    boton.textContent = `${FILTROS.find(([c]) => c === clave)[1]} ${listas[clave].length}`;
+    boton.setAttribute("aria-pressed", String(filtro === clave));
+  }
+  const ver = (clave) => filtro === null || filtro === clave;
+  // what is open stays in sight even if the search no longer finds it
+  const conAbierta = (lista, todos, tipo) => todos.filter((c) => lista.includes(c) || abiertaEs(tipo, c));
+  pintarApartado("recetas", conAbierta(listas.recetas, datos.recetas, "receta"), filaReceta, "receta", "Aún no hay recetas.", "＋ Añadir receta");
+  pintarApartado("taras", conAbierta(listas.taras, datos.ollas, "olla"), filaOlla, "olla", "Aún no hay taras.", "＋ Añadir tara");
+  pintarApartado("fijos", ver("fijos") ? conAbierta(listas.fijos, propios, "fijo") : [], filaFijo, "fijo",
+    "Aún no hay ingredientes.", "＋ Añadir ingrediente", !ver("fijos"));
+  if (ver("comunes")) pintarComunes(conAbierta(listas.comunes, comunes, "fijo"));
+  const hay = (clave) => listas[clave].length > 0 || (abierta && abierta.id === null);
+  $("#apartado-recetas").hidden = !ver("recetas") || (Boolean(busqueda) && !hay("recetas"));
+  $("#apartado-taras").hidden = !ver("taras") || (Boolean(busqueda) && !hay("taras"));
+  $("#apartado-fijos").hidden = !(ver("fijos") || ver("comunes"))
+    || (Boolean(busqueda) && !hay(filtro === "comunes" ? "comunes" : "fijos") && !(filtro === null && hay("comunes")));
+  const total = Object.values(listas).reduce((n, l) => n + l.length, 0);
+  const nada = $(".nada-131");
+  nada.hidden = !busqueda || total > 0;
+  nada.textContent = nada.hidden ? "" : `Nada con «${busqueda}»`;
 }
 
 // Unit 026 (R6): the app's common foods, in a folded group of their own after his. Tapping one opens its card,
 // as any ingredient: correcting it makes it his (it leaves the group), «Borrar» takes it out for good.
 function pintarComunes(comunes) {
   if (!comunes.length) return;
+  if (busqueda || filtro === "comunes") comunesAbiertos = true; // unit 131: what is found is in sight
   if (abierta && abierta.tipo === "fijo" && comunes.some((f) => f.id === abierta.id)) comunesAbiertos = true;
   const grupo = el("details", { className: "comunes", open: comunesAbiertos },
     el("summary", { textContent: `Comunes (${comunes.length})` }),
@@ -126,10 +192,14 @@ function pintarComunes(comunes) {
   $("#apartado-fijos .elementos").append(grupo);
 }
 
-function pintarApartado(cual, lista, fila, tipo, vacio, textoAnadir) {
+// Unit 131: `soloComunes` (the filter «Comunes») leaves the box of the ingredients with only the group of the commons.
+function pintarApartado(cual, lista, fila, tipo, vacio, textoAnadir, soloComunes = false) {
   const nodos = lista.map((cosa) => (abierta && abierta.tipo === tipo && abierta.id === cosa.id ? ficha(tipo, cosa) : fila(cosa)));
   const nueva = abierta && abierta.tipo === tipo && abierta.id === null;
-  if (!lista.length && !nueva) nodos.push(el("p", { className: "suave vacio-apartado", textContent: vacio }));
+  const caja = $(`#apartado-${cual} .elementos`);
+  caja.classList.toggle("rejilla-131", cual === "recetas"); // unit 131 (R-399): the recipes, two columns
+  if (soloComunes) { caja.replaceChildren(); return; }
+  if (!lista.length && !nueva && !busqueda) nodos.push(el("p", { className: "suave vacio-apartado", textContent: vacio }));
   if (nueva) nodos.push(ficha(tipo, null));
   else {
     const anadir = el("button", { type: "button", className: "anadir", textContent: textoAnadir });
@@ -172,13 +242,53 @@ function textoEstado(v) {
   return "sin kcal/100 g: corrige la receta";
 }
 
+// -- unit 131 (R-399): the card of a recipe ----------------------------------------------------------------------
+
+const COLORES_INI = 6;
+function iniciales(nombre, grande = false) {
+  const limpio = String(nombre ?? "").trim();
+  const letras = limpio.slice(0, 2);
+  let suma = 0;
+  for (const c of plano(limpio)) suma = (suma * 31 + c.charCodeAt(0)) % 9973;
+  const ini = el("span", { className: `ini-131 color-${suma % COLORES_INI}${grande ? " grande" : ""}`,
+    textContent: letras.charAt(0).toUpperCase() + letras.slice(1).toLowerCase() });
+  ini.setAttribute("aria-hidden", "true");
+  return ini;
+}
+
+// The big figure and what it is: «126 kcal/100 g» (definitive), «5.965 kcal entera» (provisional), «—» without either
+function kcalDeReceta(v) {
+  if (v && v.estado === "definitiva") return [numero.format(v.kcal_100g), " kcal/100 g"];
+  if (v && v.estado === "provisional" && v.kcal_total) return [kcalEnteras(v.kcal_total), " kcal entera"];
+  return ["—", " kcal"];
+}
+
 function filaReceta(r) {
-  const partes = r.por_revisar ? ["por revisar: ábrela y guárdala"] : [textoEstado(r.en_uso)];
-  if (r.versiones.length > 1) partes.push(plural(r.versiones.length, "tanda", "tandas"));
-  if (r.en_uso && r.en_uso.estimados) partes.push(plural(r.en_uso.estimados, "estimado", "estimados"));
-  const fila = elemento(r.nombre, partes.join(" · "), "", () => abrir("receta", r.id));
-  if (r.por_revisar) fila.classList.add("revisar");
-  return fila;
+  const v = r.en_uso;
+  const estado = r.por_revisar ? ["revisar", "por revisar"] : v && v.estado === "definitiva" ? ["definitiva", "definitiva"]
+    : v && v.estado === "provisional" ? ["provisional", "provisional"] : ["revisar", "sin kcal/100 g"];
+  const [cifra, unidad] = kcalDeReceta(v);
+  const extra = [];
+  if (r.versiones.length > 1) extra.push(plural(r.versiones.length, "tanda", "tandas"));
+  if (v && v.estimados) extra.push(plural(v.estimados, "estimado", "estimados"));
+  const boton = el("button", { type: "button", className: "elemento receta-131", title: "Toca para abrirla" },
+    el("span", { className: "arriba-131" }, iniciales(r.nombre), el("span", { className: `chip-131 ${estado[0]}`, textContent: estado[1] })),
+    el("strong", { className: "nombre-131", textContent: r.nombre }),
+    el("span", { className: "kcal-131" }, el("span", { className: "num-131", textContent: cifra }), unidad),
+    extra.length ? el("span", { className: "extra-131", textContent: extra.join(" · ") }) : null);
+  boton.addEventListener("click", () => abrir("receta", r.id));
+  if (r.por_revisar) boton.classList.add("revisar");
+  return boton;
+}
+
+// The head of an open recipe: initials, name and «126 kcal/100 g · olla de 2.340 g»
+function cabezaReceta(r) {
+  const v = r.en_uso;
+  const [cifra, unidad] = kcalDeReceta(v);
+  const partes = [`${cifra}${unidad}`];
+  if (v && v.peso_neto_g) partes.push(`olla de ${numero.format(v.peso_neto_g)} g`);
+  return el("div", { className: "cab-receta-131" }, iniciales(r.nombre, true),
+    el("div", {}, el("strong", { textContent: r.nombre }), el("span", { className: "suave", textContent: partes.join(" · ") })));
 }
 
 const porTexto = (por) => (por === "100g" ? "100 g" : "unidad");
@@ -493,6 +603,7 @@ function fichaReceta(r) {
   if (r) {
     tarjeta.prepend(calculadora("receta", r));
     if (sinPesar(r)) tarjeta.prepend(pesarAhora(r));
+    tarjeta.prepend(cabezaReceta(r)); // unit 131
   }
   pintarIngredientes();
   return tarjeta;

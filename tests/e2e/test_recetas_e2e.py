@@ -85,7 +85,9 @@ def _garbanzos(p, capturar=None, sufijo=""):
         capturar(p, f"recetas-ficha-receta{sufijo}", completa=True)
     ficha.get_by_role("button", name="Guardar receta").click()
     fila = apartado.locator(".elemento", has_text="garbanzos de la abuela")
-    expect(fila).to_contain_text("130 kcal/100 g · definitiva")
+    # unit 131 (R-399): a card — the kcal in big and «definitiva» as its label
+    expect(fila.locator(".kcal-131")).to_have_text("130 kcal/100 g")
+    expect(fila.locator(".chip-131")).to_have_text("definitiva")
 
 
 def test_recetas_vacia_tres_apartados(servidor, abrir, capturar):  # R11
@@ -211,7 +213,8 @@ def test_receta_provisional_versiones_y_borrar(servidor, abrir, capturar):  # R1
     p = abrir(servidor, "/#recetas")
     recetas = _apartado(p, "recetas")
     garbanzos = recetas.locator(".elemento", has_text="garbanzos de la abuela")
-    expect(garbanzos).to_contain_text("110 kcal/100 g · definitiva")
+    expect(garbanzos.locator(".kcal-131")).to_have_text("110 kcal/100 g")  # unit 131: the card
+    expect(garbanzos.locator(".chip-131")).to_have_text("definitiva")
     expect(garbanzos).to_contain_text("2 tandas")
     lasana = recetas.locator(".elemento", has_text="lasaña de la tía")
     expect(lasana).to_contain_text("provisional")

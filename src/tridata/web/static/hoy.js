@@ -24,6 +24,11 @@
 // unfolded, protein, carbohydrates and fat as «112 / 112-140 g» with a bar each (fat in grams, `grasa_objetivo_g`); the
 // week by sport (`semana`) with «N de M» when the plan foresaw sessions of it; the next race (`proxima_carrera`) and
 // the weight with its trend (`peso`), each only when there is something to say. The rings are SVG of their own.
+// Unit 131 (REC-66, R-400; look B of `EntrenoB.dc.html`): «Entreno de hoy · previsto» with the session of the plan in
+// course (`entreno_previsto`: its name, the strip of colours by zone and its blocks with the repetitions grouped, the
+// `lectura` of Fitness › Plan, «~56′» and «⌚ en tu Garmin») until Garmin brings an activity of today; then «Entreno de
+// hoy · hecho», each activity with sport, distance, pace, HR and kcal (`entreno_hecho`) and under them «Previsto» and
+// «Hecho» side by side. Without a session foreseen (or a rest day), the card is as before.
 
 import { lineaZapatilla, preguntaZapatilla } from "./fitness.js";
 
@@ -79,7 +84,7 @@ function pintarHoy(h) {
   $("hoy-fecha").textContent = fechaLarga.format(new Date(`${h.fecha}T12:00:00`)).replace(",", "");
   pintarComida(h.comida, h.comida_frase);
   if (h.macros) pintarMacros(h.macros, h.grasa_objetivo_g);
-  pintarEntreno(h.entreno);
+  pintarEntreno(h.entreno_hecho ?? h.entreno, h.entreno_previsto ?? []);
   pintarComoLlegas(h.como_llegas);
   pintarSemana(h.semana);
   pintarCarrera(h.proxima_carrera);
@@ -247,22 +252,89 @@ function alternarSemanas() {
   $("hoy-macros-semanas").hidden = !abrir;
 }
 
-function pintarEntreno(actividades) {
-  const filas = actividades.map((a) => {
-    const fila = document.createElement("div");
-    fila.className = "actividad-hoy";
-    const titulo = document.createElement("strong");
-    titulo.textContent = `${a.nombre} · ${a.minutos} min`;
-    const detalle = document.createElement("span");
-    detalle.textContent = [a.deporte, a.kcal === null ? null : kcal(a.kcal)].filter(Boolean).join(" · ");
-    fila.append(titulo, detalle);
-    return fila;
-  });
+// Unit 131 (R-400): the head of the card says which of the two it is, and its link goes where that one is looked at
+function cabezaEntreno(modo) {
+  const tarjeta = $("hoy-entreno");
+  tarjeta.querySelector(".cab-hoy h2").textContent = modo ? `Entreno de hoy · ${modo}` : "Entreno de hoy";
+  const ir = tarjeta.querySelector(".cab-hoy .ver-mas");
+  const alPlan = modo === "previsto";
+  ir.textContent = alPlan ? "Ver plan ›" : "Ver Fitness ›";
+  ir.setAttribute("href", alPlan ? "#fitness/plan" : "#fitness");
+  tarjeta.dataset.ir = alPlan ? "fitness/plan" : "fitness";
+}
+
+const minutosPrevistos = (p) => (p.minutos ? `~${p.minutos}′` : null);
+
+// The strip of colours by zone of a session, the same as Fitness › Plan (`.tira`, unit 130)
+function tiraPrevista(p) {
+  const tira = nodo("div", "tira");
+  tira.setAttribute("aria-hidden", "true");
+  for (const t of p.tira) {
+    const tramo = nodo("span", t.zona ?? "sin");
+    tramo.style.flexGrow = String(Math.max(1, t.s));
+    tira.append(tramo);
+  }
+  return tira;
+}
+
+// «Series 3×5′ a 4:05», its strip and «20′ suave · 3 × 5′ a 4:05 (2′ rec) · 15′ suave · ~56′ · ⌚ en tu Garmin»
+function sesionPrevista(p) {
+  const caja = nodo("div", "previsto-131");
+  const lineas = nodo("p", "bloques-131");
+  const trozos = p.partes.map((parte) => nodo(parte.grupo ? "strong" : "span", parte.grupo ? "grupo-131" : "", parte.texto));
+  const minutos = minutosPrevistos(p);
+  if (minutos) trozos.push(nodo("span", "", minutos));
+  if (p.en_garmin) trozos.push(nodo("span", "garmin-131", "⌚ en tu Garmin"));
+  trozos.forEach((t, i) => { if (i) lineas.append(" · "); lineas.append(t); });
+  caja.append(nodo("strong", "titulo-131 num", p.titulo));
+  if (p.tira.length) caja.append(tiraPrevista(p));
+  caja.append(lineas);
+  return caja;
+}
+
+const kmTexto = (km) => `${decimal.format(km)} km`;
+
+// with a session foreseen, also distance, pace and HR; without one, as it always was (sport and kcal)
+function filaHecha(a, completa) {
+  const fila = nodo("div", "actividad-hoy");
+  const extra = completa ? [a.km ? kmTexto(a.km) : null, a.ritmo ?? null, a.pulso ? `FC ${a.pulso}` : null] : [];
+  const detalle = [a.deporte, ...extra,
+    a.kcal === null || a.kcal === undefined ? null : kcal(a.kcal)].filter(Boolean).join(" · ");
+  fila.append(nodo("strong", "", `${a.nombre} · ${a.minutos} min`), nodo("span", "", detalle));
+  return fila;
+}
+
+// «Previsto  Series 3×5′ a 4:05 · ~56′» and «Hecho  8,4 km · 42′», side by side to compare
+function comparar(actividades, previstos) {
+  const fila = (etiqueta, texto, clase = "") => {
+    const f = nodo("div", "fila-131");
+    f.append(nodo("span", "etiqueta-131", etiqueta), " ", nodo(clase ? "strong" : "span", clase, texto));
+    return f;
+  };
+  const caja = nodo("div", "comparar-131");
+  for (const p of previstos) caja.append(fila("Previsto", [p.titulo, minutosPrevistos(p)].filter(Boolean).join(" · ")));
+  const km = actividades.reduce((s, a) => s + (a.km ?? 0), 0);
+  const minutos = actividades.reduce((s, a) => s + a.minutos, 0);
+  caja.append(fila("Hecho", [km ? kmTexto(Math.round(km * 10) / 10) : null, `${minutos}′`].filter(Boolean).join(" · "),
+    "hecho-131"));
+  return caja;
+}
+
+function pintarEntreno(actividades, previstos) {
+  if (!actividades.length && previstos.length) { // R-400: before training, what the plan foresees
+    cabezaEntreno("previsto");
+    $("hoy-actividades").replaceChildren(...previstos.map(sesionPrevista));
+    return;
+  }
+  cabezaEntreno(actividades.length && previstos.length ? "hecho" : null);
+  const filas = actividades.map((a) => filaHecha(a, previstos.length > 0));
   if (!filas.length) {
     const nada = document.createElement("p");
     nada.className = "suave";
     nada.textContent = "Hoy aún no has entrenado.";
     filas.push(nada);
+  } else if (previstos.length) {
+    filas.push(comparar(actividades, previstos));
   }
   $("hoy-actividades").replaceChildren(...filas);
 }

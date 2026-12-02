@@ -1,7 +1,8 @@
 """Unit 094 in a real Chromium at 390 × 844, light and dark (E2E-14 of `ver-fitness`): a session with its detail
 second by second shows, over its laps, the curve of its HR on the bands of the zones, each lap segment coloured by its
 zone; tapping a lap of the list highlights its segment; under the curve, the minutes and % in each zone counted second
-by second. A session without detail says «sin curva de pulso para esta sesión». Uses the `conftest.py` of unit 010.
+by second. A session without detail says «sin curva de pulso para esta sesión» (unit 124, R5: «Sin pulso segundo a
+segundo de Garmin para esta sesión»). Uses the `conftest.py` of unit 010.
 Every value is invented (C-314, C-315, C-316, C-318).
 """
 from __future__ import annotations
@@ -126,7 +127,7 @@ def test_sesion_sin_detalle_y_semanas_aproximadas(servidor, abrir, ir_a, captura
     sufijo = "-oscuro" if oscuro else "-claro"
     p = abrir(servidor, "/#dia", oscuro=oscuro)
     sesion = _abrir_sesion(p, ir_a, "sin")
-    expect(sesion).to_contain_text("sin curva de pulso para esta sesión")
+    expect(sesion).to_contain_text("Sin pulso segundo a segundo de Garmin para esta sesión")  # unit 124 (R5, C-492)
     expect(sesion.locator(".curva-pulso svg")).to_have_count(0)
     expect(sesion.locator(".vuelta")).to_have_count(5)  # its laps, as today
     _sin_scroll(p, "sesión sin curva")

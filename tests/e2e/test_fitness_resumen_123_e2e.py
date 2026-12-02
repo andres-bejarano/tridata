@@ -173,6 +173,20 @@ def test_tus_semanas_compara_y_ensena_la_semana(servidor, abrir, ir_a, capturar,
     expect(p.locator("#fitness-resumen")).to_be_visible()
 
 
+def test_tus_semanas_sin_comparar_no_pinta_null(servidor, abrir, ir_a):  # bug 127 · R-385
+    _sembrar(servidor)
+    p = _fitness(servidor, abrir, ir_a, False)
+    p.locator("#fitness-semanas-abrir").click()
+    cifras = p.locator("#fitness-semanas-cifras")
+    expect(cifras).to_contain_text("Horas")
+    expect(cifras).not_to_contain_text("null")
+    expect(cifras.locator(".nota-periodo")).to_have_count(0)
+    # comparing, the note is still there
+    p.locator("#fitness-comparar-anterior").click()
+    expect(cifras.locator(".nota-periodo")).to_have_text("Frente al periodo anterior.")
+    expect(cifras).not_to_contain_text("null")
+
+
 def test_tocar_una_semana_en_fitness_abre_su_pantalla(servidor, abrir, ir_a):  # R3, R4 · C-487
     _sembrar(servidor)
     p = _fitness(servidor, abrir, ir_a, False)

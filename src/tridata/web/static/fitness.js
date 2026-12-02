@@ -687,8 +687,10 @@ function pintarCifrasPeriodo() {
   }
   const frente = { anterior: "Frente al periodo anterior", ano: "Frente a hace un año", fechas: `Frente a ${periodoCorto(periodoOtro)}` };
   const nota = otraVista ? `${frente[modoComparar ?? "fechas"]}.` : "";
-  caja.replaceChildren(el("div", { className: "cifras-periodo-fila" }, ...nodos),
-    nota ? el("small", { className: "suave nota-periodo", textContent: nota }) : null);
+  const fila = el("div", { className: "cifras-periodo-fila" }, ...nodos);
+  // replaceChildren turns a null into the text «null» (bug 127): pass the note only when there is one
+  if (nota) caja.replaceChildren(fila, el("small", { className: "suave nota-periodo", textContent: nota }));
+  else caja.replaceChildren(fila);
 }
 
 // -- unit 108: the week marked in large, the comparison of two periods (R-312..R-316) -------------------------------

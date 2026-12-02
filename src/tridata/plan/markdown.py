@@ -100,9 +100,14 @@ def _apartado(plan: dict, i: int, store: DataStore | None, hoy: date, vivas: lis
                     for c in de["carreras"] if c.get("estrategia")]
     if de["semanas"]:
         con_fases = bool(plan.get("fases"))
-        cabecera = ("Semana", "Desde", "Hasta", "Previsto", "Clave", "Hecho", "Km") + (("Fase",) if con_fases else ())
+        # bug 135: the planned km of each week, only when some week has them (a plan without them, as before); the
+        # import reads it by its name, «Km previstos» (`importar._semana`, eighth field)
+        con_km = any(s.get("previsto_km") is not None for s in de["semanas"])
+        cabecera = (("Semana", "Desde", "Hasta", "Previsto", "Clave", "Hecho", "Km") + (("Km previstos",) if con_km else ())
+                    + (("Fase",) if con_fases else ()))
         bloques.append(_tabla(cabecera, [
             (s["n"], s["desde"], s["hasta"], hmm(s["previsto_s"]), s["clave"], *_hecho(s, store, hoy),
+             *((km(s.get("previsto_km")),) if con_km else ()),
              *((semanas_del_plan.fase_de(plan, s["n"]),) if con_fases else ())) for s in de["semanas"]]))
     for s in sorted(de["sesiones"], key=lambda s: s["fecha"]):  # unit 073: a moved one in its day (stable sort)
         linea = f"### {s['fecha']} · {con_hora(s.get('hora'), _celda(s['titulo']))}"  # unit 076: its hour, if any

@@ -1,5 +1,5 @@
 """Unit 031 in a real Chromium at 390 × 844, light and dark (E2E-4 of `ver-fitness`): Fitness (unit 123: four blocks;
-the load behind «Analizar ›», a session from its week) and where today's HR comes from; tapping the activity opens its
+«Analizar ›» opens the screen of Tu forma, unit 125; a session from its week) and where today's HR comes from; tapping the activity opens its
 laps with the zone of each one and its weather; Ajustes › «Pulso y zonas» saves and refuses a resting HR above the
 max. Uses the `conftest.py` of unit 010. Every value is invented (C-146, C-147, C-152, R6, R7).
 """
@@ -58,18 +58,20 @@ def test_recorrido_de_fitness(servidor, abrir, ir_a, capturar, oscuro):  # E2E-4
     pantalla = p.locator("section#fitness")
     expect(pantalla).to_be_visible()
 
-    # unit 123 (R-383): «Tu forma» with its three figures; its chart behind «Analizar ›»
+    # unit 123 (R-383): «Tu forma» with its three figures; unit 125 (R-391): «Analizar ›» opens its screen, whose
+    # charts start where the history does (39 days) and «14 d» gives the last 14
     carga = p.locator("#fitness-carga")
     for texto in ("Forma", "Fatiga", "Frescura"):
         expect(carga).to_contain_text(texto)
     p.locator("#fitness-analizar").click()
-    expect(p.locator("#fitness-grafica svg")).to_be_visible()
-    expect(p.locator("#fitness-grafica svg .linea-ctl")).to_have_count(1)
-    # unit 090: it opens in 3 months (unit 123; the 39 days this history has); «14 días» gives the 14 bars of before
-    expect(p.locator("#fitness-grafica svg .barra-tsb")).to_have_count(39)
-    p.locator("#fitness-rango").get_by_role("button", name="14 días").click()
-    expect(p.locator("#fitness-grafica svg .barra-tsb")).to_have_count(14)
+    dias = p.locator("#forma-grafica-ctl svg rect.toque-dia")
+    expect(p.locator("#forma-grafica-ctl svg .linea-ctl")).to_have_count(1)
+    expect(dias).to_have_count(39)
+    p.locator("#forma-periodo").get_by_role("button", name="14 d").click()
+    expect(dias).to_have_count(14)
+    expect(p.locator("#fitness-pulso")).to_be_visible()
     expect(p.locator("#fitness-pulso")).to_contain_text("de tu prueba de esfuerzo de 2025-11")
+    p.locator("#forma-volver").click()
     # unit 123 (R-383): no last activity nor recovery in Fitness (the recovery is in Hoy)
     expect(p.locator("#fitness-ultima")).to_have_count(0)
     expect(p.locator("#fitness-recuperacion")).to_have_count(0)
@@ -172,11 +174,9 @@ def test_rango_semanas_y_como_se_calcula(servidor, abrir, ir_a, capturar, oscuro
     p = abrir(servidor, "/#dia", oscuro=oscuro)
     ir_a(p, "fitness")
 
-    # C-289: it opens in 3 months (unit 123, R-383; before, 6 weeks); the load behind «Analizar ›»
+    # C-289: it opens in 3 months (unit 123, R-383; before, 6 weeks); the load is on the screen of Tu forma (unit 125)
     rango = p.locator("#fitness-rango")
     expect(rango.locator('button[aria-pressed="true"]')).to_have_text("3 meses")
-    p.locator("#fitness-analizar").click()
-    expect(p.locator("#fitness-grafica svg .barra-tsb")).to_have_count(91)
     semanas = p.locator("#fitness-grafica-semanas svg .semana")
     expect(semanas).to_have_count(13)
     expect(p.locator("#fitness-grafica-semanas svg .semana.en-curso")).to_have_count(1)
@@ -205,21 +205,21 @@ def test_rango_semanas_y_como_se_calcula(servidor, abrir, ir_a, capturar, oscuro
     expect(p.locator("#fitness-semanas .leyenda-grafica")).to_contain_text("sin pulso")
     capturar(p, f"fitness-semanas-zonas{sufijo}")
 
-    # C-290: «¿Cómo se calcula?», folded when it opens
-    como = p.locator("#fitness-como")
-    expect(como.locator("p").first).to_be_hidden()
-    como.locator("summary").click()
+    # C-290: how it is computed — unit 125 (R-393): the «i» of form and fatigue on the screen of Tu forma, folded
+    p.locator("#fitness-analizar").click()
+    como = p.locator("#forma-formula-ctl")
+    expect(como).to_be_hidden()
+    p.locator("#forma-info-ctl").click()
     for texto in ("TRIMP", "42 días", "7 días", "no es el TSS de potencia", "tendencia"):
         expect(como).to_contain_text(texto)
     como.scroll_into_view_if_needed()
     capturar(p, f"fitness-como-se-calcula{sufijo}")
+    p.locator("#forma-volver").click()
 
-    # C-289: «1 año» shows the 365 days and the 52 weeks
+    # C-289: «1 año» shows the 52 weeks (its 365 days, on the screen of Tu forma: test_tu_forma_125_e2e)
     rango.get_by_role("button", name="1 año").click()
-    expect(p.locator("#fitness-grafica svg .barra-tsb")).to_have_count(365)
     expect(semanas).to_have_count(52)
     expect(rango.locator('button[aria-pressed="true"]')).to_have_text("1 año")
-    expect(p.locator("#fitness-carga")).to_contain_text("último año")
     _sin_scroll(p, "fitness-1-ano")
     capturar(p, f"fitness-1-ano{sufijo}", completa=True)
 

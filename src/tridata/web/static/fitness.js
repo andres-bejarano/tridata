@@ -54,9 +54,19 @@
 // and «hasta», «comparar con» the period before, a year before or dates, its figures with their difference, the chart
 // and the week tapped, whose activities are said by what they were (`nombre_contenido` and `linea` of the server,
 // never Garmin's name). «‹» goes back to Fitness.
+// Unit 125 (REC-65, R-391..R-394): «Analizar ›», or tapping the block «Tu forma», opens its screen (`#fitness/forma`,
+// as Intervals.icu; the chart that unfolded in the block is gone): /api/fitness?dias=365 once, and its periods (14 d ·
+// 6 sem · 3 m · 6 m · 1 año; 6 sem by default) are cut here. On top the day chosen (today when it opens): its state in
+// large by its freshness (`estado` of the server, with its sentence) and its form, fatigue and freshness; the chart of
+// form and fatigue and the one of freshness over its five bands (grafica.js); an «i» on each unfolds its formula with
+// the numbers of that day (the load by HR with the HR max and rest of that day; form and fatigue from yesterday's;
+// freshness = yesterday's form − yesterday's fatigue, as `metrics.compute_pmc`). Tapping (or dragging over) a day of
+// either chart, or ← → on it, chooses it: below, its load and its activities (named by content, unit 123, each with
+// its load) or «Día de descanso»; tapping one opens its analysis (unit 124, `abrirActividad`). With less history than
+// the period the charts start where it does and say «desde el …»; a day of the first 42 says that the form is low.
 
-import { CAPAS_ZONA, delDeporte, graficaCarga, graficaPulso, graficaSemanas, leyendaCarga, leyendaSemanas, valorSemana,
-  zonasSemana } from "./grafica.js";
+import { CAPAS_ZONA, conSignoForma, delDeporte, graficaFormaFatiga, graficaFrescura, graficaPulso, graficaSemanas,
+  leyendaSemanas, marcarDia, valorSemana, zonasSemana } from "./grafica.js";
 
 const $ = (id) => document.getElementById(id);
 const enteras = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 0, useGrouping: "always" });
@@ -89,14 +99,17 @@ let zapatillasVistas = null; // unit 102: the last /api/zapatillas answer
 let zapatillaAbierta = null; // unit 102: {id, que: "km" | "tope"} of the form open
 let peticionZapatillas = 0; // unit 102: drops a late answer
 let altaAbierta = false; // unit 103: the form «Dar de alta» open
-let cargaVista = null; // unit 123: the `carga` of the last answer (to draw its chart when «Analizar ›» opens)
+let forma = null; // unit 125: {serie, estados, inicio, hoy} of the last answer of the screen of Tu forma
+let formaDias = 42; // unit 125: the period of that screen (14 · 42 · 91 · 182 · 365 days)
+let formaDia = null; // unit 125: the day chosen (ISO); null: today
+let peticionForma = 0; // unit 125: drops a late answer
+let sesionForma = null; // unit 125: id of the activity of the day whose analysis is open
 let modoComparar = null; // unit 123: "anterior" · "ano" · "fechas" — how the period compared was chosen
 let desdeFitness = false; // unit 123: the screen of «Tus semanas» was opened from Fitness (‹ goes back in history)
 let retirarAbierta = null; // unit 106: the id of the shoe whose «¿Retirar…?» is open
 const USOS = [["suave", "Rodaje y suave"], ["calidad", "Series, ritmo y tiradas"], ["competicion", "Competición"],
   ["trail", "Trail"]];
 const PERIODOS = { 14: "últimos 14 días", 42: "últimas 6 semanas", 91: "últimos 3 meses", 365: "último año" };
-const ETIQUETAS = { 14: "de los últimos 14 días", 42: "de las últimas 6 semanas", 91: "de los últimos 3 meses", 365: "del último año" };
 
 function el(etiqueta, props = {}, ...hijos) {
   const nodo = document.createElement(etiqueta);
@@ -127,8 +140,10 @@ export function iniciarFitness(opciones) {
   // unit 096: the proposals of a new threshold go above the load (a box of their own, created here)
   $("fitness-carga").before(el("div", { id: "fitness-propuestas", className: "propuestas-umbral solo-resumen", ariaLive: "polite" }));
   $("fitness-rango").addEventListener("click", alPulsarRango);
-  // unit 123 (R-383, R-385): «Analizar ›» unfolds the load; «Abrir ›» and «‹» go to and from «Tus semanas»
-  $("fitness-analizar").addEventListener("click", alternarAnalisis);
+  // unit 123 (R-385): «Abrir ›» and «‹» go to and from «Tus semanas»; unit 125 (R-391): «Analizar ›», or the block
+  // itself, opens the screen of Tu forma
+  $("fitness-carga").addEventListener("click", abrirTuForma);
+  iniciarTuForma();
   $("fitness-semanas-abrir").addEventListener("click", () => abrirTusSemanas());
   $("fitness-volver").addEventListener("click", volverAFitness);
   window.addEventListener("hashchange", pintarVista);
@@ -189,13 +204,15 @@ export function iniciarFitness(opciones) {
 // -- unit 123 (R-385): Fitness or the screen of «Tus semanas» (`#fitness/semanas`) ------------------------------------
 
 const enTusSemanas = () => location.hash.startsWith("#fitness/semanas");
+const enTuForma = () => location.hash.startsWith("#fitness/forma");
 
 function pintarVista() {
-  const forma = $("fitness-forma");
-  const vista = enTusSemanas() ? "semanas" : "resumen";
-  if (forma.dataset.vista === vista) return;
-  forma.dataset.vista = vista;
+  const caja = $("fitness-forma");
+  const vista = enTuForma() ? "forma" : enTusSemanas() ? "semanas" : "resumen";
+  if (caja.dataset.vista === vista) return;
+  caja.dataset.vista = vista;
   if (vista === "resumen") { mostrarComparar(false); desdeFitness = false; }
+  if (vista === "forma") { formaDia = null; cargarTuForma(); return; } // unit 125: it opens on today
   pintarSemanas(semanasVistas); // the chart takes the width it has now
 }
 
@@ -214,11 +231,9 @@ function volverAFitness() {
   else location.hash = "#fitness";
 }
 
-function alternarAnalisis() {
-  const caja = $("fitness-analisis");
-  caja.hidden = !caja.hidden;
-  $("fitness-analizar").setAttribute("aria-expanded", String(!caja.hidden));
-  if (!caja.hidden && cargaVista) pintarCarga(cargaVista); // the chart takes its width once it shows
+function abrirTuForma() {
+  desdeFitness = true;
+  location.hash = "#fitness/forma";
 }
 
 // -- unit 097: the range, a shortcut or dates of its own (R-263, R-268) ---------------------------------------------
@@ -254,13 +269,6 @@ async function aplicarFechas() {
   if (!desde || !hasta) { errorFechas("Elige el «desde» y el «hasta»."); return; }
   $("fitness-fechas-error").hidden = true;
   await cargarFitness({ desde, hasta });
-}
-
-// «del 1/9 al 15/10» (with the year when the two ends are of different years)
-function textoPeriodo(desde, hasta) {
-  const corta = (iso, conAno) => { const [a, m, d] = iso.split("-").map(Number); return conAno ? `${d}/${m}/${a}` : `${d}/${m}`; };
-  const conAno = desde.slice(0, 4) !== hasta.slice(0, 4);
-  return `del ${corta(desde, conAno)} al ${corta(hasta, conAno)}`;
 }
 
 // `candidatas` ({desde, hasta}): dates still to be accepted; a 400 says why and leaves the screen as it was (C-337).
@@ -1075,7 +1083,6 @@ function fraseForma(h) {
 }
 
 function pintarCarga(c) {
-  cargaVista = c;
   const h = c.hoy;
   $("fitness-ctl").textContent = h ? enteras.format(Math.round(h.ctl)) : "—";
   // unit 123: the form against a week ago, when the series has that day
@@ -1089,13 +1096,189 @@ function pintarCarga(c) {
   $("fitness-tsb").textContent = h ? conSigno(h.tsb) : "—";
   $("fitness-tsb").classList.toggle("bien", Boolean(h) && Math.round(h.tsb) > 0);
   $("fitness-forma-frase").textContent = fraseForma(h);
-  const periodo = fechas && periodoVisto ? textoPeriodo(periodoVisto.desde, periodoVisto.hasta) : null;
-  $("fitness-rango-texto").textContent = periodo ?? ETIQUETAS[dias];
   $("fitness-pulso").textContent = `Tu FC y tus zonas: ${c.pulso.texto}.`;
   $("fitness-pulso").classList.toggle("aviso", !c.pulso.confirmada);
-  const caja = $("fitness-grafica");
-  if ($("fitness-analisis").hidden) { caja.replaceChildren(); return; } // drawn when «Analizar ›» opens it
-  caja.replaceChildren(graficaCarga(c.serie, caja.clientWidth - 8, periodo ?? ETIQUETAS[dias]), leyendaCarga());
+}
+
+// -- unit 125 (REC-65, R-391..R-394): the screen of Tu forma (`#fitness/forma`) ---------------------------------------
+
+const diaForma = new Intl.DateTimeFormat("es-ES", { weekday: "short", day: "numeric", month: "short" });
+const fechaForma = (iso) => diaForma.format(new Date(`${iso}T12:00:00`)).replace(/[.,]/g, "");
+const diaMesForma = (iso) => diaMesCorto.format(new Date(`${iso}T12:00:00`)).replace(".", "");
+const PRIMEROS_DIAS = 42; // R5: the form is low while its 42-day mean fills
+
+function iniciarTuForma() {
+  $("forma-volver").addEventListener("click", volverAFitness);
+  selector("forma-periodo", "dias", (valor) => { formaDias = Number(valor); pintarTuForma(); });
+  for (const clave of ["ctl", "tsb"]) {
+    $(`forma-info-${clave}`).addEventListener("click", (evento) => {
+      const boton = evento.currentTarget, caja = $(`forma-formula-${clave}`);
+      caja.hidden = !caja.hidden;
+      boton.setAttribute("aria-expanded", String(!caja.hidden));
+    });
+    // R-394: a tap, or a finger (or a mouse pressed) going over the chart, chooses the day under it
+    const grafica = $(`forma-grafica-${clave}`);
+    const elegirEn = (evento) => {
+      const columna = document.elementFromPoint(evento.clientX, evento.clientY)?.closest?.("rect.toque-dia");
+      if (columna && grafica.contains(columna)) elegirDia(columna.dataset.dia);
+    };
+    grafica.addEventListener("pointerdown", elegirEn);
+    grafica.addEventListener("pointermove", (evento) => { if (evento.buttons) elegirEn(evento); });
+    grafica.addEventListener("keydown", (evento) => {
+      const paso = { ArrowLeft: -1, ArrowRight: 1 }[evento.key];
+      if (!paso || !forma) return;
+      evento.preventDefault();
+      const dias = diasDelPeriodo().map((p) => p.fecha);
+      const i = dias.indexOf(diaElegido());
+      elegirDia(dias[Math.min(Math.max(i + paso, 0), dias.length - 1)]);
+    });
+  }
+  $("forma-actividades").addEventListener("click", (evento) => {
+    const boton = evento.target.closest("button.actividad-forma");
+    if (boton) alternarSesionForma(boton.dataset.id);
+  });
+}
+
+async function cargarTuForma() {
+  const mia = ++peticionForma;
+  const { ok, datos } = await api("/api/fitness?dias=365");
+  if (mia !== peticionForma || !enTuForma()) return;
+  if (!ok) { $("forma-frase").textContent = datos.error ?? "No he podido cargar tu forma."; return; }
+  const c = datos.carga;
+  forma = { serie: c.serie, estados: c.estados ?? [], inicio: c.inicio ?? null, hoy: datos.fecha };
+  pintarTuForma();
+}
+
+const diasDelPeriodo = () => forma.serie.slice(-formaDias);
+const diaElegido = () => formaDia ?? forma.serie.at(-1)?.fecha ?? null;
+
+function pintarTuForma() {
+  if (!forma) return;
+  const vistos = diasDelPeriodo();
+  if (!vistos.some((p) => p.fecha === formaDia)) formaDia = null; // a shorter period: back to today
+  // R5: less history than the period — the charts start where it does, and say so
+  const corto = vistos.length > 0 && forma.serie.length < formaDias;
+  $("forma-desde").hidden = !corto;
+  $("forma-desde").textContent = corto ? `desde el ${diaMesForma(vistos[0].fecha)}` : "";
+  $("forma-bandas").replaceChildren(...forma.estados.map((e) =>
+    el("span", { className: `ley-banda banda-${e.clave}`, textContent: e.nombre })));
+  const ctl = $("forma-grafica-ctl"), tsb = $("forma-grafica-tsb");
+  ctl.replaceChildren(graficaFormaFatiga(vistos, ctl.clientWidth, diaElegido()));
+  tsb.replaceChildren(graficaFrescura(vistos, forma.estados, tsb.clientWidth, diaElegido()));
+  pintarDiaForma();
+}
+
+function elegirDia(dia) {
+  if (!dia || dia === diaElegido()) return;
+  formaDia = dia;
+  for (const svg of document.querySelectorAll("#fitness-tu-forma .grafica-forma-dias svg")) marcarDia(svg, dia);
+  pintarDiaForma();
+}
+
+// The day before `i` in the series: the one there; the first day of the history, 0 and 0 (the means start at 0);
+// the first of the year received, undone from its own day (CTL = CTL ayer + (carga − CTL ayer) ÷ 42).
+function vispera(i) {
+  if (i > 0) return forma.serie[i - 1];
+  const p = forma.serie[i];
+  if (p.fecha === forma.inicio) return { ctl: 0, atl: 0 };
+  return { ctl: (42 * p.ctl - p.tss) / 41, atl: (7 * p.atl - p.tss) / 6 };
+}
+
+function pintarDiaForma() {
+  cerrarSesionForma();
+  const dia = diaElegido();
+  const i = forma.serie.findIndex((p) => p.fecha === dia);
+  const p = forma.serie[i];
+  const cifra = (id, texto) => { $(id).textContent = texto; };
+  if (!p) {
+    for (const id of ["forma-fecha", "forma-estado", "forma-dia-titulo"]) cifra(id, "");
+    cifra("forma-frase", "Aún no hay actividades para calcular tu forma.");
+    for (const id of ["forma-ctl", "forma-atl", "forma-tsb"]) cifra(id, "—");
+    $("forma-aviso").hidden = true;
+    $("forma-actividades").replaceChildren();
+    return;
+  }
+  const estado = forma.estados.find((e) => e.clave === p.estado) ?? { nombre: "", frase: "" };
+  const esHoy = p.fecha === forma.hoy;
+  cifra("forma-fecha", `${esHoy ? "Hoy, " : ""}${fechaForma(p.fecha)}`);
+  cifra("forma-estado", estado.nombre);
+  $("forma-estado").className = `estado-grande ${p.estado}`;
+  cifra("forma-frase", estado.frase);
+  cifra("forma-ctl", enteras.format(Math.round(p.ctl)));
+  cifra("forma-atl", enteras.format(Math.round(p.atl)));
+  cifra("forma-tsb", conSigno(p.tsb));
+  $("forma-tsb").className = `num ${p.estado}`;
+  const temprano = forma.inicio && p.fecha < sumarDias(forma.inicio, PRIMEROS_DIAS);
+  $("forma-aviso").hidden = !temprano;
+  $("forma-aviso").textContent = temprano
+    ? "En los primeros 42 días de historial la forma física sale más baja de lo real: su media aún se está llenando." : "";
+  // R-394: the load of the day and its activities, each with its load
+  cifra("forma-dia-titulo", `${fechaForma(p.fecha)} · carga del día ${enteras.format(Math.round(p.tss))}`);
+  $("forma-actividades").replaceChildren(p.actividades.length
+    ? el("ul", { className: "lista-semana" }, ...p.actividades.map(filaActividadForma))
+    : el("p", { className: "suave", textContent: "Día de descanso" }));
+  pintarFormulas(p, vispera(i), esHoy ? "Hoy" : diaMesForma(p.fecha));
+}
+
+function filaActividadForma(a) {
+  const boton = el("button", { type: "button", className: "actividad-semana actividad-forma", ariaExpanded: "false" },
+    el("span", { className: "icono-actividad", textContent: ICONOS[a.deporte] ?? "⏱️", ariaHidden: "true" }),
+    el("span", { className: "texto-actividad-semana" },
+      el("strong", { textContent: a.nombre }),
+      el("span", { className: "suave linea-actividad", textContent: a.linea })),
+    el("span", { className: "num carga-actividad", textContent: `carga ${enteras.format(Math.round(a.carga))}` }),
+    el("span", { className: "chev", textContent: "›", ariaHidden: "true" }));
+  boton.dataset.id = a.actividad_id;
+  boton.setAttribute("aria-controls", "forma-sesion");
+  return el("li", {}, boton);
+}
+
+function cerrarSesionForma() {
+  sesionForma = null;
+  $("forma-sesion").hidden = true;
+  for (const b of document.querySelectorAll("#forma-actividades button.actividad-forma")) b.setAttribute("aria-expanded", "false");
+}
+
+async function alternarSesionForma(id) {
+  if (sesionForma === id) { cerrarSesionForma(); return; }
+  cerrarSesionForma();
+  sesionForma = id;
+  const boton = [...document.querySelectorAll("#forma-actividades button.actividad-forma")].find((b) => b.dataset.id === id);
+  boton?.setAttribute("aria-expanded", "true");
+  const caja = $("forma-sesion");
+  await abrirActividad(id, caja, () => sesionForma === id);
+  if (sesionForma === id) caja.scrollIntoView({ block: "nearest" });
+}
+
+// R-393: the formula of each chart with the numbers of the day chosen (`dia`: «Hoy» or «17 oct»)
+function pintarFormulas(p, ayer, dia) {
+  const cuenta = (texto) => el("p", { className: "cuenta-forma", textContent: texto });
+  const fc = p.fc;
+  $("forma-formula-ctl").replaceChildren(
+    el("p", {}, el("strong", { textContent: "Carga de un entreno" }),
+      " (TRIMP, por pulso) = minutos × intensidad × 0,64 × e^(1,92 × intensidad), con intensidad = (FC media − FC en reposo) ÷ (FC máxima − FC en reposo): pesa más cuanto más cerca vas de tu FC máxima. ",
+      fc ? `${dia}: FC máxima ${fc.max} y en reposo ${fc.reposo}${fc.confirmada ? "" : " (de la configuración: confírmala en Ajustes)"}.` : ""),
+    cuenta("Forma = forma de ayer + (carga − forma de ayer) ÷ 42"),
+    cuenta(`${dia}: ${unDecimal.format(ayer.ctl)} + (${unDecimal.format(p.tss)} − ${unDecimal.format(ayer.ctl)}) ÷ 42 = ${unDecimal.format(p.ctl)}`),
+    cuenta("Fatiga = fatiga de ayer + (carga − fatiga de ayer) ÷ 7"),
+    cuenta(`${dia}: ${unDecimal.format(ayer.atl)} + (${unDecimal.format(p.tss)} − ${unDecimal.format(ayer.atl)}) ÷ 7 = ${unDecimal.format(p.atl)}`),
+    el("p", {}, "Es decir: la ", el("strong", { textContent: "forma física" }),
+      " es la media de tu carga de unas 6 semanas (42 días: cambia despacio) y la ", el("strong", { textContent: "fatiga" }),
+      ", la de 1 semana (7 días: cambia rápido). El área morada es cuánto va la fatiga por encima de tu forma."),
+    // unit 090 (R-233, C-290): what «¿Cómo se calcula?» said, here now
+    el("p", { textContent: "Es el TRIMP de Banister: no es el TSS de potencia, aunque a veces se le llame «TSS». Es una tendencia, no una medida exacta: se queda corta en fuerza y en natación por series, donde el pulso dice poco del esfuerzo." }));
+  // whole numbers when they add up as written; else one decimal (the rounding would not add up)
+  const [a, b, t] = [ayer.ctl, ayer.atl, p.tsb].map(Math.round);
+  const resta = a - b === t ? `${enteras.format(a)} − ${enteras.format(b)} = ${conSignoForma(t)}`
+    : `${unDecimal.format(ayer.ctl)} − ${unDecimal.format(ayer.atl)} = ${p.tsb < 0 ? "−" : p.tsb > 0 ? "+" : ""}${unDecimal.format(Math.abs(p.tsb))}`;
+  const borde = (e) => (e.hasta === null ? `Por encima de ${conSignoForma(e.desde)}` : e.desde === null
+    ? `Por debajo de ${conSignoForma(e.hasta)}` : `De ${conSignoForma(e.desde)} a ${conSignoForma(e.hasta)}`);
+  $("forma-formula-tsb").replaceChildren(
+    cuenta("Frescura = forma física − fatiga"),
+    el("p", { textContent: `Las de ayer: lo que traías antes de entrenar ese día. ${dia}: ${resta}.` }),
+    el("ul", { className: "bandas-formula" }, ...forma.estados.map((e) => el("li", {},
+      el("span", { className: `muestra-banda banda-${e.clave}`, ariaHidden: "true" }),
+      el("strong", { textContent: `${borde(e)} · ${e.nombre}: ` }), e.frase.charAt(0).toLowerCase() + e.frase.slice(1)))));
 }
 
 // Unit 093 (R-241): the detail of any activity by its id, in `caja` (the last activity's or the week's session);

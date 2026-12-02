@@ -96,14 +96,15 @@ def test_hoy_y_fitness_dan_la_misma_frescura(web):  # R8
 def test_la_pagina_trae_fitness(web):  # R1-R4 · the client
     html = web.cliente.get("/").text
     # unit 123 (R-383): Tu forma, Tus semanas, the summary and Zapatillas; no last activity nor recovery any more
-    for id_ in ("fitness-carga", "fitness-grafica", "fitness-pulso", "fitness-semanas", "fitness-resumen",
+    # unit 125 (R-391): the chart of the load is on the screen of Tu forma
+    for id_ in ("fitness-carga", "fitness-tu-forma", "fitness-pulso", "fitness-semanas", "fitness-resumen",
                 "fitness-zapatillas"):
         assert f'id="{id_}"' in html
     for id_ in ("fitness-ultima", "fitness-detalle", "fitness-recuperacion"):
         assert f'id="{id_}"' not in html
     assert web.cliente.get("/static/fitness.js").status_code == 200
     assert "fitness.js" in web.cliente.get("/static/app.js").text
-    assert "graficaCarga" in web.cliente.get("/static/grafica.js").text
+    assert "graficaFormaFatiga" in web.cliente.get("/static/grafica.js").text
     ajustes = web.cliente.get("/ajustes").text
     assert "Pulso y zonas" in ajustes and 'id="pulso"' in ajustes
 
@@ -153,10 +154,15 @@ def test_api_fitness_sin_garmin_abre_igual(tmp_path):  # R6
 
 def test_la_pagina_trae_el_rango_la_formula_y_las_semanas(web):  # R1-R5 · the client
     html = web.cliente.get("/").text
-    for id_ in ("fitness-rango", "fitness-como", "fitness-semanas", "fitness-medida", "fitness-grafica-semanas"):
+    # unit 125 (R-393): «¿Cómo se calcula?» is now the «i» of each chart of Tu forma, painted by fitness.js
+    for id_ in ("fitness-rango", "forma-info-ctl", "forma-info-tsb", "fitness-semanas", "fitness-medida",
+                "fitness-grafica-semanas"):
         assert f'id="{id_}"' in html
-    for texto in ("14 días", "6 semanas", "3 meses", "1 año", "¿Cómo se calcula?", "TRIMP", "42 días", "7 días"):
+    for texto in ("14 días", "6 semanas", "3 meses", "1 año"):
         assert texto in html
+    js = web.cliente.get("/static/fitness.js").text
+    for texto in ("TRIMP", "42 días", "7 días", "÷ 42", "÷ 7", "Frescura = forma física − fatiga"):
+        assert texto in js
     assert "graficaSemanas" in web.cliente.get("/static/grafica.js").text
 
 

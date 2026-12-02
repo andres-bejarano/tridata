@@ -44,6 +44,11 @@
   plan» and figures, and what `analisis_pulso.analizar` computes: the series to draw and read (time or km, HR, pace,
   zone), the blocks of the plan's session paired with it (`_parejas`, the pairing of «Tus semanas») with what each
   asked and what was done, the fidelity, and the drift of the HR in a steady stretch.
+- Unit 125 (REC-65, R-391..R-394): each day of the `carga` series also carries its `estado` (by its freshness, the five
+  bands of Intervals.icu: `ESTADOS_FORMA`, also answered as `estados`), its `actividades` (name by content of unit 123
+  and the load of each one, the same TRIMP that adds up to the day's) and `fc`, the HR max and rest in force that day
+  (the «i» of the load); and `carga` says `inicio`, the first day of the whole history (R5). Nothing of the
+  calculation changes.
 
 Every Garmin datum carries its state, as in `hoy.py` (G-47, never an invented 0): `ok`, `no_ha_llegado` (not given
 yet) or `incompleto` (given half-done: a resting HR of a day whose totals Garmin cached before finishing it, or a
@@ -51,13 +56,14 @@ night of sleep without its score yet).
 """
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Callable
 from datetime import date, timedelta
 from typing import Any
 
 from .hoy import INCOMPLETO, NO_HA_LLEGADO, OK, _deporte, _hrv, _por_dia, dia_a_medias
-from .metrics import compute_pmc, daily_tss, pmc_hasta, trimp_for_activity
+from .metrics import compute_pmc, daily_tss, hr_bounds, pmc_hasta, trimp_for_activity
 from .nutricion.ajustes import DESDE_SIEMPRE, HistorialFC, PulsoVigente
 from .storage import DataStore
 from .sync import ALL_SPORT_TYPES, CYCLING_TYPES, DETALLE_TYPES, GYM_TYPES, RUNNING_TYPES, SWIMMING_TYPES
@@ -145,25 +151,78 @@ def periodo(hoy: date, dias: int | None = None, desde: date | str | None = None,
     return inicio, fin
 
 
+# Unit 125 (R-391, R-392): the state of a day by its freshness, the bands of Intervals.icu — (key, name, sentence,
+# from, to): a freshness (rounded, as on screen) above `from` and up to `to`. The first one whose `from` it passes.
+ESTADOS_FORMA = (
+    ("pasado", "Pasado de fresco", "Llevas días suaves: tu nivel empieza a bajar.", 20, None),
+    ("fresco", "Fresco", "Buen momento para competir.", 5, 20),
+    ("neutro", "Neutro", "Ni ganando ni perdiendo: mantienes.", -10, 5),
+    ("mejorando", "Mejorando", "Semana fuerte: estás mejorando.", -30, -10),
+    ("riesgo", "Riesgo", "Demasiada carga seguida: toca descansar.", None, -30),
+)
+
+
+def estado_forma(tsb: float) -> dict[str, Any]:
+    """R-391: `{clave, nombre, frase}` of a freshness — the one rounded as the screen shows it (half up, as
+    JavaScript's `Math.round`): +20 is still «Fresco», +21 «Pasado de fresco»."""
+    entero = math.floor(tsb + 0.5)
+    clave, nombre, frase, _, _ = next(e for e in ESTADOS_FORMA if e[3] is None or entero > e[3])
+    return {"clave": clave, "nombre": nombre, "frase": frase}
+
+
+def _fc_del_dia(historial: HistorialFC | None, dia: date) -> dict[str, Any]:
+    """R-393: the HR max and rest the load of `dia` is computed with — the ones confirmed in Ajustes for it, or the
+    configuration's (`metrics.hr_bounds`), as `metrics.daily_tss` does."""
+    limites = historial.limites(dia) if historial is not None else None
+    maxima, reposo = hr_bounds(limites)
+    return {"max": round(maxima), "reposo": round(reposo), "confirmada": limites is not None}
+
+
+def _actividades_por_dia(store: DataStore, historial: HistorialFC | None, actividades: list[dict],
+                         dias: set[str]) -> dict[str, list[dict[str, Any]]]:
+    """R-394: the activities that count for the load on each of `dias`, in the order they were done, each with its
+    name by content (unit 123) and its load (the TRIMP of `metrics.daily_tss`, with the HR of that day)."""
+    delos = [a for a in actividades if a.get("activity_date") in dias]
+    contenidos = _contenidos(store, historial, delos)
+    resultado: dict[str, list[dict[str, Any]]] = {}
+    for a in sorted(delos, key=lambda a: (a["activity_date"], a.get("start_time_local") or "", a["activity_id"])):
+        limites = historial.limites(date.fromisoformat(a["activity_date"])) if historial is not None else None
+        contenido = contenidos[a["activity_id"]]
+        resultado.setdefault(a["activity_date"], []).append({
+            "actividad_id": a["activity_id"], "nombre": contenido["nombre_contenido"], "linea": contenido["linea"],
+            "deporte": _deporte(a.get("activity_type")),
+            "carga": _r1(trimp_for_activity(a, a.get("laps", []), limites))})
+    return resultado
+
+
 def carga(store: DataStore, historial: HistorialFC | None, hoy: date,
           dias: int = DIAS_POR_DEFECTO, periodo: tuple[date, date] | None = None) -> dict[str, Any]:
     """`{hoy, serie, pulso}`: today's CTL/ATL/TSB, the `dias` days up to today and where today's HR comes from (R1,
     R6). The series is computed whole (the EMAs need it) and only cut. Rounded to one decimal, as `tridata export-pmc`
     writes them. No activities at all: `hoy` None, `serie` []. Unit 097: with `periodo` (`desde`, `hasta`) the series
-    is cut to those dates instead; `hoy` is still today's."""
+    is cut to those dates instead; `hoy` is still today's. Unit 125: each day also with its `estado`, `actividades`
+    and `fc`; `estados` (the five bands) and `inicio` (the first day of the history, None without one)."""
     comprobar_dias(dias)
     limites = historial.limites if historial is not None else None
-    serie = pmc_hasta(compute_pmc(daily_tss(store.get_activities_with_laps(ALL_SPORT_TYPES), limites)), hoy)
+    actividades = store.get_activities_with_laps(ALL_SPORT_TYPES)
+    serie = pmc_hasta(compute_pmc(daily_tss(actividades, limites)), hoy)
     puntos = [{"fecha": p["date"].isoformat(), "tss": _r1(p["tss"]), "ctl": _r1(p["ctl"]), "atl": _r1(p["atl"]),
                "tsb": _r1(p["tsb"])} for p in serie]
-    hoy_punto = puntos[-1] if puntos and puntos[-1]["fecha"] == hoy.isoformat() else None
     if periodo is None:
         vistos = puntos[-dias:]
     else:
         inicio, fin = (d.isoformat() for d in periodo)
         vistos = [p for p in puntos if inicio <= p["fecha"] <= fin]
+    hoy_punto = puntos[-1] if puntos and puntos[-1]["fecha"] == hoy.isoformat() else None
+    con_hoy = vistos if hoy_punto is None or hoy_punto in vistos else [*vistos, hoy_punto]  # a period before today
+    del_dia = _actividades_por_dia(store, historial, actividades, {p["fecha"] for p in con_hoy})
+    for p in con_hoy:
+        p.update(estado=estado_forma(p["tsb"])["clave"], actividades=del_dia.get(p["fecha"], []),
+                 fc=_fc_del_dia(historial, date.fromisoformat(p["fecha"])))
     return {"hoy": hoy_punto, "serie": vistos,
-            "pulso": texto_pulso(historial.vigente(hoy) if historial is not None else None)}
+            "pulso": texto_pulso(historial.vigente(hoy) if historial is not None else None),
+            "estados": [{"clave": c, "nombre": n, "frase": f, "desde": d, "hasta": h} for c, n, f, d, h in ESTADOS_FORMA],
+            "inicio": puntos[0]["fecha"] if puntos else None}
 
 
 def _resumen(store: DataStore, historial: HistorialFC | None, a: dict) -> dict[str, Any]:

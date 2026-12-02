@@ -196,70 +196,122 @@ export function leyendaPesoDeficit(objetivo, { ver = "dos", eje = "kcal" } = {})
   return p;
 }
 
-// Unit 031: the load of the Fitness tab — the days that end today (`serie` of GET /api/fitness, each
-// {fecha, ctl, atl, tsb}). On top the form (CTL, solid line) and the fatigue (ATL, dashed); below the freshness
-// (TSB) as a bar per day from its 0 line. The same SVG, axes and colours as the weight chart; the server computes.
-// Unit 090: 14 days, 6 weeks, 3 months or 1 year; `periodo` names it in the label ("de las últimas 6 semanas").
-export function graficaCarga(serie, ancho = ANCHO_POR_DEFECTO, periodo = "de los últimos 14 días") {
-  const W = Math.max(260, Math.round(ancho || ANCHO_POR_DEFECTO));
-  const x0 = 34, x1 = W - 8;
-  const arriba = { arriba: 14, abajo: 120 };
-  const abajo = { arriba: 136, abajo: 196 };
-  const H = abajo.abajo + 26;
-  const n = Math.max(serie.length, 1);
-  const hueco = (x1 - x0) / n;
-  const xCentro = (i) => x0 + (i + 0.5) * hueco;
-  const partes = [];
-  if (!serie.length) {
-    partes.push(`<text class="eje" x="${(x0 + x1) / 2}" y="${H / 2}" text-anchor="middle">Aún no hay entrenos con carga</text>`);
-  } else {
-    const valores = serie.flatMap((p) => [p.ctl, p.atl]);
-    let min = Math.floor(Math.min(...valores) / 10) * 10;
-    let max = Math.ceil(Math.max(...valores) / 10) * 10;
-    if (max - min < 20) max = min + 20;
-    const paso = max - min <= 40 ? 10 : max - min <= 100 ? 20 : 50;
-    const y = escala(min, max, arriba.arriba, arriba.abajo);
-    for (let v = min; v <= max; v += paso) {
-      partes.push(`<line class="rejilla" x1="${x0}" y1="${f1(y(v))}" x2="${x1}" y2="${f1(y(v))}"/>`,
-        `<text class="eje" x="${x0 - 6}" y="${f1(y(v) + 4)}" text-anchor="end">${enteras.format(v)}</text>`);
-    }
-    const linea = (clave) => serie.map((p, i) => `${f1(xCentro(i))},${f1(y(p[clave]))}`).join(" ");
-    partes.push(`<polyline class="linea-atl" points="${linea("atl")}"/>`, `<polyline class="linea-ctl" points="${linea("ctl")}"/>`);
+// Unit 125 (REC-65, R-392, R-394): the two charts of the screen of Tu forma (fitness.js), over the days of `serie`
+// (`carga.serie` of GET /api/fitness, each {fecha, tss, ctl, atl, tsb, estado}). Both with the same X axis: a day is a
+// column `rect.toque-dia` (its whole height, on top of everything, so a finger finds it) carrying its `data-dia` and
+// where its marks go (`data-x`, `data-y-*`); `marcarDia(svg, dia)` moves the line of the day chosen there without
+// drawing again. Unit 031's chart of the load (lines on top, freshness bars below) is gone.
+const X0_FORMA = 34, MARGEN_DERECHO = 8;
 
-    const tope = Math.max(5, ...serie.map((p) => Math.abs(p.tsb)));
-    const yb = escala(-tope, tope, abajo.arriba, abajo.abajo);
-    const w = Math.max(Math.min(2, hueco), hueco * 0.6); // a year: under a pixel per day, the bars touch
-    serie.forEach((p, i) => {
-      const alto = Math.max(1.5, Math.abs(yb(p.tsb) - yb(0)));
-      const top = p.tsb < 0 ? yb(0) : yb(0) - alto;
-      const signo = p.tsb > 0 ? "+" : p.tsb < 0 ? "−" : "";
-      partes.push(`<rect class="barra-tsb${p.tsb < 0 ? " negativa" : ""}" data-dia="${p.fecha}" x="${f1(xCentro(i) - w / 2)}" y="${f1(top)}" width="${f1(w)}" height="${f1(alto)}"><title>${etiquetaDia(p.fecha)}: forma ${enteras.format(p.ctl)}, fatiga ${enteras.format(p.atl)}, frescura ${signo}${enteras.format(Math.abs(p.tsb))}</title></rect>`);
-    });
-    partes.push(`<line class="linea-cero" x1="${x0}" y1="${f1(yb(0))}" x2="${x1}" y2="${f1(yb(0))}"/>`,
-      `<text class="eje" x="${x0 - 6}" y="${f1(yb(0) + 4)}" text-anchor="end">0</text>`);
-    const cada = Math.max(1, Math.ceil(SEPARACION_MIN / hueco));
-    serie.forEach((p, i) => {
-      if ((serie.length - 1 - i) % cada !== 0) return; // always today's label, the rest every `cada` days
-      const xt = Math.min(Math.max(xCentro(i), 18), W - 18);
-      partes.push(`<text class="etiqueta-x" x="${f1(xt)}" y="${abajo.abajo + 18}" text-anchor="middle">${etiquetaDia(p.fecha)}</text>`);
-    });
-  }
+function diasForma(serie, ancho) {
+  const W = Math.max(260, Math.round(ancho || ANCHO_POR_DEFECTO));
+  const x1 = W - MARGEN_DERECHO;
+  const hueco = (x1 - X0_FORMA) / Math.max(serie.length, 1);
+  return { W, x1, hueco, xc: (i) => X0_FORMA + (i + 0.5) * hueco };
+}
+
+// The dates under the axis, every `cada` days so that they never overlap (always the last day's)
+function etiquetasDias(serie, { W, hueco, xc }, y) {
+  const cada = Math.max(1, Math.ceil(SEPARACION_MIN / hueco));
+  return serie.flatMap((p, i) => ((serie.length - 1 - i) % cada !== 0 ? []
+    : [`<text class="etiqueta-x" x="${f1(Math.min(Math.max(xc(i), 18), W - 18))}" y="${y}" text-anchor="middle">${etiquetaDia(p.fecha)}</text>`]));
+}
+
+function columnasDias(serie, { hueco, xc }, alto, yDe) {
+  return serie.map((p, i) => {
+    const ys = Object.entries(yDe).map(([clave, y]) => ` data-y-${clave}="${f1(y(p[clave]))}"`).join("");
+    return `<rect class="toque-dia" data-dia="${p.fecha}" data-x="${f1(xc(i))}"${ys} x="${f1(X0_FORMA + i * hueco)}" y="0" width="${f1(hueco)}" height="${alto}"/>`;
+  });
+}
+
+function lienzoForma(W, H, etiqueta, partes) {
   const lienzo = document.createElement("div");
-  lienzo.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Forma y fatiga arriba, frescura abajo, ${periodo}">${partes.join("")}</svg>`;
+  lienzo.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" tabindex="0" aria-label="${etiqueta}">${partes.join("")}</svg>`;
   return lienzo.firstChild;
 }
 
-export function leyendaCarga() {
-  const p = document.createElement("p");
-  p.className = "leyenda-grafica";
-  [["ley-ctl", "—", "forma (CTL)"], ["ley-atl", "┄", "fatiga (ATL)"], ["ley-tsb", "▮", "frescura (TSB)"]].forEach(([clase, marca, texto], i) => {
-    if (i) p.append(" · ");
-    const s = document.createElement("span");
-    s.className = clase;
-    s.textContent = marca;
-    p.append(s, ` ${texto}`);
+const sinCarga = (W, H) => lienzoForma(W, H, "Sin datos de carga",
+  [`<text class="eje" x="${W / 2}" y="${H / 2}" text-anchor="middle">Aún no hay entrenos con carga</text>`]);
+
+// R-392: form (line and area under it) and fatigue (line), and the area between them coloured where the fatigue goes
+// above the form (the polygon between the two lines, clipped to what is above the form's line).
+export function graficaFormaFatiga(serie, ancho = ANCHO_POR_DEFECTO, elegido = null) {
+  const geo = diasForma(serie, ancho);
+  const { W, x1, xc } = geo;
+  const arriba = 12, abajo = 150, H = abajo + 24;
+  if (!serie.length) return sinCarga(W, H);
+  const valores = serie.flatMap((p) => [p.ctl, p.atl]);
+  const min = Math.floor(Math.min(...valores) / 10) * 10;
+  let max = Math.ceil(Math.max(...valores) / 10) * 10;
+  if (max - min < 20) max = min + 20;
+  const paso = max - min <= 40 ? 10 : max - min <= 100 ? 20 : 50;
+  const y = escala(min, max, arriba, abajo);
+  const partes = [];
+  for (let v = min; v <= max; v += paso) {
+    partes.push(`<line class="rejilla" x1="${X0_FORMA}" y1="${f1(y(v))}" x2="${x1}" y2="${f1(y(v))}"/>`,
+      `<text class="eje" x="${X0_FORMA - 6}" y="${f1(y(v) + 4)}" text-anchor="end">${enteras.format(v)}</text>`);
+  }
+  const puntos = (clave) => serie.map((p, i) => `${f1(xc(i))},${f1(y(p[clave]))}`);
+  const ctl = puntos("ctl"), atl = puntos("atl");
+  const primero = f1(xc(0)), ultimo = f1(xc(serie.length - 1));
+  const clip = `sobre-forma-${++chartId}`;
+  partes.push(`<clipPath id="${clip}"><path d="M${primero},0 L${ctl.join(" L")} L${ultimo},0 Z"/></clipPath>`,
+    `<path class="area-ctl" d="M${primero},${abajo} L${ctl.join(" L")} L${ultimo},${abajo} Z"/>`,
+    `<path class="area-entre" clip-path="url(#${clip})" d="M${atl.join(" L")} L${ctl.slice().reverse().join(" L")} Z"/>`,
+    `<polyline class="linea-atl" points="${atl.join(" ")}"/>`, `<polyline class="linea-ctl" points="${ctl.join(" ")}"/>`,
+    `<line class="raya-dia" x1="0" y1="${arriba - 6}" x2="0" y2="${abajo}"/>`,
+    `<circle class="punto-dia punto-atl" data-clave="atl" r="4"/>`, `<circle class="punto-dia punto-ctl" data-clave="ctl" r="4"/>`,
+    ...etiquetasDias(serie, geo, abajo + 18), ...columnasDias(serie, geo, H, { ctl: y, atl: y }));
+  const svg = lienzoForma(W, H, `Forma física y fatiga del ${etiquetaDia(serie[0].fecha)} al ${etiquetaDia(serie.at(-1).fecha)}; toca un día para verlo`, partes);
+  marcarDia(svg, elegido ?? serie.at(-1).fecha);
+  return svg;
+}
+
+// R-392: the freshness (a line) over the five bands of `estados` (`carga.estados`: {clave, desde, hasta}, from the
+// highest), each `rect.banda-forma` with its `data-banda`, and the edges of the bands on the axis.
+export function graficaFrescura(serie, estados, ancho = ANCHO_POR_DEFECTO, elegido = null) {
+  const geo = diasForma(serie, ancho);
+  const { W, x1, xc } = geo;
+  const arriba = 8, abajo = 150, H = abajo + 24;
+  if (!serie.length) return sinCarga(W, H);
+  const valores = serie.map((p) => p.tsb);
+  const bajo = Math.min(-40, Math.floor((Math.min(...valores) - 5) / 10) * 10);
+  const alto = Math.max(30, Math.ceil((Math.max(...valores) + 5) / 10) * 10);
+  const y = escala(bajo, alto, arriba, abajo);
+  const partes = estados.map((e) => {
+    const techo = y(e.hasta ?? alto), suelo = y(e.desde ?? bajo);
+    return `<rect class="banda-forma banda-${e.clave}" data-banda="${e.clave}" x="${X0_FORMA}" y="${f1(techo)}" width="${f1(x1 - X0_FORMA)}" height="${f1(suelo - techo)}"/>`;
   });
-  return p;
+  for (const e of estados) {
+    if (e.desde === null) continue;
+    partes.push(`<text class="eje" x="${X0_FORMA - 6}" y="${f1(y(e.desde) + 4)}" text-anchor="end">${conSignoForma(e.desde)}</text>`);
+  }
+  const tsb = serie.map((p, i) => `${f1(xc(i))},${f1(y(p.tsb))}`);
+  partes.push(`<line class="linea-cero-forma" x1="${X0_FORMA}" y1="${f1(y(0))}" x2="${x1}" y2="${f1(y(0))}"/>`,
+    `<polyline class="linea-tsb" points="${tsb.join(" ")}"/>`,
+    `<line class="raya-dia" x1="0" y1="${arriba}" x2="0" y2="${abajo}"/>`,
+    `<circle class="punto-dia punto-tsb" data-clave="tsb" r="5"/>`,
+    ...etiquetasDias(serie, geo, abajo + 18), ...columnasDias(serie, geo, H, { tsb: y }));
+  const svg = lienzoForma(W, H, `Frescura del ${etiquetaDia(serie[0].fecha)} al ${etiquetaDia(serie.at(-1).fecha)} sobre sus bandas; toca un día para verlo`, partes);
+  marcarDia(svg, elegido ?? serie.at(-1).fecha);
+  return svg;
+}
+
+// «+20», «−10», «0»: a freshness or the edge of a band, as the screen writes it
+export const conSignoForma = (n) => { const r = Math.round(n); return (r > 0 ? "+" : r < 0 ? "−" : "") + enteras.format(Math.abs(r)); };
+
+// R-394: the line of the day chosen (and its points) moved to the column of `dia`, without drawing the chart again.
+export function marcarDia(svg, dia) {
+  const columna = [...svg.querySelectorAll("rect.toque-dia")].find((r) => r.dataset.dia === dia);
+  if (!columna) return;
+  const raya = svg.querySelector("line.raya-dia");
+  raya.setAttribute("x1", columna.dataset.x);
+  raya.setAttribute("x2", columna.dataset.x);
+  raya.dataset.dia = dia;
+  for (const punto of svg.querySelectorAll("circle.punto-dia")) {
+    punto.setAttribute("cx", columna.dataset.x);
+    punto.setAttribute("cy", columna.dataset[`y${mayus(punto.dataset.clave)}`]);
+  }
 }
 
 // Unit 090 (R-234): the weeks of Fitness, Monday to Sunday (`semanas` of GET /api/fitness). `medida`: "horas" | "km" |

@@ -160,12 +160,12 @@
           <p id="fitness-comparar-error" class="aviso" role="alert" hidden></p>
         </form>
       </section>
-      <!-- unit 123 (R-383): Tu forma, today's form, fatigue and freshness with a short sentence; «Analizar ›» opens the
-           chart of the load of unit 090 (the screen of Tu forma is unit 125) -->
+      <!-- unit 123 (R-383): Tu forma, today's form, fatigue and freshness with a short sentence. Unit 125 (R-391):
+           «Analizar ›», or tapping the block, opens its screen (`#fitness/forma`, below) -->
       <article id="fitness-carga" class="tarjeta bloque-fitness tu-forma solo-resumen" aria-labelledby="t-carga">
         <div class="cab-bloque">
           <h2 id="t-carga">Tu forma</h2>
-          <button id="fitness-analizar" type="button" class="enlace-bloque" aria-expanded="false" aria-controls="fitness-analisis">Analizar ›</button>
+          <button id="fitness-analizar" type="button" class="enlace-bloque" aria-controls="fitness-tu-forma">Analizar ›</button>
         </div>
         <div class="cifras-carga">
           <div class="cifra-carga"><span>Forma física</span><strong id="fitness-ctl" class="num">—</strong></div>
@@ -173,23 +173,60 @@
           <div class="cifra-carga"><span>Frescura</span><strong id="fitness-tsb" class="num">—</strong></div>
         </div>
         <p id="fitness-forma-frase" class="suave frase-forma"></p>
-        <div id="fitness-analisis" class="analisis-forma" hidden>
-          <p class="suave">Carga <span id="fitness-rango-texto">de los últimos 3 meses</span></p>
-          <div id="fitness-grafica" class="grafica grafica-carga"></div>
-          <p id="fitness-pulso" class="suave pulso-fitness"></p>
-          <!-- unit 090 (R-233): how it is computed, folded when it opens -->
-          <details id="fitness-como" class="como-se-calcula">
-            <summary>¿Cómo se calcula?</summary>
-            <p><strong>La carga</strong> de cada sesión sale de su duración y de tu pulso en ella, comparado con tu FC
-              máxima y tu FC en reposo de Ajustes (las de ese día). Es el TRIMP de Banister: no es el TSS de potencia,
-              aunque a veces se le llame «TSS».</p>
-            <p><strong>La forma</strong> (CTL) es la media de tu carga de unos 42 días; <strong>la fatiga</strong> (ATL),
-              la de 7 días; y <strong>la frescura</strong> (TSB) es la forma de ayer menos la fatiga de ayer.</p>
-            <p>Es una tendencia, no una medida exacta: se queda corta en fuerza y en natación por series, donde el pulso
-              dice poco del esfuerzo.</p>
-          </details>
-        </div>
       </article>
+      <!-- unit 125 (REC-65, R-391..R-394): the screen of Tu forma, as Intervals.icu — the day chosen (today by default)
+           with its state in large, a sentence and its three figures; the period; the chart of form and fatigue and the
+           one of freshness over its five bands, each with an «i» (its formula with the numbers of the day); and the
+           load and activities of the day. fitness.js paints it from /api/fitness?dias=365, grafica.js draws -->
+      <section id="fitness-tu-forma" class="tu-forma-pantalla solo-forma" aria-labelledby="t-tu-forma">
+        <div class="cab-subpantalla">
+          <button id="forma-volver" type="button" class="volver-subpantalla" aria-label="Volver a Fitness">‹</button>
+          <h2 id="t-tu-forma">Tu forma</h2>
+        </div>
+        <article id="forma-dia" class="tarjeta dia-forma" aria-live="polite">
+          <span id="forma-fecha" class="suave fecha-forma"></span>
+          <strong id="forma-estado" class="estado-grande"></strong>
+          <span id="forma-frase" class="suave"></span>
+          <div class="cifras-carga cifras-dia-forma">
+            <div class="cifra-carga raya-ctl"><span>Forma física</span><strong id="forma-ctl" class="num">—</strong></div>
+            <div class="cifra-carga raya-atl"><span>Fatiga</span><strong id="forma-atl" class="num">—</strong></div>
+            <div class="cifra-carga raya-tsb"><span>Frescura</span><strong id="forma-tsb" class="num">—</strong></div>
+          </div>
+          <p id="forma-aviso" class="aviso aviso-forma" hidden></p>
+        </article>
+        <div id="forma-periodo" class="segmentado periodo-forma" role="group" aria-label="Periodo de Tu forma">
+          <button type="button" data-dias="14" aria-pressed="false">14 d</button>
+          <button type="button" data-dias="42" aria-pressed="true">6 sem</button>
+          <button type="button" data-dias="91" aria-pressed="false">3 m</button>
+          <button type="button" data-dias="182" aria-pressed="false">6 m</button>
+          <button type="button" data-dias="365" aria-pressed="false">1 año</button>
+        </div>
+        <p id="forma-desde" class="suave desde-forma" hidden></p>
+        <article class="tarjeta grafica-forma">
+          <div id="forma-ley-ctl" class="leyenda-forma">
+            <span class="ley-bandas"><span class="ley-punto ley-ctl">Forma física</span><span class="ley-punto ley-atl">Fatiga</span></span>
+            <button id="forma-info-ctl" type="button" class="info-forma" aria-expanded="false" aria-controls="forma-formula-ctl"
+                    aria-label="Cómo se calculan la forma física y la fatiga">i</button>
+          </div>
+          <div id="forma-formula-ctl" class="formula-forma" hidden></div>
+          <div id="forma-grafica-ctl" class="grafica grafica-forma-dias"></div>
+        </article>
+        <article class="tarjeta grafica-forma">
+          <div id="forma-ley-tsb" class="leyenda-forma">
+            <span id="forma-bandas" class="ley-bandas"></span>
+            <button id="forma-info-tsb" type="button" class="info-forma" aria-expanded="false" aria-controls="forma-formula-tsb"
+                    aria-label="Cómo se calcula la frescura">i</button>
+          </div>
+          <div id="forma-formula-tsb" class="formula-forma" hidden></div>
+          <div id="forma-grafica-tsb" class="grafica grafica-forma-dias"></div>
+        </article>
+        <article class="tarjeta del-dia-forma" aria-live="polite">
+          <h3 id="forma-dia-titulo"></h3>
+          <div id="forma-actividades"></div>
+          <article id="forma-sesion" class="detalle-fitness sesion-fitness" aria-label="Sesión" hidden></article>
+        </article>
+        <p id="fitness-pulso" class="suave pulso-fitness"></p>
+      </section>
       <!-- unit 090 (R-234): the weeks, Monday to Sunday; fitness.js + grafica.js. Unit 108 (REC-51): «por zonas» a bar of
            zones under each point and a second period to compare with. Unit 123 (R-383, R-385): in Fitness the chart and
            «Abrir ›»; tapping it (or a week) opens its screen with everything else -->

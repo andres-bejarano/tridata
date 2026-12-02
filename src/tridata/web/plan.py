@@ -249,7 +249,12 @@ def lectura(bloques: list[str]) -> dict[str, list[dict[str, Any]]]:
     partes: list[dict[str, Any]] = []
     i = 0
     while i < len(textos):
-        if i + 1 < len(textos) and not _es_recuperacion(textos[i]) and _es_recuperacion(textos[i + 1]):
+        # bug 133: a recovery is the block between two equal works, with the word «rec» or without it («2′», «2′ suave»,
+        # «1′»); a run like «5 km a 5:00, 5 km a 4:30» has no equal work after the second block, so it never groups
+        entre_iguales = (i + 2 < len(textos) and claves[i + 2] == claves[i] and claves[i + 1] != claves[i]
+                         and not _REPES.match(claves[i + 1]))
+        if i + 1 < len(textos) and not _es_recuperacion(textos[i]) and (
+                _es_recuperacion(textos[i + 1]) or entre_iguales):
             pares = 1
             while claves[i + 2 * pares:i + 2 * pares + 2] == claves[i:i + 2]:
                 pares += 1

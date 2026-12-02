@@ -7,12 +7,14 @@
 // change it when the list below changes (v11: unit 032, the chat; v12: unit 035, the sections of the day; v13:
 // unit 040, plan.js; v14: unit 080, the app without the paid AI: the queue, the dictation, the cards and the chat
 // are gone, and the new version makes the phone let go of the old cache and its pages; v15: unit 082, suplementacion.js)
-const VERSION = "tridata-cascaron-v18";  // unit 112: variants in buscador.js, the dessert in app.js
+const VERSION = "tridata-cascaron-v19";  // unit 118: the illustrated icon, under new names
 const CASCARON = [
   "/", "/static/app.js", "/static/estilos.css",
   // unit 010: the Peso tab, the settings page and the home-screen icon
   "/static/peso.js", "/ajustes", "/static/ajustes.js", "/static/manifest.json",
-  "/static/icono.svg", "/static/icono-32.png", "/static/icono-180.png", "/static/icono-512.png",
+  // unit 118: the illustrated icon, with new names so no cache keeps the photo of the 084
+  "/static/icono-app-32.png", "/static/icono-app-180.png", "/static/icono-app-192.png", "/static/icono-app-512.png",
+  "/static/icono-app-maskable-512.png",
   // unit 011: the Recetas tab
   "/static/recetas.js",
   // unit 017: the Balance tab and the weight-and-deficit chart

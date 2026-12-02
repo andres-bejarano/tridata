@@ -103,11 +103,12 @@ def test_fitness_ensena_cuatro_bloques_y_nada_mas(servidor, abrir, ir_a, captura
     expect(p.locator("section#fitness")).not_to_contain_text("Última actividad")
     expect(p.locator("section#fitness")).not_to_contain_text("Recuperación")
     capturar(p, f"fitness-123-{'oscuro' if oscuro else 'claro'}", completa=True)
-    # «Analizar ›» opens what there is today: the chart of the load and how it is computed
-    expect(p.locator("#fitness-grafica")).to_be_hidden()
+    # «Analizar ›» opens the screen of Tu forma (unit 125, R-391): its charts and their «i»
+    expect(p.locator("#fitness-tu-forma")).to_be_hidden()
     p.locator("#fitness-analizar").click()
-    expect(p.locator("#fitness-grafica svg")).to_be_visible()
-    expect(p.locator("#fitness-como")).to_be_visible()
+    expect(p.locator("#fitness-tu-forma")).to_be_visible()
+    expect(p.locator("#forma-grafica-ctl svg")).to_be_visible()
+    expect(p.locator("#forma-info-ctl")).to_be_visible()
 
 
 # -- R2 · R-384, C-484: the zones in the colours of the watch --------------------------------------------------------

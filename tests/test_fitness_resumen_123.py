@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from tridata import fitness
+from tridata.garmin_client import ActividadGarmin
 from tridata.models import Activity, ActivityLap
 from tridata.nutricion import DESDE_SIEMPRE, Ajustes
 from tridata.plan import Planes
@@ -52,10 +53,11 @@ class Base:
             self.store.save_activity_laps([ActivityLap(ident, i, distance_meters=m, duration_seconds=s, avg_hr=fc)
                                            for i, (m, s, fc) in enumerate(vueltas)])
 
-    def plan(self, sesiones: list[dict]) -> int:
+    def plan(self, sesiones: list[dict], carreras: list[dict] | None = None) -> int:
         datos = {"nombre": "plan inventado", "apartados": [{"titulo": "Sesiones", "parte": "sesiones_clave"}],
                  "carreras": [{"apartado": 0, "nombre": "Maratón inventado", "fecha": "2027-03-07", "objetivo": "",
-                               "estado": "", "principal": True}],
+                               "estado": "", "principal": True}]
+                 + [{"apartado": 0, "objetivo": "", "estado": "", "principal": False, **c} for c in carreras or []],
                  "sesiones": [{"apartado": 0, "bloques": [], "clave": False, **s} for s in sesiones]}
         return Planes(self.db).crear(datos, datetime(2026, 11, 1, 9, 0))
 
@@ -130,6 +132,36 @@ def test_sin_pulso_ni_vueltas_no_rompe(base):  # R5: a run without HR, without l
     a = _de(base.semana(), "nada")
     assert a["nombre_contenido"] == "Rodaje"
     assert a["linea"] == ""
+
+
+# -- R4 · R-386 (asked by the parent, 2026-12-02): a race is said as the race it was -------------------------------
+
+def test_la_carrera_del_plan_toma_su_nombre_y_su_linea(base):  # R4 · R-386: «su tipo» on a race day
+    base.plan([], carreras=[{"nombre": "Maratón de Valencia", "fecha": MIERCOLES.isoformat()}])
+    base.actividad("calentar", MIERCOLES, "running", 12 * 60, 2000, 120, hora="08:00")
+    base.actividad("mvlc", MIERCOLES, "running", 3 * 3600 + 5 * 60 + 12, 42195, 160, nombre="Valencia Carrera",
+                   hora="08:30")
+    semana = base.semana()
+    assert _de(semana, "mvlc")["nombre_contenido"] == "Maratón de Valencia"
+    assert _de(semana, "mvlc")["linea"] == "42,2 km en 3:05:12 a 4:23 /km · FC media 160"
+    assert _de(semana, "calentar")["nombre_contenido"] == "Rodaje Z1"  # the warm-up is not the race
+
+
+def test_la_carrera_de_ajustes_tambien(base):  # R4 · R-386: the races of Ajustes too
+    base.ajustes.anadir_carrera("10K de prueba", (LUNES + timedelta(days=1)).isoformat(), 0)
+    base.actividad("diez", LUNES + timedelta(days=1), "running", 40 * 60, 10000, 168)
+    a = _de(base.semana(), "diez")
+    assert a["nombre_contenido"] == "10K de prueba"
+    assert a["linea"] == "10,0 km en 40:00 a 4:00 /km · FC media 168"
+
+
+def test_una_competicion_de_garmin_sin_carrera_apuntada_sale_carrera(base):  # R4 · R-386
+    base.store.save_activities([ActividadGarmin(activity_id="cg", activity_date=LUNES, activity_type="running",
+                                                name="Behobia Carrera", duration_seconds=80 * 60,
+                                                distance_meters=20030, avg_hr=165, event_type="race")])
+    a = _de(base.semana(), "cg")
+    assert a["nombre_contenido"] == "Carrera"
+    assert a["linea"] == "20,0 km en 1:20:00 a 4:00 /km · FC media 165"
 
 
 # -- R2 · R-384, C-484: the zone colours of the Garmin watch, light and dark -----------------------------------------

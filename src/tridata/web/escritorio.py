@@ -8,6 +8,13 @@
                                                       seconds (all of it without them); 404 if it does not exist.
                                                       Unit 141: with its `repeticiones` and `lectura` (R-454, R-455)
     GET /api/escritorio/sesion/{id}/tramo?desde=&hasta=  a stretch (`escritorio.tramo`), both required; 400, 404
+
+Unit 142 (REC-76, R-445..R-449):
+
+    GET /escritorio/tendencias                        the same page, open on «Tendencias»
+    GET /api/escritorio/tendencias?meses=&deporte=&comparar=  `escritorio_tendencias.tendencias`: meses 3, 6 (default)
+                                                      or 12; deporte correr (default) or bici; comparar anio
+                                                      (default) or anterior; 400 otherwise
 """
 from __future__ import annotations
 
@@ -21,7 +28,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
-from .. import escritorio
+from .. import escritorio, escritorio_tendencias
 from ..storage import DataStore
 
 ESTATICOS = Path(__file__).parent / "static"
@@ -83,7 +90,22 @@ def rutas(store: DataStore | None, ajustes: Any, hoy: Callable[[], date]) -> lis
                                         desde, hasta)
         return _error("Esa sesión no está.", 404) if datos is None else JSONResponse(datos)
 
+    async def ver_tendencias(request: Request) -> Response:
+        consulta = request.query_params
+        texto = consulta.get("meses", str(escritorio_tendencias.MESES_POR_DEFECTO))
+        meses = int(texto) if texto.isascii() and texto.isdigit() else -1
+        deporte = consulta.get("deporte", escritorio_tendencias.DEPORTE_POR_DEFECTO)
+        comparar = consulta.get("comparar", escritorio_tendencias.COMPARAR_POR_DEFECTO)
+        try:
+            escritorio_tendencias.comprobar(meses, deporte, comparar)
+        except ValueError as exc:
+            return _error(str(exc), 400)
+        return JSONResponse(await run_in_threadpool(
+            escritorio_tendencias.tendencias, store, ajustes.historial_fc(), hoy(), meses, deporte, comparar))
+
     return [Route("/escritorio", pagina),
+            Route("/escritorio/tendencias", pagina),
+            Route("/api/escritorio/tendencias", ver_tendencias),
             Route("/api/escritorio/sesiones", ver_sesiones),
             Route("/api/escritorio/sesion/{id}", ver_sesion),
             Route("/api/escritorio/sesion/{id}/tramo", ver_tramo)]

@@ -266,6 +266,7 @@ from .origen import Origen
 from ..strava import Strava
 from ..zapatillas import Zapatillas
 from .zapatillas import rutas as rutas_zapatillas
+from .escritorio import rutas as rutas_escritorio  # unit 140: TriData on the computer
 
 log = logging.getLogger(__name__)
 
@@ -1327,5 +1328,6 @@ def crear_app(
         *rutas_plan(planes, store, ajustes, asistente, hoy, ahora),
         *rutas_calendario(sincronizacion),
         *rutas_zapatillas(zapatillas, strava, hoy, ahora),
+        *rutas_escritorio(store, ajustes, hoy),
         Mount("/static", StaticFiles(directory=ESTATICOS), name="static"),
     ])

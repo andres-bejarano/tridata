@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- unit 140 (REC-75, R-453): TriData on the computer. Its own page, styles and scripts: nothing of the phone's -->
+  <meta name="color-scheme" content="light dark">
+  <title>TriData · Sesiones</title>
+  <link rel="icon" href="/static/icono-app-32.png" type="image/png" sizes="32x32">
+  <link rel="stylesheet" href="/static/escritorio.css">
+  <script type="module" src="/static/escritorio.js"></script>
+</head>
+<body>
+  <div class="escritorio">
+    <nav class="menu" aria-label="Menú">
+      <a class="marca" href="/escritorio">TRIDATA</a>
+      <a class="menu-entrada" href="/#hoy">Hoy</a>
+      <a class="menu-entrada" href="/#dia">Nutrición</a>
+      <span class="menu-entrada menu-grupo activo">Entreno</span>
+      <div class="submenu">
+        <a class="menu-sub" href="/escritorio" aria-current="page">Sesiones</a>
+        <a class="menu-sub" href="/#fitness">Tendencias</a>
+        <a class="menu-sub" href="/#fitness">Tu forma</a>
+        <a class="menu-sub" href="/#fitness/plan">Plan</a>
+        <a class="menu-sub" href="/#fitness">Predicción</a>
+      </div>
+      <a class="menu-entrada" href="/ajustes">Ajustes</a>
+    </nav>
+
+    <main class="contenido">
+      <header class="cabecera">
+        <h1>Sesiones</h1>
+        <div class="cabecera-derecha">
+          <span class="aviso-pulso">Pulso de muñeca · tus zonas de Ajustes</span>
+          <a class="abrir-app" href="/">Abrir la app ›</a>
+        </div>
+      </header>
+
+      <div class="paneles">
+        <aside class="tarjeta lista" id="lista-sesiones" aria-label="Tus sesiones">
+          <div class="filtros">
+            <div class="filtro-deporte" role="group" aria-label="Deporte">
+              <button type="button" class="pastilla elegida" data-deporte="correr">Correr</button>
+              <button type="button" class="pastilla" data-deporte="bici">Bici</button>
+              <button type="button" class="pastilla" data-deporte="todo">Todo</button>
+            </div>
+            <select id="periodo" class="pastilla" aria-label="Periodo">
+              <option value="14">14 días</option>
+              <option value="42">6 semanas</option>
+              <option value="91" selected>3 meses</option>
+              <option value="182">6 meses</option>
+              <option value="365">1 año</option>
+            </select>
+          </div>
+          <label class="casilla"><input type="checkbox" id="solo-deriva"> Solo las que tienen deriva medible
+            (20′ estables)</label>
+          <div class="leyenda">
+            <div class="rotulo">Deriva del pulso</div>
+            <div class="leyenda-colores">
+              <span><i class="deriva-verde"></i>≤ 5 % bien</span>
+              <span><i class="deriva-naranja"></i>5-10 %</span>
+              <span><i class="deriva-rojo"></i>&gt; 10 %</span>
+            </div>
+          </div>
+          <div class="filas" role="list"></div>
+          <p class="lista-vacia" hidden>No hay sesiones en este periodo.</p>
+        </aside>
+
+        <section class="sesion-columna" id="sesion" aria-live="polite">
+          <div class="tarjeta sesion-principal">
+            <div class="sesion-cabecera">
+              <div>
+                <div class="meta-sesion"></div>
+                <h2 class="nombre-sesion">Cargando…</h2>
+              </div>
+              <div class="controles">
+                <div class="eje" role="group" aria-label="Eje">
+                  <span class="rotulo-control">Eje</span>
+                  <button type="button" class="conmutador elegido" data-eje="tiempo">Tiempo</button>
+                  <button type="button" class="conmutador" data-eje="km">Km</button>
+                </div>
+                <div class="franjas-elegir" role="group" aria-label="Franjas">
+                  <span class="rotulo-control">Franjas</span>
+                  <label><input type="checkbox" data-franja="pulso" checked> Pulso</label>
+                  <label><input type="checkbox" data-franja="ritmo" checked> <span class="nombre-ritmo">Ritmo</span></label>
+                  <label><input type="checkbox" data-franja="altura" checked> Altura</label>
+                  <label><input type="checkbox" data-franja="potencia" checked> Potencia</label>
+                </div>
+              </div>
+            </div>
+            <div class="cifras"></div>
+            <div id="grafica" class="grafica"></div>
+            <p class="aviso-serie" hidden></p>
+            <p class="ayuda-grafica">Rueda del ratón: zoom · arrastrar: elegir un tramo · doble clic: ver toda la sesión</p>
+          </div>
+
+          <div class="debajo">
+            <section class="tarjeta" id="tramo" aria-live="polite"></section>
+            <section class="tarjeta" id="vueltas">
+              <div class="titulo-tarjeta">
+                <h3>Vueltas</h3>
+                <div class="conmutadores" role="group" aria-label="Vueltas">
+                  <button type="button" class="conmutador elegido" data-vueltas="reloj">Del reloj</button>
+                  <button type="button" class="conmutador" data-vueltas="km1">1 km</button>
+                  <button type="button" class="conmutador" data-vueltas="km5">5 km</button>
+                </div>
+              </div>
+              <table>
+                <thead><tr><th>Vuelta</th><th>Tiempo</th><th>Distancia</th><th class="cabeza-ritmo">Ritmo</th><th>FC media</th></tr></thead>
+                <tbody></tbody>
+              </table>
+              <p class="sin-vueltas" hidden></p>
+            </section>
+          </div>
+
+          <section class="tarjeta" id="bloques" hidden>
+            <div class="titulo-tarjeta">
+              <h3>Bloques del plan</h3>
+              <span class="fidelidad"></span>
+            </div>
+            <p class="aviso-bloques" hidden></p>
+            <ol></ol>
+          </section>
+        </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

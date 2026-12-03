@@ -66,8 +66,7 @@ from .hoy import INCOMPLETO, NO_HA_LLEGADO, OK, _deporte, _hrv, _por_dia, dia_a_
 from .metrics import compute_pmc, daily_tss, hr_bounds, pmc_hasta, trimp_for_activity
 from .nutricion.ajustes import DESDE_SIEMPRE, HistorialFC, PulsoVigente
 from .storage import DataStore
-from .sync import (ALL_SPORT_TYPES, CYCLING_TYPES, DETALLE_TYPES, GYM_TYPES, MULTISPORT_TYPES, RUNNING_TYPES,
-                   SWIMMING_TYPES)
+from .sync import ALL_SPORT_TYPES, CYCLING_TYPES, DETALLE_TYPES, GYM_TYPES, RUNNING_TYPES, SWIMMING_TYPES
 
 RANGOS_DIAS = (14, 42, 91, 365)  # unit 090 (R-232): 14 days · 6 weeks · 3 months · 1 year
 DIAS_POR_DEFECTO = 42
@@ -524,15 +523,6 @@ def _redondeo(t: dict[str, Any]) -> dict[str, Any]:
             "subida_m": None if t["subida_m"] is None else round(t["subida_m"])}
 
 
-def _sin_padres_con_hijas(store: DataStore, actividades: list[dict]) -> list[dict]:
-    """Bug 149 (R3): the activities without the multisport parents whose legs are saved — the legs (swim, ride, run,
-    transitions) already add its time and distance, so the parent would count twice. Without legs, the parent stays
-    (in «otros», as before). The result of a race still takes the parent (`_de_la_carrera`, not this)."""
-    con_hijas = store.multideporte_con_hijas()
-    return [a for a in actividades
-            if not (a.get("activity_type") in MULTISPORT_TYPES and a.get("activity_id") in con_hijas)]
-
-
 def semanas(store: DataStore | None, historial: HistorialFC | None, hoy: date, n: int,
             ultimo_lunes: date | None = None) -> list[dict[str, Any]]:
     """R3-R6: the `n` Monday-to-Sunday weeks that end in this one (`en_curso`), oldest first, each with its five sports
@@ -546,8 +536,7 @@ def semanas(store: DataStore | None, historial: HistorialFC | None, hoy: date, n
     sin_pedir: Callable[[dict], bool] = lambda _a: False  # noqa: E731
     if store is not None:
         hasta = min(hoy, ultimo + timedelta(days=6))
-        actividades = _sin_padres_con_hijas(store, store.activities_between(primer_lunes, hasta))
-        vueltas_de = store.get_laps
+        actividades, vueltas_de = store.activities_between(primer_lunes, hasta), store.get_laps
         detalle_de = store.leer_detalle
         sin_pedir = lambda a: (a.get("activity_type") in DETALLE_TYPES  # noqa: E731
                                and store.estado_detalle(a["activity_id"]) is None)
@@ -790,10 +779,15 @@ def _carreras_de(store: DataStore, actividades: list[dict]) -> dict[str, str]:
     apuntadas = _carreras_apuntadas(store, dias)
     resultado: dict[str, str] = {}
     for dia, nombres in apuntadas.items():
-        delas = [a for a in actividades if a["activity_date"] == dia]
+        # bug 149 (R4): the day with the multisport parent, as Plan reads its result; its legs are the race too
+        un_dia = date.fromisoformat(dia)
+        delas = store.activities_between(un_dia, un_dia, con_padres=True)
         for nombre in nombres:
             for a in _de_la_carrera(nombre, delas):
                 resultado.setdefault(a["activity_id"], nombre)
+                for tramo in delas:
+                    if tramo.get("parent_activity_id") == a["activity_id"]:
+                        resultado.setdefault(tramo["activity_id"], nombre)
     for a in actividades:
         if a.get("event_type") == "race":
             resultado.setdefault(a["activity_id"], "Carrera")
@@ -847,8 +841,7 @@ def actividades_semana(store: DataStore | None, historial: HistorialFC | None, l
     the week of the first activity stored), `semanas_media` of them; None if there is none."""
     *antes, esta = semanas(store, historial, hoy, SEMANAS_MEDIA + 1, ultimo_lunes=lunes)
     primer_lunes = lunes - timedelta(weeks=SEMANAS_MEDIA)
-    todas = [] if store is None else _sin_padres_con_hijas(
-        store, store.activities_between(primer_lunes, min(hoy, lunes + timedelta(days=6))))
+    todas = [] if store is None else store.activities_between(primer_lunes, min(hoy, lunes + timedelta(days=6)))
     delas = [a for a in todas if deporte == TODOS or deporte_semana(a) == deporte]
     grupos = por_semana(delas, primer_lunes, SEMANAS_MEDIA + 1, lambda _a: deporte)
     sesiones = {lun.isoformat(): len(g.get(deporte, [])) for lun, g in grupos.items()}

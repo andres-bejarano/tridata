@@ -213,8 +213,9 @@ class GarminClient:
 
     def get_multisport_children(self, parent_id: str) -> list[Activity]:
         """Bug 149 (R1): the legs of the multisport `parent_id`, in order — `get_activity(padre).metadataDTO.childIds`
-        and one `get_activity` per child (its `summaryDTO`). The list of the day only gives the parent. Empty when
-        Garmin gives no `childIds`. Any failure goes up: the caller decides (R5, R6)."""
+        and one `get_activity` per child (its `summaryDTO`, whose keys are not those of the list: `trainingEffect`,
+        `averageSWOLF`, `totalNumberOfStrokes`, `strideLength`… read from a real leg). The list of the day only gives
+        the parent. Empty when Garmin gives no `childIds`. Any failure goes up: the caller decides (R5, R6)."""
         meta = (self.api.get_activity(parent_id) or {}).get("metadataDTO") or {}
         hijas: list[Activity] = []
         for child_id in meta.get("childIds") or []:
@@ -238,9 +239,16 @@ class GarminClient:
                 training_effect_anaerobic=resumen.get("anaerobicTrainingEffect"),
                 avg_pace_seconds_per_km=pace_seconds_per_km(resumen.get("averageSpeed")),
                 avg_cadence=resumen.get("averageRunCadence"),
+                avg_stride_length_cm=resumen.get("strideLength"),
+                avg_vertical_oscillation_cm=resumen.get("verticalOscillation"),
+                avg_ground_contact_time_ms=resumen.get("groundContactTime"),
                 avg_power=resumen.get("averagePower"),
                 elevation_gain_m=resumen.get("elevationGain"),
                 elevation_loss_m=resumen.get("elevationLoss"),
+                avg_swim_cadence=resumen.get("averageSwimCadence"),
+                avg_swolf=resumen.get("averageSWOLF"),
+                total_strokes=resumen.get("totalNumberOfStrokes"),
+                avg_water_temp_c=resumen.get("averageTemperature"),
                 moving_duration_seconds=resumen.get("movingDuration"),
                 start_time_local=hora,
                 raw=raw,

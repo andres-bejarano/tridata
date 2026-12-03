@@ -45,7 +45,8 @@ def _segundos(a: dict) -> tuple[float, bool]:
 
 
 def _actividades(store: DataStore | None, desde: date, hasta: date) -> list[dict]:
-    return store.activities_between(desde, hasta) if store is not None else []
+    # bug 149 (R4): the result of a triathlon takes the multisport parent, also when its legs are saved
+    return store.activities_between(desde, hasta, con_padres=True) if store is not None else []
 
 
 def hecho(store: DataStore | None, desde: date, hasta: date, hoy: date,

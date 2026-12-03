@@ -14,11 +14,17 @@ import pytest
 from garminconnect import GarminConnectTooManyRequestsError
 
 from tridata.conversaciones.contexto import _entreno
+from tridata.exporters import MarkdownExporter
+from tridata.hoy import entreno
 from tridata import fitness
 from tridata.fitness import _de_la_carrera
 from tridata.garmin_client import GarminClient
 from tridata.mcp_server import list_activities
 from tridata.metrics import daily_tss, trimp_for_activity
+from tridata.nutricion.gasto import estimar_gasto
+from tridata.nutricion.margen import ConfigGasto
+from tridata.nutricion.macros import horas_por_dia
+from tridata.plan import semanas as semanas_plan
 from tridata.plan.semanas import _de_garmin
 from tridata.storage import DataStore
 from tridata.sync import ALL_SPORT_TYPES, SyncService
@@ -57,13 +63,27 @@ def _detalle_padre(con_hijas: bool = True) -> dict[str, Any]:
                            "distance": DISTANCIA_PADRE, "averageHR": None, "maxHR": 185.0}}
 
 
+# The keys of `summaryDTO` of a real leg (read only, `.runtime/P-20261203-8f7e40ec/garmin-claves-hija.txt`), with
+# invented values: they are NOT those of the list of the day (`trainingEffect`, `averageSWOLF`, `strideLength`…).
+_POR_DEPORTE: dict[str, dict[str, Any]] = {
+    "open_water_swimming": {"averageSWOLF": 48.0, "averageSwimCadence": 27.0, "totalNumberOfStrokes": 640.0,
+                            "averageTemperature": 19.0, "averageStrokeDistance": 2.0},
+    "running": {"averageRunCadence": 170.0, "strideLength": 112.0, "verticalOscillation": 8.5,
+                "groundContactTime": 245.0, "averagePower": 290.0, "steps": 6800},
+    "cycling": {"averagePower": 180.0},
+}
+
+
 def _detalle_hija(hija: tuple) -> dict[str, Any]:
     aid, tipo, hora, dur, dist, fc, fcmax, kcal, _ = hija
+    resumen = {"startTimeLocal": f"{DIA.isoformat()}T{hora}.0", "startTimeGMT": f"{DIA.isoformat()}T{hora}.0",
+               "duration": dur, "elapsedDuration": dur, "movingDuration": dur - 10, "distance": dist,
+               "averageHR": fc, "maxHR": fcmax, "minHR": fc - 30, "calories": kcal, "bmrCalories": 20.0,
+               "averageSpeed": dist / dur, "averageMovingSpeed": dist / dur, "maxSpeed": dist / dur * 1.5,
+               "elevationGain": 10.0, "elevationLoss": 9.0, "trainingEffect": 3.1, "anaerobicTrainingEffect": 1.2,
+               "trainingEffectLabel": "TEMPO", "activityTrainingLoad": 80.0, **_POR_DEPORTE.get(tipo, {})}
     return {"activityId": aid, "activityName": f"Tramo {tipo}", "activityTypeDTO": {"typeKey": tipo},
-            "isMultiSportParent": None, "metadataDTO": {"parentId": PADRE, "childIds": None},
-            "summaryDTO": {"startTimeLocal": f"{DIA.isoformat()}T{hora}.0", "duration": dur, "movingDuration": dur,
-                           "distance": dist, "averageHR": fc, "maxHR": fcmax, "calories": kcal,
-                           "averageSpeed": dist / dur, "elevationGain": 10.0, "elevationLoss": 9.0}}
+            "isMultiSportParent": None, "metadataDTO": {"parentId": PADRE, "childIds": None}, "summaryDTO": resumen}
 
 
 def _vueltas(hija: tuple) -> dict[str, Any]:
@@ -136,7 +156,8 @@ def _pasada(store: DataStore, api: ApiDoble) -> SyncService:
 
 
 def _del_dia(store: DataStore) -> dict[str, dict]:
-    return {a["activity_id"]: a for a in store.activities_between(DIA, DIA)}
+    """Everything saved that day, the parent too."""
+    return {a["activity_id"]: a for a in store.activities_between(DIA, DIA, con_padres=True)}
 
 
 # -- R1 (portante): the children are asked and saved as normal activities -------------------------------------------
@@ -156,7 +177,17 @@ def test_r1_las_hijas_se_guardan_como_actividades_normales(store):
         assert hija["distance_meters"] == dist
         assert hija["start_time_local"] == f"{DIA.isoformat()} {hora}"
         assert hija["activity_date"] == DIA.isoformat()
+        assert hija["moving_duration_seconds"] == dur - 10
+        assert hija["training_effect_aerobic"] == 3.1
+        assert hija["training_effect_anaerobic"] == 1.2
+        assert (hija["elevation_gain_m"], hija["elevation_loss_m"]) == (10.0, 9.0)
         assert hija["parent_activity_id"] == str(PADRE)
+    natacion, carrera = guardadas[str(900000001)], guardadas[str(900000005)]
+    assert (natacion["avg_swolf"], natacion["avg_swim_cadence"], natacion["total_strokes"]) == (48.0, 27.0, 640.0)
+    assert natacion["avg_water_temp_c"] == 19.0
+    assert (carrera["avg_cadence"], carrera["avg_stride_length_cm"]) == (170.0, 112.0)
+    assert (carrera["avg_vertical_oscillation_cm"], carrera["avg_ground_contact_time_ms"]) == (8.5, 245.0)
+    assert carrera["avg_power"] == 290.0
 
 
 def test_r1_las_hijas_salen_en_list_activities_y_en_el_contexto(store):
@@ -207,9 +238,34 @@ def test_r3_la_carga_del_dia_suma_natacion_bici_y_carrera(store):
     assert carga[DIA] == pytest.approx(esperada)
 
 
+def test_r3_las_kcal_de_ejercicio_del_dia_son_las_de_los_tramos(store):
+    """The expenditure of the day (`nutricion.gasto`, `nutricion.cierre`, `hoy.dia_a_medias`) sums the kcal of
+    `activities_between` with `_daily_activity_aggregates`: the parent's would count the race twice."""
+    _pasada(store, ApiDoble())
+    kcal = sum(h[7] for h in HIJAS)
+    del_dia = MarkdownExporter._daily_activity_aggregates(store.activities_between(DIA, DIA))
+    assert del_dia[DIA.isoformat()]["exercise_calories"] == pytest.approx(kcal)
+    gasto = estimar_gasto(ConfigGasto(basal_kcal=1600.0, kcal_por_paso=0.04), {"stat_date": DIA.isoformat(),
+                          "steps": 20000}, store.activities_between(DIA, DIA))
+    assert gasto["desglose"]["entreno_hecho_kcal"] == pytest.approx(kcal)
+    # the daily metrics of the coach (`get_daily_metrics`, from `export_all`) too
+    exportadas = MarkdownExporter._daily_activity_aggregates(store.export_all()["activities"])
+    assert exportadas[DIA.isoformat()]["exercise_calories"] == pytest.approx(kcal)
+
+
+def test_r3_las_horas_de_entreno_del_dia_son_las_de_los_tramos(store):
+    _pasada(store, ApiDoble())
+    assert horas_por_dia(store, None, DIA, DIA)[DIA] == pytest.approx(DURACION_PADRE / 3600)
+
+
+def test_r3_el_dia_y_el_coach_ven_los_tramos_no_el_padre(store):
+    _pasada(store, ApiDoble())
+    assert {e["actividad_id"] for e in entreno(store, DIA)} == {str(h[0]) for h in HIJAS}
+
+
 def test_r3_las_transiciones_se_guardan(store):
     _pasada(store, ApiDoble())
-    transiciones = [a for a in store.activities_between(DIA, DIA) if a["activity_type"] == "transition_v2"]
+    transiciones = [a for a in _del_dia(store).values() if a["activity_type"] == "transition_v2"]
     assert len(transiciones) == 2
 
 
@@ -240,12 +296,22 @@ def test_r3_la_semana_de_fitness_no_cuenta_el_triatlon_dos_veces(store):
 
 def test_r4_el_resultado_de_la_carrera_sigue_tomando_el_padre(store):
     _pasada(store, ApiDoble())
-    del_dia = store.activities_between(DIA, DIA)
+    del_dia = semanas_plan._actividades(store, DIA, DIA)  # how Plan reads the day of a race
+    assert str(PADRE) in {a["activity_id"] for a in del_dia}
 
     resultado = _de_garmin("Triatlón de Donostia", del_dia)
     assert resultado is not None
     assert resultado["km"] == round(DISTANCIA_PADRE / 1000, 1)
-    assert [a["activity_id"] for a in _de_la_carrera("Triatlón de Donostia", del_dia)] == [str(PADRE)]
+    con_padre = store.activities_between(DIA, DIA, con_padres=True)
+    assert [a["activity_id"] for a in _de_la_carrera("Triatlón de Donostia", con_padre)] == [str(PADRE)]
+
+
+def test_r4_en_fitness_los_tramos_del_triatlon_son_la_carrera(store, monkeypatch):
+    _pasada(store, ApiDoble())
+    monkeypatch.setattr(fitness, "_carreras_apuntadas", lambda _s, dias: {DIA.isoformat(): ["Triatlón de Donostia"]})
+    carreras = fitness._carreras_de(store, store.activities_between(DIA, DIA))
+    assert set(carreras) == {str(PADRE), *(str(h[0]) for h in HIJAS)}
+    assert set(carreras.values()) == {"Triatlón de Donostia"}
 
 
 # -- R5: the parents already saved get their children once, never duplicated; a 429 waits for another pass --------
@@ -257,14 +323,14 @@ def test_r5_un_padre_ya_guardado_recibe_sus_hijas_una_sola_vez(store):
     servicio = SyncService(ClienteDoble(api), store)
 
     servicio.sync(since=DIA, until=DIA, revalidate_days=0)
-    assert len(store.activities_between(DIA, DIA)) == 1 + len(HIJAS)
+    assert len(_del_dia(store)) == 1 + len(HIJAS)
     pedidas = len(api.pedidas)
     assert api.pedidas.count(PADRE) == 1
 
     servicio.sync(since=DIA, until=DIA, revalidate_days=1)
     servicio.sync(since=DIA, until=DIA, revalidate_days=0)
     assert len(api.pedidas) == pedidas  # not asked again on every pass
-    assert len(store.activities_between(DIA, DIA)) == 1 + len(HIJAS)  # nor duplicated
+    assert len(_del_dia(store)) == 1 + len(HIJAS)  # nor duplicated
 
 
 def test_r5_un_429_deja_el_padre_para_otra_pasada(store):

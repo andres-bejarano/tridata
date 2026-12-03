@@ -187,6 +187,9 @@ def _descomprimir_detalle(n: int, datos: bytes) -> dict[str, list[float | None]]
         inicio = fin
     return series
 
+# Bug 149 (R3): the multisport parents whose legs are saved are left out of what sums the activities of a day.
+_SIN_PADRES_CON_HIJAS = "activity_id NOT IN (SELECT activity_id FROM multisport_children_state)"
+
 # Unit 018 (R-90, G-44): why the last sync with Garmin failed.
 MOTIVOS_FALLO_SYNC = ("sesion", "limite", "conexion")
 
@@ -663,12 +666,18 @@ class DataStore:
             (dia,) = conn.execute("SELECT MIN(activity_date) FROM activities").fetchone()
         return date.fromisoformat(dia) if dia else None
 
-    def activities_between(self, start: date, end: date) -> list[dict]:
-        """Payloads of the activities with `activity_date` in [start, end], oldest first."""
+    def activities_between(self, start: date, end: date, con_padres: bool = False) -> list[dict]:
+        """Payloads of the activities with `activity_date` in [start, end], oldest first.
+
+        Bug 149 (R3): without the multisport parents whose legs are saved (`multisport_children_state`) — the legs
+        already carry its time, distance and kcal, so every sum (load, kcal of exercise, hours, the day of the coach)
+        would count the race twice. `con_padres=True` keeps them: only the result of a race takes the parent (R4:
+        `plan.semanas`, `fitness._carreras_de`). A parent whose legs never came stays, as before."""
+        filtro = "" if con_padres else f" AND {_SIN_PADRES_CON_HIJAS}"
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT payload FROM activities WHERE activity_date BETWEEN ? AND ? "
-                "ORDER BY activity_date, activity_id",
+                "SELECT payload FROM activities WHERE activity_date BETWEEN ? AND ?"  # noqa: S608 - fixed text
+                f"{filtro} ORDER BY activity_date, activity_id",
                 (start.isoformat(), end.isoformat()),
             ).fetchall()
         return [json.loads(r[0]) for r in rows]
@@ -688,7 +697,10 @@ class DataStore:
 
         with self._connect() as conn:
             return {
-                "activities":          _rows(conn, "SELECT payload FROM activities ORDER BY activity_date"),
+                # bug 149 (R3): the daily metrics sum the kcal of the activities of each day; the parent of a
+                # multisport whose legs are saved would count them twice
+                "activities":          _rows(conn, f"SELECT payload FROM activities WHERE {_SIN_PADRES_CON_HIJAS} "  # noqa: S608
+                                             "ORDER BY activity_date"),
                 "daily_stats":         _rows(conn, "SELECT payload FROM daily_stats ORDER BY stat_date"),
                 "sleep":               _rows(conn, "SELECT payload FROM sleep ORDER BY sleep_date"),
                 "hrv":                 _rows(conn, "SELECT payload FROM hrv ORDER BY hrv_date"),

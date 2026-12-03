@@ -7,8 +7,10 @@
 // Unit 142 (REC-76): at /escritorio/tendencias the page shows «Tendencias» (`escritorio-tendencias.js`) instead; and
 // /escritorio?sesion=ID[&dias=&deporte=] opens that session (a point of Tendencias leads here).
 // Unit 143 (REC-77): at /escritorio/prediccion, «Predicción» (`escritorio-prediccion.js`).
+// Unit 144 (REC-78): at /escritorio/nutricion, «Nutrición» (`escritorio-nutricion.js`).
 
 import { coma, crearGrafica, crearVista, hms, marcaTiempo, mmss } from "./escritorio-grafica.js";
+import { montarNutricion } from "./escritorio-nutricion.js";
 import { montarPrediccion } from "./escritorio-prediccion.js";
 import { montarTendencias } from "./escritorio-tendencias.js";
 
@@ -534,6 +536,8 @@ if (ruta === "/escritorio/tendencias") {
   montarTendencias();
 } else if (ruta === "/escritorio/prediccion") {
   montarPrediccion();
+} else if (ruta === "/escritorio/nutricion") {
+  montarNutricion();
 } else {
   leerEnlace();
   montar();

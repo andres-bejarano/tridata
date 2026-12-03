@@ -21,6 +21,15 @@ Unit 143 (REC-77, R-450..R-452):
     GET /escritorio/prediccion                        the same page, open on «Predicción»
     GET /api/escritorio/prediccion?distancia=         `prediccion.prediccion`: distancia 5k, 10k, behobia, media or
                                                       maraton (default); 400 otherwise
+
+Unit 144 (REC-78, R-456..R-459):
+
+    GET /escritorio/nutricion                         the same page, open on «Nutrición»
+    GET /api/escritorio/nutricion?desde=&vista=&dia=  `escritorio_nutricion.nutricion`: vista semana (default), mes or
+                                                      3m, the period ending in the week of `desde` (today by default);
+                                                      `dia` the day chosen (never one still to come); 400 otherwise.
+                                                      Read only: the repositories of the app over the same SQLite as
+                                                      `ajustes`, built at the first request
 """
 from __future__ import annotations
 
@@ -34,7 +43,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
-from .. import escritorio, escritorio_tendencias, prediccion
+from .. import escritorio, escritorio_nutricion, escritorio_tendencias, prediccion
 from ..storage import DataStore
 
 ESTATICOS = Path(__file__).parent / "static"
@@ -54,7 +63,27 @@ def _segundos(texto: str | None) -> float | None:
     return valor
 
 
+def _fecha(texto: str | None) -> date | None:
+    """A date AAAA-MM-DD, None without it; ValueError if it is not one."""
+    return date.fromisoformat(texto) if texto else None
+
+
+def _fuentes(store: DataStore | None, ajustes: Any) -> escritorio_nutricion.Fuentes:
+    """Unit 144: the repositories the app reads, over the SQLite of `ajustes` (the app keeps them all in one file)."""
+    from ..nutricion import Cierres, ObjetivosDia, RegistroComidas, RegistroPeso
+    from ..nutricion.suplementacion import Suplementacion
+    from ..plan import Planes
+
+    db = ajustes._db_path
+    registro, pesos, objetivos = RegistroComidas(db), RegistroPeso(db), ObjetivosDia(db)
+    cierres = Cierres(db, ajustes=ajustes, pesos=pesos, objetivos=objetivos, store=store, registro=registro)
+    return escritorio_nutricion.Fuentes(registro=registro, pesos=pesos, ajustes=ajustes, objetivos=objetivos,
+                                        cierres=cierres, store=store, planes=Planes(db),
+                                        suplementacion=Suplementacion(db))
+
+
 def rutas(store: DataStore | None, ajustes: Any, hoy: Callable[[], date]) -> list[Route]:
+    fuentes: list[escritorio_nutricion.Fuentes] = []
     async def pagina(request: Request) -> Response:
         return FileResponse(ESTATICOS / "escritorio.html")
 
@@ -118,7 +147,25 @@ def rutas(store: DataStore | None, ajustes: Any, hoy: Callable[[], date]) -> lis
         return JSONResponse(await run_in_threadpool(
             prediccion.prediccion, store, ajustes.historial_fc(), hoy(), distancia))
 
+    async def ver_nutricion(request: Request) -> Response:
+        consulta = request.query_params
+        vista = consulta.get("vista", escritorio_nutricion.VISTA_POR_DEFECTO)
+        try:
+            escritorio_nutricion.comprobar(vista)
+            desde, dia = _fecha(consulta.get("desde")), _fecha(consulta.get("dia"))
+        except ValueError as exc:
+            texto = str(exc) if vista not in escritorio_nutricion.VISTAS else "La fecha va como AAAA-MM-DD."
+            return _error(texto, 400)
+        if dia is not None and dia > hoy():
+            return _error(escritorio_nutricion.FUTURO, 400)
+        if not fuentes:
+            fuentes.append(_fuentes(store, ajustes))
+        return JSONResponse(await run_in_threadpool(
+            escritorio_nutricion.nutricion, fuentes[0], hoy(), desde, vista, dia))
+
     return [Route("/escritorio", pagina),
+            Route("/escritorio/nutricion", pagina),
+            Route("/api/escritorio/nutricion", ver_nutricion),
             Route("/escritorio/tendencias", pagina),
             Route("/escritorio/prediccion", pagina),
             Route("/api/escritorio/prediccion", ver_prediccion),

@@ -13,8 +13,7 @@
 
 Tu reloj sabe cómo entrenas, tu app de comida sabe lo que comes y tu analítica está en un cajón:
 **ninguno ve el cuadro completo**. TriData lo junta todo en tu ordenador y le pone encima un
-**equipo** (entrenador, nutricionista y fisio) que lee tus entrenos, comidas, sueño y análisis a la
-vez y razona contigo con tus números de verdad. Cambia cosas **solo cuando dices «sí»**.
+**equipo** (entrenador, nutricionista y fisio) que lee tus entrenos, comidas, sueño y análisis a la vez y razona contigo con tus números de verdad. Cambia cosas **solo cuando dices «sí»**.
 
 | Pieza | Dónde vive | Qué hace |
 |---|---|---|
@@ -39,14 +38,15 @@ Claude Code) para el equipo y, si quieres, una cuenta de **Google** para el cale
 
 ## Instalación
 
-Clona el repositorio (el botón verde «Code» de GitHub), abre tu IA en esa carpeta (Claude Code con
+### Con tu IA
+
+Clona el repositorio con `git clone` (la dirección está en el botón verde «Code» de GitHub), abre tu IA en esa carpeta (Claude Code con
 `claude`, o Codex, Gemini CLI…) y dile:
 
 > Instala TriData siguiendo INSTALL.md
 
 [`INSTALL.md`](INSTALL.md) está escrito para la IA: comprueba tu ordenador, crea el entorno, trae tu
-historia de Garmin y deja en marcha la app y la sincronización diaria, contándote cada paso antes de
-darlo. **Nunca te pide la contraseña de Garmin en el chat**: la escribes tú en `.env`. Sirve cualquier carpeta, aunque su ruta lleve espacios o símbolos.
+historia de Garmin y deja en marcha la app y la sincronización diaria, contándote cada paso antes de darlo. **Nunca te pide la contraseña de Garmin en el chat**: la escribes tú en `.env`. Sirve cualquier carpeta, aunque su ruta lleve espacios o símbolos.
 
 <details>
 <summary><b>Instalar a mano, paso a paso</b></summary>
@@ -78,7 +78,7 @@ Las sesiones de tu plan y tus entrenos pueden aparecer en un calendario «TriDat
 1. En <https://console.cloud.google.com>, crea un proyecto y, en su **Biblioteca**, activa la **Google Calendar API**.
 2. Pantalla de consentimiento **Externa**, contigo como usuario de prueba. El permiso lo pide la app al conectar, y solo sobre los calendarios que crea ella.
 3. **Credenciales OAuth** de tipo **App de escritorio**; descarga el JSON **fuera** del repositorio.
-4. En `.env`, `TRIDATA_GOOGLE_CLIENTE=/ruta/al/client.json`; reinicia `tridata web` y, **desde el PC**, Ajustes › Google Calendar › **Conectar Google Calendar**. El permiso se guarda en `~/.tridata/google-token.json`.
+4. En `.env`, `TRIDATA_GOOGLE_CLIENTE=` y la ruta de ese JSON; reinicia `tridata web` y, **desde el PC**, Ajustes › Google Calendar › **Conectar Google Calendar**. El permiso se guarda en `~/.tridata/google-token.json`.
 5. En modo **Prueba**, Google caduca el permiso a los **7 días**. Para evitarlo, **publica la app** («En producción») sin verificación: pide una página principal y una política de privacidad, y avisa de «app no verificada» (se acepta: es la tuya). **Desconectar** en Ajustes retira el permiso y lo borra del PC.
 </details>
 

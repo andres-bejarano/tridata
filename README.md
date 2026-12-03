@@ -13,8 +13,7 @@
 
 Your watch knows how you train, your food app knows what you eat and your blood test is in a drawer:
 **none of them sees the whole picture**. TriData brings it all together on your computer and puts a
-**team** on top (coach, nutritionist and physio) that reads your workouts, meals, sleep and tests at
-the same time and reasons with you using your real numbers. It changes things **only when you say "yes"**.
+**team** on top (coach, nutritionist and physio) that reads your workouts, meals, sleep and tests at the same time and reasons with you using your real numbers. It changes things **only when you say "yes"**.
 
 | Piece | Where it lives | What it does |
 |---|---|---|
@@ -39,14 +38,15 @@ Claude Code) for the team and, optionally, a **Google** account for the calendar
 
 ## Install
 
-Clone the repository (GitHub's green "Code" button), open your AI in that folder (Claude Code with
+### With your AI
+
+Clone the repository with `git clone` (the address is under GitHub's green "Code" button), open your AI in that folder (Claude Code with
 `claude`, or Codex, Gemini CLI…) and tell it:
 
 > Install TriData following INSTALL.md
 
 [`INSTALL.md`](INSTALL.md) is written for the AI: it checks your computer, creates the environment,
-brings in your Garmin history and leaves the app and the daily sync running, telling you each step
-first. **It never asks for your Garmin password in the chat**: you write it yourself in `.env`. Any folder works, even with spaces or symbols in its path.
+brings in your Garmin history and leaves the app and the daily sync running, telling you each step first. **It never asks for your Garmin password in the chat**: you write it yourself in `.env`. Any folder works, even with spaces or symbols in its path.
 
 <details>
 <summary><b>Install by hand, step by step</b></summary>
@@ -78,7 +78,7 @@ Your plan's sessions and your workouts can appear in a "TriData" calendar of you
 1. At <https://console.cloud.google.com>, create a project and, in its **Library**, enable the **Google Calendar API**.
 2. An **External** consent screen, with yourself as a test user. The permission is asked for by the app when it connects, only over the calendars it creates.
 3. **OAuth credentials** of type **Desktop app**; download the JSON **outside** the repository.
-4. In `.env`, `TRIDATA_GOOGLE_CLIENTE=/path/to/client.json`; restart `tridata web` and, **from the PC**, Settings › Google Calendar › **Connect**. The permission is saved in `~/.tridata/google-token.json`.
+4. In `.env`, `TRIDATA_GOOGLE_CLIENTE=` and the path of that JSON; restart `tridata web` and, **from the PC**, Settings › Google Calendar › **Connect**. The permission is saved in `~/.tridata/google-token.json`.
 5. In **Testing** mode Google expires the permission after **7 days**. To avoid it, **publish the app** ("In production") without verification: it asks for a home page and a privacy policy, and warns about an "unverified app" (accept it: it's yours). **Disconnect** in Settings revokes the permission and deletes it from the PC.
 </details>
 

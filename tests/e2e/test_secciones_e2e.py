@@ -25,8 +25,10 @@ def _textos(locator) -> list[str]:
     return [re.sub(r"\s+", " ", t).strip() for t in locator.all_text_contents()]
 
 
-def _secciones(p) -> list[str]:
-    return _textos(p.locator("#lista-dia .seccion-cab .seccion-nombre"))
+def _ver_secciones(p, nombres: list[str]) -> None:
+    """Unit 137: waits (with retry) until the day shows exactly these sections, in this order: after a drag, a new
+    section or a change of day the list is repainted asynchronously, and reading it at once raced the repaint."""
+    expect(p.locator("#lista-dia .seccion-cab .seccion-nombre")).to_have_text(nombres)
 
 
 def _kcal_secciones(p) -> dict[str, str]:
@@ -80,6 +82,7 @@ def _arrastrar(p, nombre: str, destino, *, durante=None) -> None:
 def _anadir_seccion(p, nombre: str) -> None:
     p.locator("#anadir-seccion").click()
     p.locator("#opciones-seccion button", has_text=nombre).click()
+    expect(_cabecera(p, nombre)).to_have_count(1)  # unit 137: the new header painted before going on
 
 
 # -- R3 (load-bearing), R4 · C-164, C-168: drag with the finger, saved, same numbers after a reload ---------
@@ -88,12 +91,12 @@ def test_arrastrar_con_el_dedo_guarda_la_seccion_y_las_cuentas_no_cambian(servid
     servidor.dia_de_prueba()
     p = abrir(servidor)
     expect(p.locator("#queda-cifra")).not_to_have_text("—")
-    assert _secciones(p) == ["Sin sección"]  # R7: nothing logged has a section
+    _ver_secciones(p, ["Sin sección"])  # R7: nothing logged has a section
     antes = _cuentas(p)
     assert antes[0] == "760 kcal comidas"
 
     _anadir_seccion(p, "Desayuno")
-    assert _secciones(p) == ["Desayuno", "Sin sección"]  # R2: empty, in its place of the day
+    _ver_secciones(p, ["Desayuno", "Sin sección"])  # R2: empty, in its place of the day
     expect(_cabecera(p, "Desayuno")).to_contain_text("Arrastra aquí un alimento")
 
     def en_curso(pagina):  # the target section is highlighted while the finger is on it
@@ -105,7 +108,7 @@ def test_arrastrar_con_el_dedo_guarda_la_seccion_y_las_cuentas_no_cambian(servid
     expect(_fila(p, "Avena")).to_have_attribute("data-seccion", "desayuno")
     expect(p.locator("#lista-dia .fila.fantasma")).to_have_count(0)
     expect(p.locator("#lista-dia .destino")).to_have_count(0)
-    assert _secciones(p) == ["Desayuno", "Sin sección"]
+    _ver_secciones(p, ["Desayuno", "Sin sección"])
     assert _kcal_secciones(p) == {"Desayuno": "228 kcal", "Sin sección": "532 kcal"}
     assert _cuentas(p) == antes  # R4: total, margins and «Con lo planeado…» exactly the same
     assert servidor.registro.alimento(1)["seccion"] == "desayuno"
@@ -113,7 +116,7 @@ def test_arrastrar_con_el_dedo_guarda_la_seccion_y_las_cuentas_no_cambian(servid
     p.reload()
     p.wait_for_selector("body[data-dia]", state="attached")
     expect(_fila(p, "Avena")).to_have_attribute("data-seccion", "desayuno")
-    assert _secciones(p) == ["Desayuno", "Sin sección"]
+    _ver_secciones(p, ["Desayuno", "Sin sección"])
     assert _cuentas(p) == antes
 
     # a planned food moved stays planned (C-168), and back to «Sin sección» is a drag too
@@ -125,7 +128,7 @@ def test_arrastrar_con_el_dedo_guarda_la_seccion_y_las_cuentas_no_cambian(servid
     assert _cuentas(p) == antes
     _arrastrar(p, "Avena", _cabecera(p, "Sin sección"))
     expect(_fila(p, "Avena")).to_have_attribute("data-seccion", "")
-    assert _secciones(p) == ["Cena", "Sin sección"]  # R5: Desayuno, emptied, is gone
+    _ver_secciones(p, ["Cena", "Sin sección"])  # R5: Desayuno, emptied, is gone
     assert servidor.registro.alimento(1)["seccion"] is None
 
 
@@ -139,31 +142,31 @@ def test_anadir_seccion_ofrece_las_que_faltan_y_la_vacia_desaparece(servidor, ab
     _arrastrar(p, "Arroz con pollo", _cabecera(p, "Merienda"))
     expect(_fila(p, "Arroz con pollo")).to_have_attribute("data-seccion", "merienda")
     _anadir_seccion(p, "Comida")
-    assert _secciones(p) == ["Comida", "Merienda", "Sin sección"]
+    _ver_secciones(p, ["Comida", "Merienda", "Sin sección"])
     _arrastrar(p, "Arroz con pollo", _cabecera(p, "Comida"))
     expect(_fila(p, "Arroz con pollo")).to_have_attribute("data-seccion", "comida")
-    assert _secciones(p) == ["Comida", "Sin sección"]  # Merienda emptied: gone
+    _ver_secciones(p, ["Comida", "Sin sección"])  # Merienda emptied: gone
 
     p.locator("#anadir-seccion").click()
-    assert _textos(p.locator("#opciones-seccion button")) == ["Desayuno", "Media mañana", "Merienda", "Cena",
-                                                              "Nutrición en carrera"]
+    expect(p.locator("#opciones-seccion button")).to_have_text(["Desayuno", "Media mañana", "Merienda", "Cena",
+                                                                "Nutrición en carrera"])
     p.locator(".cancelar-seccion").click()
     for nombre in ("Cena", "Desayuno", "Media mañana", "Merienda", "Nutrición en carrera"):
         _anadir_seccion(p, nombre)
-    assert _secciones(p) == ["Desayuno", "Media mañana", "Comida", "Merienda", "Cena", "Nutrición en carrera",
-                           "Sin sección"]
+    _ver_secciones(p, ["Desayuno", "Media mañana", "Comida", "Merienda", "Cena", "Nutrición en carrera",
+                    "Sin sección"])
     p.locator("#anadir-seccion").click()
     expect(p.locator(".pie-secciones")).to_contain_text("Ya están las seis secciones.")
     expect(p.locator("#opciones-seccion")).to_have_count(0)
-    assert _secciones(p) == ["Desayuno", "Media mañana", "Comida", "Merienda", "Cena", "Nutrición en carrera",
-                           "Sin sección"]
+    _ver_secciones(p, ["Desayuno", "Media mañana", "Comida", "Merienda", "Cena", "Nutrición en carrera",
+                    "Sin sección"])
 
     # S-45: the empty ones only live on this screen while the day is on it
     p.locator("#anterior").click()
     expect(p.locator("#titulo")).to_have_text("Ayer")
     p.locator("#siguiente").click()
     expect(p.locator("#titulo")).to_have_text("Hoy")
-    assert _secciones(p) == ["Comida", "Sin sección"]
+    _ver_secciones(p, ["Comida", "Sin sección"])
 
 
 # -- R6 · S-43, S-44: the order of the day, «Sin sección» last, kcal per section --------------------------
@@ -176,7 +179,7 @@ def test_orden_del_dia_y_kcal_por_seccion(servidor, abrir, capturar, oscuro):  #
         servidor.registro.mover_seccion(alimento_id, seccion)
     p = abrir(servidor, oscuro=oscuro)
     expect(p.locator("#queda-cifra")).not_to_have_text("—")
-    assert _secciones(p) == ["Desayuno", "Comida", "Cena", "Sin sección"]
+    _ver_secciones(p, ["Desayuno", "Comida", "Cena", "Sin sección"])
     # eaten kcal (the planned salmon and the fruit without quantity don't add, as in the total)
     assert _kcal_secciones(p) == {"Desayuno": "0 kcal", "Comida": "609 kcal", "Cena": "228 kcal",
                                   "Sin sección": "0 kcal"}
@@ -195,7 +198,7 @@ def test_dia_viejo_todo_sin_seccion_y_se_puede_ordenar(servidor, abrir):  # R7
     p = abrir(servidor)
     p.locator("#anterior").click()
     expect(p.locator("#titulo")).to_have_text("Ayer")
-    assert _secciones(p) == ["Sin sección"]
+    _ver_secciones(p, ["Sin sección"])
     expect(p.locator("#total")).to_have_text("430 kcal comidas")
     _anadir_seccion(p, "Comida")
     _arrastrar(p, "Pasta de prueba", _cabecera(p, "Comida"))

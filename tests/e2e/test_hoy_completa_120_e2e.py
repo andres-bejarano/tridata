@@ -122,7 +122,7 @@ def _hoy_completa_de_prueba(servidor) -> None:
 
 def test_claro_por_defecto_y_el_interruptor_lo_recuerda(servidor, abrir, capturar):  # R1 · C-469 (portante)
     servidor.dia_de_prueba()
-    p = abrir(servidor, "/", esperar=False, oscuro=True)  # the phone in dark, the app never told anything
+    p = abrir(servidor, "/", esperar=False, telefono_oscuro=True)  # the phone in dark, the app never told anything
     expect(p.locator("section#hoy")).to_be_visible()
     assert p.evaluate("document.documentElement.dataset.tema || ''") != "oscuro"
     assert _fondo(p) == CLARO, "without a theme chosen the app is light even with the phone in dark"
@@ -153,6 +153,24 @@ def test_claro_por_defecto_y_el_interruptor_lo_recuerda(servidor, abrir, captura
     assert _fondo(p) == CLARO
     p.reload()
     assert _fondo(p) == CLARO
+
+
+def test_abrir_oscuro_es_la_app_en_oscuro_de_verdad(servidor, abrir):  # unit 137 · R1 (portante), R2
+    """`abrir(oscuro=True)` alone, with no theme set by the test: the app in dark from the first paint, on every
+    screen and after a reload; `telefono_oscuro=True` alone keeps the app in light."""
+    servidor.dia_de_prueba()
+    p = abrir(servidor, oscuro=True)
+    expect(p.locator("html")).to_have_attribute("data-tema", "oscuro")
+    assert _fondo(p) == NEGRO, "oscuro=True must show the app in dark, not only the phone"
+    p.locator("nav.pestanas .pestana", has_text="Ajustes").click()
+    expect(p.get_by_role("switch", name="Tema oscuro")).to_have_attribute("aria-checked", "true")
+    p.reload()
+    expect(p.locator("html")).to_have_attribute("data-tema", "oscuro")
+    assert _fondo(p) == NEGRO
+
+    q = abrir(servidor, telefono_oscuro=True)  # waits for the day painted (body[data-dia])
+    assert q.evaluate("document.documentElement.dataset.tema || ''") != "oscuro"
+    assert _fondo(q) == CLARO, "telefono_oscuro=True alone: the app never told anything, light"
 
 
 @TEMAS

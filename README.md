@@ -75,9 +75,8 @@ Yes, if you have a **Garmin watch**, train seriously (triathlon, running, cyclin
 want someone to look at **everything** together with you. **Garmin is required**: it's where the
 workouts, sleep, HRV and steps come from.
 
-> ⚠️ **To be honest:** installing it today takes some comfort with the terminal. You clone a
-> repository, fill in a configuration file and leave two services running. If you have ever
-> installed a program with `pip`, you can do it: plan for **a quiet afternoon**. It is tested on
+> ⚠️ **To be honest:** you clone a repository and your AI does the rest (or you follow six steps by
+> hand), but you fill in a configuration file yourself and the app runs on your PC. Plan for **an hour**. It is tested on
 > **Linux**. On macOS it should work with small changes (the services), and on Windows, with WSL.
 
 You need:
@@ -90,91 +89,72 @@ You need:
   (see [Use it with your AI](#use-it-with-your-ai)).
 - Optional: a **Google** account, for the calendar.
 
-## Install step by step
+## Install
 
-### 1. Download and install
+### With your AI (the easy way)
+
+Clone the repository:
 
 ```bash
 git clone <this repository's URL>   # GitHub's green "Code" button
 cd tridata
-python3 -m venv .venv && source .venv/bin/activate
-pip install -e ".[app]"   # the app
-pip install -e ".[mcp]"   # the team's MCP server
 ```
 
-### 2. Connect Garmin and your data
+Open your AI in that folder (Claude Code with `claude`, or Codex, Gemini CLI…) and tell it:
 
-```bash
-cp .env.example .env
-```
+> Install TriData following INSTALL.md
 
-Open `.env` (the template is [`.env.example`](.env.example)) and fill in what it asks for. `.env` never goes into git.
+[`INSTALL.md`](INSTALL.md) is written for the AI: it checks your computer, creates the environment,
+brings in your Garmin history and leaves the app and the daily sync running, telling you each step
+before it takes it. **It never asks for your Garmin password in the chat**: you write it yourself in
+the `.env` file when it tells you. It works in any folder, even if its path has spaces or symbols.
 
-- `GARMIN_EMAIL` and `GARMIN_PASSWORD`: your Garmin Connect account. Only used to talk to Garmin.
-- `TRIDATA_HR_MAX` and `TRIDATA_HR_REST`: your maximum and resting heart rate. The load is computed from them.
-- `TRIDATA_BASAL_KCAL` and `TRIDATA_KCAL_POR_PASO`: your basal expenditure and calories per step. Only
-  read on the first day; after that you change them in **Settings**.
-- Optional, `TRIDATA_DOCS`: your folder of sport papers, outside the repository (for example, a cloud
-  folder synced to your PC). The PDFs of your blood tests go in its `health/` (read there, never
-  copied) and the GPX files of your races, e.g., in its `routes/`: the team reads no file outside it.
-  `tridata backup` leaves a compressed copy a day in its `tridata-backup/` (the last 14), and no
-  credential goes into it.
+### By hand, step by step
 
-### 3. Bring in your Garmin history
+The same steps, with the repository's installer, `scripts/instalar.py` (it only needs Python 3.10
+or later and git). From the TriData folder:
 
-```bash
-tridata sync --since 2026-01-01
-```
+1. **Check the computer.** It says what is missing and how to fix it:
+   ```bash
+   python3 scripts/instalar.py comprobar
+   ```
+   If your `python3` is older than 3.10, pass a newer one: `--python python3.11`.
+2. **Create the environment.** It creates `.venv`, installs the app and the team's MCP server in it,
+   and creates `.env` from [`.env.example`](.env.example) (only if there is none yet). Inside `.venv` it is
+   `pip install -e ".[app]"` (the app) and `pip install -e ".[mcp]"` (the team's MCP server):
+   ```bash
+   python3 scripts/instalar.py entorno
+   ```
+3. **Connect Garmin and your data.** Open `.env` and fill in what it asks for. `.env` never goes into git.
+   - `GARMIN_EMAIL` and `GARMIN_PASSWORD`: your Garmin Connect account. Only used to talk to Garmin.
+   - `TRIDATA_HR_MAX` and `TRIDATA_HR_REST`: your maximum and resting heart rate. The load is computed from them.
+   - `TRIDATA_BASAL_KCAL` and `TRIDATA_KCAL_POR_PASO`: your basal expenditure and calories per step. Only
+     read on the first day; after that you change them in **Settings**.
+   - Optional, `TRIDATA_DOCS`: your folder of sport papers, outside the repository (for example, a cloud
+     folder synced to your PC). The PDFs of your blood tests go in its `health/` (read there, never
+     copied) and the GPX files of your races, e.g., in its `routes/`: the team reads no file outside it.
+     `tridata backup` leaves a compressed copy a day in its `tridata-backup/` (the last 14), and no
+     credential goes into it.
 
-Use the date you want data from. The first time takes a while: Garmin rate-limits requests and
-TriData waits when it has to.
-
-### 4. Start the app
-
-```bash
-tridata web
-```
-
-Open <http://127.0.0.1:8765> in your PC's browser. It works.
-
-To start it with your PC, create `~/.config/systemd/user/tridata-web.service` (change both paths to yours):
-
-```ini
-[Unit]
-Description=TriData web
-After=network-online.target
-
-[Service]
-WorkingDirectory=/path/to/tridata
-ExecStart=/path/to/tridata/.venv/bin/tridata web
-Restart=on-failure
-RestartSec=10
-
-[Install]
-WantedBy=default.target
-```
-
-```bash
-systemctl --user daemon-reload && systemctl --user enable --now tridata-web.service
-```
-
-### 5. Sync every day, without thinking about it
-
-`daily_update.sh` makes a backup, pulls what's new from Garmin (laps and weather included) and
-refreshes the exports. A timer runs it every hour from 08:00 to 14:00 until it succeeds, and also
-when the PC starts if it was off.
-
-From the TriData folder, with its environment active (the one of `pip install -e .`), without editing anything:
-
-```bash
-mkdir -p ~/.config/systemd/user
-cp .config/systemd/user/tridata-sync.timer ~/.config/systemd/user/
-sed -e "s#@RAIZ@#$PWD#" -e "s#@TRIDATA@#$(command -v tridata)#" .config/systemd/user/tridata-sync.service > ~/.config/systemd/user/tridata-sync.service
-systemctl --user daemon-reload && systemctl --user enable --now tridata-sync.timer
-```
-
-The log (`sync.log`) and the exports (`exports/`) stay in that same folder. If you move the folder
-or change environment, run these lines again.
+   `python3 scripts/instalar.py comprobar` tells you which keys are still empty (never their values).
+4. **Bring in your Garmin history**, from the date you want. The first time takes a while: Garmin
+   rate-limits requests and TriData waits when it has to.
+   ```bash
+   .venv/bin/tridata sync --since 2026-01-01
+   ```
+5. **Start the app and the daily sync** (Linux). It writes two services of your user, for this folder:
+   the app, which starts with your PC, and the daily sync (`daily_update.sh`: a backup, what's new from
+   Garmin with laps and weather, and the exports), every hour from 08:00 to 14:00 until it succeeds,
+   and also when the PC starts if it was off:
+   ```bash
+   python3 scripts/instalar.py servicios
+   ```
+   If there are already TriData services for another folder, it tells you and leaves them alone
+   (`--reemplazar` replaces them). If you move the folder, run it again. On macOS or Windows (WSL
+   without systemd), start the app by hand with `.venv/bin/tridata web`.
+6. **Open it.** `python3 scripts/instalar.py comprobar` says whether the app answers; open
+   <http://127.0.0.1:8765> in your PC's browser. The log (`sync.log`) and the exports (`exports/`)
+   stay in this folder.
 
 ## On your phone, with Tailscale
 
@@ -227,6 +207,8 @@ The team isn't tied to one model. TriData ships an **MCP server** (`tridata-mcp`
 standard: any AI app that speaks it can read your training, food and recovery and, with your "yes",
 write to it. The server runs **on your PC** and connects over *stdio*: the AI app starts it as a local
 process. So it works with any app that supports **local MCP servers**.
+
+`python3 scripts/instalar.py mcp` prints these lines with your folder already in place.
 
 What each one's official documentation says today (checked on **2 December 2026**):
 
@@ -345,7 +327,7 @@ src/tridata/
 - [x] Macros in the day's food
 - [ ] Micronutrients
 - [ ] Desktop version for analysing on a big screen
-- [ ] Simpler install for anyone
+- [x] Simpler install for anyone: clone it and ask your AI
 
 ## License
 

@@ -1,0 +1,14 @@
+[Unit]
+Description=TriData web (the app on http://127.0.0.1:8765)
+After=network-online.target
+
+# Template (unit 136): `python3 scripts/instalar.py servicios` fills in the TriData folder and the
+# `tridata` of its .venv, quoted the way systemd reads them. Do not copy this file by hand.
+[Service]
+WorkingDirectory=@RAIZ@
+ExecStart=@TRIDATA@ web
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

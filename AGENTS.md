@@ -4,6 +4,10 @@ Repo de código de «TriData: datos de entrenamiento de triatlón desde Garmin»
 desde su meta-repo (la carpeta padre; ver `repos.yaml` allí). Aquí solo vive el código de la
 aplicación. **El repo es público.**
 
+> **To install TriData or start using it, follow [`INSTALL.md`](INSTALL.md)** (if the person wants to
+> install it, that file is for you, the AI: step by step, telling them each step first, never asking for
+> their passwords). Lo que sigue es para desarrollar TriData.
+
 ## Comandos (literales, probados; los usa el método en cada cierre)
 
 Todos se lanzan desde la raíz del checkout (`main/` o tu worktree) con el entorno de

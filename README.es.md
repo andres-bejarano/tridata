@@ -75,9 +75,8 @@ Sí, si tienes un **reloj Garmin**, entrenas en serio (triatlón, carrera, bici 
 que alguien mire **todo** junto contigo. **Garmin es obligatorio**: de ahí salen los entrenos, el
 sueño, la VFC y los pasos.
 
-> ⚠️ **Siendo sinceros:** hoy instalarlo pide algo de soltura con la terminal. Hay que clonar un
-> repositorio, rellenar un fichero de configuración y dejar dos servicios en marcha. Si alguna vez
-> has instalado un programa con `pip`, puedes hacerlo: calcula **una tarde tranquila**. Está
+> ⚠️ **Siendo sinceros:** clonas un repositorio y tu IA hace el resto (o sigues seis pasos a mano),
+> pero el fichero de configuración lo rellenas tú y la app corre en tu PC. Calcula **una hora**. Está
 > probado en **Linux**. En macOS debería funcionar con pequeños cambios (los servicios), y en
 > Windows, con WSL.
 
@@ -91,91 +90,72 @@ Necesitas:
   (mira [Úsalo con tu IA](#úsalo-con-tu-ia)).
 - Opcional: una cuenta de **Google**, para el calendario.
 
-## Instalación paso a paso
+## Instalación
 
-### 1. Bajar e instalar
+### Con tu IA (lo fácil)
+
+Clona el repositorio:
 
 ```bash
 git clone <la dirección de este repositorio>   # el botón verde «Code» de GitHub
 cd tridata
-python3 -m venv .venv && source .venv/bin/activate
-pip install -e ".[app]"   # la app
-pip install -e ".[mcp]"   # el servidor MCP del equipo
 ```
 
-### 2. Conectar Garmin y tus datos
+Abre tu IA en esa carpeta (Claude Code con `claude`, o Codex, Gemini CLI…) y dile:
 
-```bash
-cp .env.example .env
-```
+> Instala TriData siguiendo INSTALL.md
 
-Abre `.env` (la plantilla es [`.env.example`](.env.example)) y rellena lo que pide. `.env` no se sube nunca a git.
+[`INSTALL.md`](INSTALL.md) está escrito para la IA: comprueba tu ordenador, crea el entorno, trae tu
+historia de Garmin y deja en marcha la app y la sincronización diaria, contándote cada paso antes de
+darlo. **Nunca te pide la contraseña de Garmin en el chat**: la escribes tú en el fichero `.env`
+cuando te lo diga. Funciona en cualquier carpeta, aunque su ruta lleve espacios o símbolos.
 
-- `GARMIN_EMAIL` y `GARMIN_PASSWORD`: tu cuenta de Garmin Connect. Solo se usan para hablar con Garmin.
-- `TRIDATA_HR_MAX` y `TRIDATA_HR_REST`: tu pulso máximo y en reposo. Con ellos se calcula la carga.
-- `TRIDATA_BASAL_KCAL` y `TRIDATA_KCAL_POR_PASO`: tu gasto basal y las kcal por paso. Solo se leen
-  el primer día; después se cambian en **Ajustes**.
-- Opcional, `TRIDATA_DOCS`: tu carpeta de papeles de deporte, fuera del repositorio (por ejemplo, una carpeta
-  de tu nube sincronizada en el PC). Los PDF de tus analíticas van en su `health/` (se leen ahí y nunca se
-  copian) y los GPX de tus carreras, p. ej., en su `routes/`: el equipo no lee ningún fichero fuera de ella.
-  `tridata backup` deja en su `tridata-backup/` una copia comprimida al día (las 14 últimas) y ninguna
-  credencial entra en ella.
+### A mano, paso a paso
 
-### 3. Traer tu historia de Garmin
+Los mismos pasos, con el instalador del repositorio, `scripts/instalar.py` (solo necesita Python
+3.10 o superior y git). Desde la carpeta de TriData:
 
-```bash
-tridata sync --since 2026-01-01
-```
+1. **Comprobar el ordenador.** Dice qué falta y cómo arreglarlo:
+   ```bash
+   python3 scripts/instalar.py comprobar
+   ```
+   Si tu `python3` es anterior a 3.10, pásale uno más nuevo: `--python python3.11`.
+2. **Crear el entorno.** Crea `.venv`, instala en él la app y el servidor MCP del equipo, y crea
+   `.env` a partir de [`.env.example`](.env.example) (solo si aún no hay uno). Dentro de `.venv` es
+   `pip install -e ".[app]"` (la app) y `pip install -e ".[mcp]"` (el servidor MCP del equipo):
+   ```bash
+   python3 scripts/instalar.py entorno
+   ```
+3. **Conectar Garmin y tus datos.** Abre `.env` y rellena lo que pide. `.env` no se sube nunca a git.
+   - `GARMIN_EMAIL` y `GARMIN_PASSWORD`: tu cuenta de Garmin Connect. Solo se usan para hablar con Garmin.
+   - `TRIDATA_HR_MAX` y `TRIDATA_HR_REST`: tu pulso máximo y en reposo. Con ellos se calcula la carga.
+   - `TRIDATA_BASAL_KCAL` y `TRIDATA_KCAL_POR_PASO`: tu gasto basal y las kcal por paso. Solo se leen
+     el primer día; después se cambian en **Ajustes**.
+   - Opcional, `TRIDATA_DOCS`: tu carpeta de papeles de deporte, fuera del repositorio (por ejemplo, una carpeta
+     de tu nube sincronizada en el PC). Los PDF de tus analíticas van en su `health/` (se leen ahí y nunca se
+     copian) y los GPX de tus carreras, p. ej., en su `routes/`: el equipo no lee ningún fichero fuera de ella.
+     `tridata backup` deja en su `tridata-backup/` una copia comprimida al día (las 14 últimas) y ninguna
+     credencial entra en ella.
 
-Pon la fecha desde la que quieras datos. La primera vez tarda: Garmin limita las peticiones y
-TriData espera cuando hace falta.
-
-### 4. Arrancar la app
-
-```bash
-tridata web
-```
-
-Abre <http://127.0.0.1:8765> en el navegador del PC. Ya funciona.
-
-Para que arranque sola con el PC, crea `~/.config/systemd/user/tridata-web.service` (cambia las dos rutas por las tuyas):
-
-```ini
-[Unit]
-Description=TriData web
-After=network-online.target
-
-[Service]
-WorkingDirectory=/ruta/a/tridata
-ExecStart=/ruta/a/tridata/.venv/bin/tridata web
-Restart=on-failure
-RestartSec=10
-
-[Install]
-WantedBy=default.target
-```
-
-```bash
-systemctl --user daemon-reload && systemctl --user enable --now tridata-web.service
-```
-
-### 5. Sincronizar cada día, sin acordarte
-
-`daily_update.sh` hace una copia de seguridad, trae lo nuevo de Garmin (vueltas y clima
-incluidos) y deja las exportaciones al día. Un temporizador lo lanza cada hora de 08:00 a 14:00
-hasta que sale bien, y también al encender el PC si estaba apagado.
-
-Desde la carpeta de TriData y con su entorno activado (el del `pip install -e .`), sin editar nada:
-
-```bash
-mkdir -p ~/.config/systemd/user
-cp .config/systemd/user/tridata-sync.timer ~/.config/systemd/user/
-sed -e "s#@RAIZ@#$PWD#" -e "s#@TRIDATA@#$(command -v tridata)#" .config/systemd/user/tridata-sync.service > ~/.config/systemd/user/tridata-sync.service
-systemctl --user daemon-reload && systemctl --user enable --now tridata-sync.timer
-```
-
-El log (`sync.log`) y las exportaciones (`exports/`) quedan en esta misma carpeta. Si mueves la
-carpeta o cambias de entorno, vuelve a lanzar estas líneas.
+   `python3 scripts/instalar.py comprobar` te dice qué claves siguen vacías (nunca sus valores).
+4. **Traer tu historia de Garmin**, desde la fecha que quieras. La primera vez tarda: Garmin limita
+   las peticiones y TriData espera cuando hace falta.
+   ```bash
+   .venv/bin/tridata sync --since 2026-01-01
+   ```
+5. **Arrancar la app y la sincronización diaria** (Linux). Escribe dos servicios de tu usuario, para
+   esta carpeta: la app, que arranca con el PC, y la sincronización diaria (`daily_update.sh`: copia de
+   seguridad, lo nuevo de Garmin con vueltas y clima, y las exportaciones), cada hora de 08:00 a 14:00
+   hasta que sale bien, y también al encender el PC si estaba apagado:
+   ```bash
+   python3 scripts/instalar.py servicios
+   ```
+   Si ya hay servicios de TriData de otra carpeta, te lo dice y no los toca (`--reemplazar` los
+   sustituye). Si mueves la carpeta, vuelve a lanzarlo. En macOS o Windows (WSL sin systemd), arranca
+   la app a mano con `.venv/bin/tridata web`.
+6. **Abrirla.** `python3 scripts/instalar.py comprobar` dice si la app responde; abre
+   <http://127.0.0.1:8765> en el navegador del PC. El log (`sync.log`) y las exportaciones
+   (`exports/`) quedan en esta carpeta.
 
 ## En el móvil, con Tailscale
 
@@ -228,6 +208,8 @@ estándar abierto: cualquier programa de IA que lo hable puede leer tus entrenos
 recuperación y, con tu «sí», escribir. El servidor corre **en tu PC** y se conecta por *stdio*: el
 programa de IA lo arranca como un proceso local. Por eso sirve cualquier programa que admita
 **servidores MCP locales**.
+
+`python3 scripts/instalar.py mcp` te imprime estas líneas con tu carpeta ya puesta.
 
 Lo que dice hoy la documentación oficial de cada uno (consultada el **2 de diciembre de 2026**):
 
@@ -345,7 +327,7 @@ src/tridata/
 - [x] Macros en la comida del día
 - [ ] Micronutrientes
 - [ ] Versión de escritorio para analizar en pantalla grande
-- [ ] Instalación más sencilla para cualquiera
+- [x] Instalación más sencilla para cualquiera: clónalo y pídeselo a tu IA
 
 ## Licencia
 

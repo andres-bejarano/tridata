@@ -779,10 +779,15 @@ def _carreras_de(store: DataStore, actividades: list[dict]) -> dict[str, str]:
     apuntadas = _carreras_apuntadas(store, dias)
     resultado: dict[str, str] = {}
     for dia, nombres in apuntadas.items():
-        delas = [a for a in actividades if a["activity_date"] == dia]
+        # bug 149 (R4): the day with the multisport parent, as Plan reads its result; its legs are the race too
+        un_dia = date.fromisoformat(dia)
+        delas = store.activities_between(un_dia, un_dia, con_padres=True)
         for nombre in nombres:
             for a in _de_la_carrera(nombre, delas):
                 resultado.setdefault(a["activity_id"], nombre)
+                for tramo in delas:
+                    if tramo.get("parent_activity_id") == a["activity_id"]:
+                        resultado.setdefault(tramo["activity_id"], nombre)
     for a in actividades:
         if a.get("event_type") == "race":
             resultado.setdefault(a["activity_id"], "Carrera")

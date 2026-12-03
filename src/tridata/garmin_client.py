@@ -52,6 +52,19 @@ def _tipo_evento(raw: dict) -> str | None:
     return clave if isinstance(clave, str) and clave else None
 
 
+@dataclass
+class HijaMultideporte(ActividadGarmin):
+    """Bug 149 (R1): one leg of a multisport (swim, transition, ride, run…) as a normal activity, plus the id of its
+    parent (`metadataDTO.parentId`). It goes into the stored payload (`to_dict`)."""
+
+    parent_activity_id: str | None = None
+
+
+def _hora_local(texto: str | None) -> str | None:
+    """`summaryDTO.startTimeLocal` («2026-06-28T09:30:17.0») in the shape of the list («2026-06-28 09:30:17»)."""
+    return texto[:19].replace("T", " ") if isinstance(texto, str) and len(texto) >= 19 else None
+
+
 DEFAULT_TOKEN_DIR = Path.home() / ".tridata" / "tokens"
 
 
@@ -197,6 +210,51 @@ class GarminClient:
                 )
             )
         return activities
+
+    def get_multisport_children(self, parent_id: str) -> list[Activity]:
+        """Bug 149 (R1): the legs of the multisport `parent_id`, in order — `get_activity(padre).metadataDTO.childIds`
+        and one `get_activity` per child (its `summaryDTO`, whose keys are not those of the list: `trainingEffect`,
+        `averageSWOLF`, `totalNumberOfStrokes`, `strideLength`… read from a real leg). The list of the day only gives
+        the parent. Empty when Garmin gives no `childIds`. Any failure goes up: the caller decides (R5, R6)."""
+        meta = (self.api.get_activity(parent_id) or {}).get("metadataDTO") or {}
+        hijas: list[Activity] = []
+        for child_id in meta.get("childIds") or []:
+            raw = self.api.get_activity(child_id) or {}
+            resumen = raw.get("summaryDTO") or {}
+            hora = _hora_local(resumen.get("startTimeLocal"))
+            if hora is None:
+                raise ValueError(f"leg {child_id} of {parent_id} without start time")
+            padre = (raw.get("metadataDTO") or {}).get("parentId") or parent_id
+            hijas.append(HijaMultideporte(
+                activity_id=str(raw.get("activityId") or child_id),
+                activity_date=date.fromisoformat(hora[:10]),
+                activity_type=(raw.get("activityTypeDTO") or {}).get("typeKey", "unknown"),
+                name=raw.get("activityName") or "",
+                duration_seconds=resumen.get("duration") or 0.0,
+                distance_meters=resumen.get("distance"),
+                avg_hr=resumen.get("averageHR"),
+                max_hr=resumen.get("maxHR"),
+                calories=resumen.get("calories"),
+                training_effect_aerobic=resumen.get("trainingEffect"),
+                training_effect_anaerobic=resumen.get("anaerobicTrainingEffect"),
+                avg_pace_seconds_per_km=pace_seconds_per_km(resumen.get("averageSpeed")),
+                avg_cadence=resumen.get("averageRunCadence"),
+                avg_stride_length_cm=resumen.get("strideLength"),
+                avg_vertical_oscillation_cm=resumen.get("verticalOscillation"),
+                avg_ground_contact_time_ms=resumen.get("groundContactTime"),
+                avg_power=resumen.get("averagePower"),
+                elevation_gain_m=resumen.get("elevationGain"),
+                elevation_loss_m=resumen.get("elevationLoss"),
+                avg_swim_cadence=resumen.get("averageSwimCadence"),
+                avg_swolf=resumen.get("averageSWOLF"),
+                total_strokes=resumen.get("totalNumberOfStrokes"),
+                avg_water_temp_c=resumen.get("averageTemperature"),
+                moving_duration_seconds=resumen.get("movingDuration"),
+                start_time_local=hora,
+                raw=raw,
+                parent_activity_id=str(padre),
+            ))
+        return hijas
 
     def get_activity_laps(self, activity_id: str) -> list[ActivityLap]:
         """Return per-lap splits for one activity. Empty list if none available."""

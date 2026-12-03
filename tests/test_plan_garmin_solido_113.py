@@ -73,7 +73,7 @@ def _pasada(store: DataStore, client: _Garmin, dia: date) -> None:
 
 def _filas(db) -> list[tuple]:
     with sqlite3.connect(db) as conn:
-        return conn.execute("SELECT rowid, * FROM plan_sesion ORDER BY rowid").fetchall()
+        return conn.execute("SELECT * FROM plan_sesion ORDER BY id").fetchall()  # unit 138: `id` first, as rowid was
 
 
 # -- R1 (portante): a second pass the same day asks the calendar and no detail ---------------------------------------

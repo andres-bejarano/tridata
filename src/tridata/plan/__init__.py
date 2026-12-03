@@ -19,7 +19,8 @@ Nothing here logs a text of the plan (R9).
 
 Unit 042 (REC-26): a session sent to the watch keeps its `garmin_workout_id` and `garmin_schedule_id` (to replace it,
 R-160), when it was sent (`garmin_enviada`) and what was sent (`garmin_texto`, «título: bloque · bloque»), so the plan
-says «en tu Garmin» or that it changed since. A session is addressed by its `rowid` (`sesion`, `sesiones_reloj`).
+says «en tu Garmin» or that it changed since. A session is addressed by its `id` (`sesion`, `sesiones_reloj`), never given again
+once deleted (unit 138).
 `garmin()` is the logged-in Garmin client (`plan.reloj.cliente_garmin`, looked up when it is called).
 
 Unit 044 (REC-24, R-145..R-150): an incident comes alive. Opened (only from a confirmed card, `plan.acciones`) it
@@ -88,6 +89,7 @@ Ajustes when its name or its date change (R-367..R-369).
 from __future__ import annotations
 
 import json
+import logging
 import re
 import sqlite3
 import unicodedata
@@ -130,6 +132,7 @@ CREATE TABLE IF NOT EXISTS plan_semana (
     hecho_plan_km REAL
 );
 CREATE TABLE IF NOT EXISTS plan_sesion (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     plan_id INTEGER NOT NULL REFERENCES plan(id),
     orden INTEGER NOT NULL,
     apartado INTEGER NOT NULL,
@@ -224,6 +227,10 @@ CREATE TRIGGER IF NOT EXISTS plan_sesion_borrada AFTER DELETE ON plan_sesion BEG
     UPDATE plan SET sesion_siguiente = MAX(COALESCE(sesion_siguiente, 0), OLD.orden + 1) WHERE id = OLD.plan_id;
 END;
 """
+# unit 138: how the table of a session of before starts (no `id`), and how one already rebuilt is told
+_TABLA_VIEJA_138 = re.compile(r'^CREATE TABLE\s+"?plan_sesion"?\s*\(')
+_ID_138 = re.compile(r"\(\s*id\s+INTEGER\s+PRIMARY\s+KEY", re.IGNORECASE)
+_log = logging.getLogger(__name__)
 HECHA = "✅"
 # unit 063: the sections of a plan made by hand (the races, then the weeks and the sessions to come), titled as the
 # import reads them (`plan/importar.py`), so its .md goes and comes back the same (R1)
@@ -237,6 +244,40 @@ CONSERVA = object()  # unit 076: `cambiar_sesion` without an hour keeps the one 
 _TIEMPO = re.compile(r"(?:\d+:[0-5]\d|[0-5]?\d):[0-5]\d")
 TIEMPO_MAL = "Pon el tiempo como h:mm:ss o mm:ss"
 MAXIMO_NOMBRE_AJUSTES = 100  # unit 119: the longest name of a race Ajustes takes (`nutricion.ajustes`)
+
+
+def _rehacer_plan_sesion_138(db_path: Path) -> None:
+    """Unit 138 (R2, R3): `plan_sesion` of before has no `id`: its number is the implicit rowid, which SQLite gives
+    again to the next row once the last one is deleted. ONCE, in one transaction: a new table with
+    `id INTEGER PRIMARY KEY AUTOINCREMENT` and every column the old one has (the ALTERs too), the rows copied with
+    their rowid as their `id`, the old one dropped, the new one renamed and the trigger `plan_sesion_borrada` made
+    again (it goes with the old table). A table that already has `id` is not touched. If anything fails, ROLLBACK:
+    the base stays as it was, the log says so and the error goes up (the app does not run on a half-made table)."""
+    conn = sqlite3.connect(db_path, isolation_level=None)
+    try:
+        fila = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'plan_sesion'").fetchone()
+        if fila is None or _ID_138.search(fila[0]):
+            return
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            columnas = ", ".join(f'"{f[1]}"' for f in conn.execute("PRAGMA table_info(plan_sesion)"))
+            nueva, cambios = _TABLA_VIEJA_138.subn(
+                "CREATE TABLE plan_sesion_138 (id INTEGER PRIMARY KEY AUTOINCREMENT, ", fila[0], count=1)
+            if cambios != 1:
+                raise sqlite3.DatabaseError(f"no entiendo cómo está hecha plan_sesion: {fila[0][:80]}")
+            conn.execute(nueva)
+            conn.execute(f"INSERT INTO plan_sesion_138 (id, {columnas}) "  # noqa: S608 - names read from the base
+                         f"SELECT rowid, {columnas} FROM plan_sesion ORDER BY rowid")
+            conn.execute("DROP TABLE plan_sesion")
+            conn.execute("ALTER TABLE plan_sesion_138 RENAME TO plan_sesion")
+            conn.execute(_AL_BORRAR_SESION.strip())  # by `execute`: `executescript` would COMMIT half way
+            conn.execute("COMMIT")
+        except BaseException:
+            conn.execute("ROLLBACK")
+            _log.exception("No se ha podido rehacer plan_sesion con su id (unidad 138): la base queda como estaba")
+            raise
+    finally:
+        conn.close()
 
 
 def texto_sesion(titulo: str, bloques: list[str]) -> str:
@@ -275,6 +316,8 @@ class Planes:
                 for columna, tipo in columnas:
                     if columna not in tiene:
                         conn.execute(f"ALTER TABLE {tabla} ADD COLUMN {columna} {tipo}")
+        _rehacer_plan_sesion_138(self._db_path)  # unit 138: after the ALTERs, so every column goes with its row
+        with self._connect() as conn:
             conn.executescript(_AL_BORRAR_SESION)
 
     @contextmanager
@@ -412,7 +455,7 @@ class Planes:
     def sesion(self, ident: int) -> dict[str, Any] | None:
         """One session by its id, with its plan and what was sent to the watch; None if it is not there."""
         with self._connect() as conn:
-            f = conn.execute("SELECT rowid AS id, * FROM plan_sesion WHERE rowid = ?", (ident,)).fetchone()
+            f = conn.execute("SELECT * FROM plan_sesion WHERE id = ?", (ident,)).fetchone()
         if f is None:
             return None
         return {"id": f["id"], "plan_id": f["plan_id"], "fecha": f["fecha"], "titulo": f["titulo"],
@@ -425,7 +468,7 @@ class Planes:
         `aviso`, the warning of the last pass with Garmin (unit 061) or None; `hora`, its hour (unit 076) or None. The
         hour does not go to the watch, so it never makes a session «cambiada»."""
         with self._connect() as conn:
-            filas = conn.execute("SELECT rowid AS id, * FROM plan_sesion WHERE plan_id = ? ORDER BY orden",
+            filas = conn.execute("SELECT * FROM plan_sesion WHERE plan_id = ? ORDER BY orden",
                                  (plan_id,)).fetchall()
         salida = []
         for f in filas:
@@ -446,7 +489,7 @@ class Planes:
         with self._connect() as conn:
             conn.execute("UPDATE plan_sesion SET garmin_workout_id = ?, garmin_schedule_id = ?, garmin_enviada = ?, "
                          "garmin_texto = ?, garmin_fecha = CASE WHEN ? IS NULL THEN NULL ELSE fecha END, "
-                         "deporte = CASE WHEN ? IS NULL THEN deporte ELSE 'carrera' END WHERE rowid = ?",
+                         "deporte = CASE WHEN ? IS NULL THEN deporte ELSE 'carrera' END WHERE id = ?",
                          (workout_id, schedule_id, enviada.isoformat(timespec="seconds") if enviada else None,
                           texto, workout_id, workout_id, ident))
 
@@ -468,10 +511,10 @@ class Planes:
         deporte, garmin_revisado, garmin_fecha, garmin_enviada}`. With `fuera` (unit 113), after them the sessions
         out of the window that have ids of Garmin, marked `fuera: True` (only paired by their ids)."""
         with self._connect() as conn:
-            filas = conn.execute("SELECT rowid AS id, * FROM plan_sesion WHERE plan_id = ? AND fecha BETWEEN ? AND ? "
+            filas = conn.execute("SELECT * FROM plan_sesion WHERE plan_id = ? AND fecha BETWEEN ? AND ? "
                                  "ORDER BY orden", (plan_id, desde.isoformat(), hasta.isoformat())).fetchall()
             otras = conn.execute(
-                "SELECT rowid AS id, * FROM plan_sesion WHERE plan_id = ? AND fecha NOT BETWEEN ? AND ? "
+                "SELECT * FROM plan_sesion WHERE plan_id = ? AND fecha NOT BETWEEN ? AND ? "
                 "AND (garmin_workout_id IS NOT NULL OR garmin_schedule_id IS NOT NULL) ORDER BY orden",
                 (plan_id, desde.isoformat(), hasta.isoformat())).fetchall() if fuera else []
         return [{"id": f["id"], "fecha": f["fecha"], "titulo": f["titulo"], "bloques": json.loads(f["bloques"]),
@@ -488,7 +531,7 @@ class Planes:
             for ident, campos in cambios.actualizar.items():
                 valores = {c: _a_la_base("plan_sesion", c, v) for c, v in campos.items() if c in _COLUMNAS_GARMIN}
                 if "fecha" in valores:  # unit 067: a session moved by hand, Garmin still on the day it was sent
-                    fila = conn.execute("SELECT fecha, garmin_fecha FROM plan_sesion WHERE rowid = ? AND plan_id = ?",
+                    fila = conn.execute("SELECT fecha, garmin_fecha FROM plan_sesion WHERE id = ? AND plan_id = ?",
                                         (ident, plan_id)).fetchone()
                     if fila is not None and fila["garmin_fecha"] is not None and fila["fecha"] != fila["garmin_fecha"] \
                             and valores["fecha"] == fila["garmin_fecha"]:
@@ -497,7 +540,7 @@ class Planes:
                         valores["garmin_fecha"] = valores["fecha"]
                 if valores:
                     conn.execute(f"UPDATE plan_sesion SET {', '.join(f'{c} = ?' for c in valores)} "  # noqa: S608
-                                 "WHERE rowid = ? AND plan_id = ?", (*valores.values(), ident, plan_id))
+                                 "WHERE id = ? AND plan_id = ?", (*valores.values(), ident, plan_id))
             if cambios.anadir:
                 orden = orden_nuevo_de_sesion(conn, plan_id)
                 fila = conn.execute("SELECT apartado FROM plan_sesion WHERE plan_id = ? ORDER BY orden DESC LIMIT 1",
@@ -514,9 +557,9 @@ class Planes:
                         f"VALUES (?, ?, ?, 0, {', '.join('?' * len(columnas))})",
                         (plan_id, orden + i, apartado, *(_a_la_base("plan_sesion", c, nueva[c]) for c in columnas))
                     ).lastrowid
-                    conn.execute("UPDATE plan_sesion SET garmin_fecha = fecha WHERE rowid = ?", (nueva_id,))
+                    conn.execute("UPDATE plan_sesion SET garmin_fecha = fecha WHERE id = ?", (nueva_id,))
             for ident, aviso in cambios.avisos.items():
-                conn.execute("UPDATE plan_sesion SET garmin_aviso = ? WHERE rowid = ? AND plan_id = ?",
+                conn.execute("UPDATE plan_sesion SET garmin_aviso = ? WHERE id = ? AND plan_id = ?",
                              (aviso, ident, plan_id))
         return {"cambiadas": sum(1 for c in cambios.actualizar.values() if set(c) - {"garmin_revisado"}),
                 "anadidas": len(cambios.anadir),
@@ -731,7 +774,7 @@ class Planes:
 
     @staticmethod
     def _fila_sesion(conn: sqlite3.Connection, ident: int) -> sqlite3.Row:
-        fila = conn.execute("SELECT rowid AS id, * FROM plan_sesion WHERE rowid = ?", (ident,)).fetchone()
+        fila = conn.execute("SELECT * FROM plan_sesion WHERE id = ?", (ident,)).fetchone()
         if fila is None:
             raise LookupError(ident)
         return fila
@@ -763,7 +806,7 @@ class Planes:
         with self._connect() as conn:
             fila = self._fila_sesion(conn, ident)
             _no_pasado(fila["fecha"], hoy)
-            conn.execute("UPDATE plan_sesion SET titulo = ?, bloques = ?, hora = ? WHERE rowid = ?",
+            conn.execute("UPDATE plan_sesion SET titulo = ?, bloques = ?, hora = ? WHERE id = ?",
                          (limpio, json.dumps(lineas, ensure_ascii=False),
                           fila["hora"] if hora is CONSERVA else a_la, ident))
 
@@ -776,7 +819,7 @@ class Planes:
         with self._connect() as conn:
             fila = self._fila_sesion(conn, ident)
             conn.execute("UPDATE plan_sesion SET fecha = ?, garmin_fecha = CASE WHEN garmin_workout_id IS NULL "
-                         "THEN garmin_fecha ELSE COALESCE(garmin_fecha, ?) END WHERE rowid = ?",
+                         "THEN garmin_fecha ELSE COALESCE(garmin_fecha, ?) END WHERE id = ?",
                          (dia, fila["fecha"], ident))
 
     def borrar_sesion(self, ident: int, hoy: date) -> None:
@@ -785,7 +828,66 @@ class Planes:
         with self._connect() as conn:
             fila = self._fila_sesion(conn, ident)
             _no_pasado(fila["fecha"], hoy)
-            conn.execute("DELETE FROM plan_sesion WHERE rowid = ?", (ident,))
+            conn.execute("DELETE FROM plan_sesion WHERE id = ?", (ident,))
+
+    # -- unit 138 (R5): what a confirmed card of the coach writes (`plan/acciones.py`), only through here ------------
+    # The card checked it when it was made (the day, the title, the session still being the one shown), so these write
+    # what it says, as it did before, without the checks of Fitness › Plan.
+
+    def sesion_de_tarjeta(self, plan_id: int, fecha: str, titulo: str, bloques: list[str], *, hora: str | None = None,
+                          clave: bool = False) -> int:
+        """A new session of a card, in the section of the session closest before it and with a new `orden`; its id."""
+        from .acciones import _sitio
+
+        with self._connect() as conn:
+            apartado, orden = _sitio(conn, "plan_sesion", plan_id, fecha)
+            cursor = conn.execute("INSERT INTO plan_sesion (plan_id, orden, apartado, fecha, titulo, bloques, clave, "
+                                  "hora) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                                  (plan_id, orden, apartado, fecha, titulo, json.dumps(list(bloques), ensure_ascii=False),
+                                   int(clave), hora))
+            return int(cursor.lastrowid or 0)
+
+    def reescribir_sesion(self, ident: int, bloques: list[str], *, titulo: str | None = None, hora: str | None = None,
+                          solo_si: tuple[int, str, str] | None = None) -> bool:
+        """Other blocks for that session in its row, and its title and hour if given (None: the ones it had). With
+        `solo_si` (plan_id, fecha, titulo), only if it is still that session. Whether a row was written."""
+        donde = "id = ?"
+        valores: tuple[Any, ...] = (ident,)
+        if solo_si is not None:
+            donde += " AND plan_id = ? AND fecha = ? AND titulo = ?"
+            valores += solo_si
+        with self._connect() as conn:
+            return conn.execute(f"UPDATE plan_sesion SET titulo = COALESCE(?, titulo), bloques = ?, "  # noqa: S608
+                                f"hora = COALESCE(?, hora) WHERE {donde}",
+                                (titulo, json.dumps(list(bloques), ensure_ascii=False), hora, *valores)).rowcount > 0
+
+    def quitar_sesion_si(self, ident: int, plan_id: int, fecha: str, titulo: str) -> bool:
+        """That session out of the plan only if it is still that one (its plan, day and title); whether it went."""
+        with self._connect() as conn:
+            return conn.execute("DELETE FROM plan_sesion WHERE id = ? AND plan_id = ? AND fecha = ? AND titulo = ?",
+                                (ident, plan_id, fecha, titulo)).rowcount > 0
+
+    def cambiar_objetivo(self, plan_id: int, carrera: str, objetivo: str) -> None:
+        """Another target for the race of that plan with that name."""
+        with self._connect() as conn:
+            conn.execute("UPDATE plan_carrera SET objetivo = ? WHERE plan_id = ? AND nombre = ?",
+                         (objetivo, plan_id, carrera))
+
+    def anadir_nota(self, plan_id: int, texto: str) -> None:
+        """A note («nota») at the end of the notes of that plan, in their section."""
+        from .acciones import _sitio
+
+        with self._connect() as conn:
+            apartado, orden = _sitio(conn, "plan_nota", plan_id)
+            conn.execute("INSERT INTO plan_nota (plan_id, orden, apartado, tipo, texto) VALUES (?, ?, ?, 'nota', ?)",
+                         (plan_id, orden, apartado, texto))
+
+    def fase_propuesta(self, plan_id: int, nombre: str, desde_n: Any, hasta_n: Any,
+                       fase: int | None = None) -> tuple[str, int, int]:
+        """(name, from, to) of the phase `anadir_fase` (`fase` None) or `cambiar_fase` would leave, checked the same
+        way, writing nothing (as `semana_propuesta`). ValueError with why."""
+        with self._connect() as conn:
+            return self._fase_valida(conn, plan_id, nombre, desde_n, hasta_n, fase)
 
     @staticmethod
     def _fila_semana(conn: sqlite3.Connection, plan_id: int, n: int) -> sqlite3.Row:

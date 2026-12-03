@@ -26,8 +26,8 @@ incident closed in between, a note added that day, and the card is redone.
 Unit 048: a session to change or remove goes by its id (`Planes.sesiones_reloj`, the same as «Mandar a mi Garmin»),
 paired with the session of `leer` by its position, never by its title: two sessions with the same title the same day
 are two. `objeto` can name it by its id («#12» or «12»), which the context of the team gives. Confirming a card whose
-session is gone says so and touches no other one; one whose id now has another day or title (SQLite reuses the rowid
-of the last row deleted) is redone with what is there now and nothing is applied. A card from before (by title) is
+session is gone says so and touches no other one; one whose id now has another day or title (since unit 138 a deleted
+id is never given again, but the check stays) is redone with what is there now and nothing is applied. A card from before (by title) is
 still confirmed if its title is unique that day.
 
 Unit 114 (R-206, R-157..R-161): removing a session from the coach removes from Garmin what was sent of it
@@ -72,7 +72,7 @@ from typing import Any
 
 from ..nutricion.asistente import Accion, Contexto, NoValida, Peticion, TarjetaMal, campo, fecha_de, no, tarjeta
 from ..nutricion.recetas import normalizar
-from . import ABIERTA, Planes, con_hora, eventos, hora_de, orden_nuevo_de_sesion, texto_sesion, titulo_incidencia
+from . import ABIERTA, con_hora, eventos, hora_de, orden_nuevo_de_sesion, texto_sesion, titulo_incidencia
 from .estrategia_reloj import COMO, EstrategiaMal, pasos
 from .reloj import GarminNoLlega, NoTraducible, a_garmin, lineas, mandar, quitar
 
@@ -264,33 +264,23 @@ def _aplicar_sesion(que: str) -> Any:
         plan_id, fecha = parametros["plan_id"], parametros["fecha"]
         dia = dia_corto(fecha_de(fecha))
         if que == "anadir":
-            with planes._connect() as conn:  # the same SQLite and connection of `Planes`
-                apartado, orden = _sitio(conn, "plan_sesion", plan_id, fecha)
-                conn.execute("INSERT INTO plan_sesion (plan_id, orden, apartado, fecha, titulo, bloques, clave, hora) "
-                             "VALUES (?, ?, ?, ?, ?, ?, 0, ?)",
-                             (plan_id, orden, apartado, fecha, parametros["nuevo_titulo"],
-                              json.dumps(parametros["bloques"], ensure_ascii=False), parametros.get("hora")))
+            planes.sesion_de_tarjeta(plan_id, fecha, parametros["nuevo_titulo"], parametros["bloques"],
+                                     hora=parametros.get("hora"))
             hecho = f"el {dia} tienes en el plan «{parametros['nuevo_titulo']}»"
             return f"{hecho}. {OFRECER_RELOJ}" if _sabe_guiarla(parametros) else hecho
         # by its id, and only if it is still the session of the card (the redone card always carries it)
-        donde = "rowid = ? AND plan_id = ? AND fecha = ? AND titulo = ?"
         clave = (int(parametros["sesion"]), plan_id, fecha, parametros["titulo"])
         if que == "quitar":
             sesion = planes.sesion(clave[0])
             if sesion is None or (sesion["plan_id"], sesion["fecha"], sesion["titulo"]) != clave[1:]:
                 raise TarjetaMal(NO_ESTA.lower())
             aviso = _quitar_del_reloj(planes, sesion)  # unit 114 (R-206): as Fitness › Plan, Garmin first
-            with planes._connect() as conn:
-                conn.execute(f"DELETE FROM plan_sesion WHERE {donde}", clave)  # noqa: S608 - fixed text
+            planes.quitar_sesion_si(*clave)
             hecho = f"el {dia} ya no tienes «{parametros['titulo']}» en el plan"
             return f"{hecho}. {aviso}" if aviso else hecho
-        with planes._connect() as conn:
-            fila = conn.execute(f"SELECT rowid FROM plan_sesion WHERE {donde}", clave).fetchone()  # noqa: S608
-            if fila is None:
-                raise TarjetaMal(NO_ESTA.lower())
-            conn.execute("UPDATE plan_sesion SET titulo = ?, bloques = ?, hora = COALESCE(?, hora) WHERE rowid = ?",
-                         (parametros["nuevo_titulo"], json.dumps(parametros["bloques"], ensure_ascii=False),
-                          parametros.get("hora"), fila[0]))
+        if not planes.reescribir_sesion(clave[0], parametros["bloques"], titulo=parametros["nuevo_titulo"],
+                                        hora=parametros.get("hora"), solo_si=clave[1:]):
+            raise TarjetaMal(NO_ESTA.lower())
         return f"el {dia} tienes en el plan «{parametros['nuevo_titulo']}»"
     return aplicar
 
@@ -368,9 +358,7 @@ def _rehacer_objetivo(parametros: dict, valores: dict, ctx: Contexto, peticion: 
 def _aplicar_objetivo(parametros: dict, ctx: Contexto) -> str:
     if ctx.planes is None:
         raise TarjetaMal("no hay planes")
-    with ctx.planes._connect() as conn:
-        conn.execute("UPDATE plan_carrera SET objetivo = ? WHERE plan_id = ? AND nombre = ?",
-                     (parametros["objetivo"], parametros["plan_id"], parametros["carrera"]))
+    ctx.planes.cambiar_objetivo(parametros["plan_id"], parametros["carrera"], parametros["objetivo"])
     return f"el objetivo de {parametros['carrera']} es {parametros['objetivo']}"
 
 
@@ -397,10 +385,7 @@ def _rehacer_nota(parametros: dict, valores: dict, ctx: Contexto, peticion: Peti
 def _aplicar_nota(parametros: dict, ctx: Contexto) -> str:
     if ctx.planes is None:
         raise TarjetaMal("no hay planes")
-    with ctx.planes._connect() as conn:
-        apartado, orden = _sitio(conn, "plan_nota", parametros["plan_id"])
-        conn.execute("INSERT INTO plan_nota (plan_id, orden, apartado, tipo, texto) VALUES (?, ?, ?, 'nota', ?)",
-                     (parametros["plan_id"], orden, apartado, parametros["texto"]))
+    ctx.planes.anadir_nota(parametros["plan_id"], parametros["texto"])
     return "la nota está en tu plan"
 
 
@@ -930,10 +915,9 @@ def _rehacer_fase(que: str) -> Any:
             antes = _texto_fase(actual["nombre"], actual["desde_n"], actual["hasta_n"])
         if que != "quitar":
             try:
-                with ctx.planes._connect() as conn:  # the check of Fitness › Plan, writing nothing
-                    nombre, desde_n, hasta_n = Planes._fase_valida(conn, plan["id"], parametros["nombre"],
-                                                                   parametros["desde_n"], parametros["hasta_n"],
-                                                                   parametros.get("fase"))
+                nombre, desde_n, hasta_n = ctx.planes.fase_propuesta(  # the check of Fitness › Plan, writing nothing
+                    plan["id"], parametros["nombre"], parametros["desde_n"], parametros["hasta_n"],
+                    parametros.get("fase"))
             except ValueError as exc:
                 return no(str(exc))
             despues = _texto_fase(nombre, desde_n, hasta_n)
@@ -1065,17 +1049,11 @@ def _aplicar_al_reloj(parametros: dict, ctx: Contexto) -> str:
                                          al_quitar=lambda: planes.marcar_garmin(ya["id"], None, None) if ya else None)
     except (GarminNoLlega, NoTraducible) as exc:
         raise NoValida(f"No ha llegado a tu Garmin: {exc}. No se ha guardado en el plan.") from None
-    bloques = json.dumps(sesion["bloques"], ensure_ascii=False)
-    with planes._connect() as conn:
-        if ya is not None:  # replaced in its row: its `orden` stays (Google Calendar keeps it as the same session)
-            conn.execute("UPDATE plan_sesion SET bloques = ? WHERE rowid = ?", (bloques, ya["id"]))
-            ident = int(ya["id"])
-        else:
-            apartado, orden = _sitio(conn, "plan_sesion", plan["id"], sesion["fecha"])
-            ident = int(conn.execute(
-                "INSERT INTO plan_sesion (plan_id, orden, apartado, fecha, titulo, bloques, clave) "
-                "VALUES (?, ?, ?, ?, ?, ?, 1)",
-                (plan["id"], orden, apartado, sesion["fecha"], sesion["titulo"], bloques)).lastrowid or 0)
+    if ya is not None:  # replaced in its row: its `orden` stays (Google Calendar keeps it as the same session)
+        planes.reescribir_sesion(int(ya["id"]), sesion["bloques"])
+        ident = int(ya["id"])
+    else:
+        ident = planes.sesion_de_tarjeta(plan["id"], sesion["fecha"], sesion["titulo"], sesion["bloques"], clave=True)
     planes.marcar_garmin(ident, workout_id, schedule_id, datetime.now(), texto_sesion(sesion["titulo"],
                                                                                     sesion["bloques"]))
     dia = dia_corto(fecha_de(sesion["fecha"]))

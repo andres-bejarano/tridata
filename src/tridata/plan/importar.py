@@ -84,9 +84,9 @@ class Trozo:
 _FENCE = re.compile(r"^\s*(```|~~~)")
 # a section of a plan pasted from a document: «3. Previsto (se construye semana a semana)», short, capital after the dot
 _NUMERADO = re.compile(r"^(\d{1,2})\.[ \t]+([A-ZÁÉÍÓÚÑ¿¡].{0,78})$")
-_ITEM = re.compile(r"^\d+[.)][ \t]")
+_ITEM = re.compile(r"^\d+[.)][ \t]")  # a numbered line of any kind: next to another one, it is a list, not a section
 # unit 077: «20:00 · Rodaje», the hour «Bajar .md» writes before the title of a session (R-220)
-_HORA_DELANTE = re.compile(r"^(\d{1,2}:\d{2})\s*·\s*(\S.*)$")  # a numbered line of any kind: next to another one, it is a list, not a section
+_HORA_DELANTE = re.compile(r"^(\d{1,2}:\d{2})\s*·\s*(\S.*)$")
 
 
 def _titulos(lineas: list[str], marca: str) -> list[int]:

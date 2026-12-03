@@ -32,3 +32,8 @@ docs/assets/pmc_last14d.png
 # Unit 104: personal papers (inscriptions to races) never enter the repository
 inscripciones/
 inscriptions/
+
+# Tool caches (unit 139): pytest, mypy and ruff leave them in the repo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/

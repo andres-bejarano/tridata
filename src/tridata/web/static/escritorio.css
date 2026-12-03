@@ -351,3 +351,64 @@ i.deriva-rojo { background: var(--rojo); }
 @media (max-width: 1100px) {
   .rejilla-t { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* -- unit 143 (REC-77): Predicción, the range on a timeline and two cards under it (mockup 5) -- */
+.p-distancia { display: flex; gap: 6px; }
+.rejilla-p { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+#prediccion[aria-busy="true"] .rejilla-p { opacity: .6; transition: opacity .2s; }
+.tarjeta-p { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 18px 22px; }
+#p-horquilla { grid-column: 1 / -1; }
+.tarjeta-p h2 { margin: 0; font-family: var(--letra-cifra); font-weight: 700; font-size: 26px; line-height: 1.1; }
+#p-horquilla h2 { font-size: 38px; }
+.p-arriba { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 8px 24px; }
+.p-mas-probable { text-align: right; }
+.p-meta { font-size: 12px; color: var(--suave); margin-bottom: 2px; }
+.p-probable { font-family: var(--letra-cifra); font-weight: 700; font-size: 32px; line-height: 1.1;
+  font-variant-numeric: tabular-nums; }
+.p-aviso { margin: 0; padding: 10px 14px; border-radius: 14px; background: var(--naranja-fondo);
+  color: var(--naranja-texto); font-size: 13px; }
+.p-linea { min-height: 20px; }
+.p-linea svg { display: block; width: 100%; height: auto; overflow: visible; }
+.banda-horquilla { fill: var(--acento-fondo); }
+.borde-horquilla { stroke: var(--acento); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.eje-p { stroke: var(--texto-2); stroke-width: 1.2; }
+.marca-p { font-family: var(--letra); font-size: 12px; fill: var(--suave); font-variant-numeric: tabular-nums; }
+.metodo { cursor: pointer; outline: none; }
+.punto-metodo { stroke: var(--tarjeta); stroke-width: 2; }
+.metodo-riegel .punto-metodo { fill: var(--z2); }
+.metodo-garmin .punto-metodo { fill: var(--verde); }
+.metodo-km .punto-metodo { fill: var(--naranja); }
+.texto-metodo { font-family: var(--letra); font-size: 14px; fill: var(--texto); }
+.metodo:hover .texto-metodo, .metodo:focus .texto-metodo, .metodo.elegido .texto-metodo { fill: var(--acento);
+  text-decoration: underline; }
+.metodo.elegido .punto-metodo, .metodo:focus .punto-metodo { stroke: var(--texto); }
+.p-explica { position: relative; padding: 12px 40px 12px 16px; border-radius: 16px; background: var(--hueco);
+  font-size: 13px; color: var(--texto-2); }
+.p-explica h3 { margin: 0 0 4px; font-size: 14px; color: var(--texto); }
+.p-explica p { margin: 0 0 4px; }
+.p-formula { font-variant-numeric: tabular-nums; color: var(--texto); }
+.p-abrir { font-weight: 600; text-decoration: none; color: var(--acento); }
+.p-cerrar { position: absolute; top: 6px; right: 8px; border: 0; background: none; font-size: 18px; cursor: pointer;
+  color: var(--suave); }
+.p-nota { margin: 0; font-size: 13px; color: var(--suave); }
+.p-barras { display: flex; flex-direction: column; gap: 14px; }
+.p-barra-arriba { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; margin-bottom: 6px; }
+.p-cifra { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.p-barra-fondo { height: 10px; border-radius: 999px; background: var(--linea); overflow: hidden; }
+.p-barra-lleno { height: 100%; border-radius: 999px; }
+.p-barra-lleno.falta { background: var(--naranja); }
+.p-barra-lleno.llega { background: var(--verde); }
+.p-barra-lleno.sin-objetivo { background: var(--z2); }
+.p-runalyze { margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--naranja-fondo); font-size: 13px;
+  color: var(--texto-2); }
+.p-frase { margin: 0; font-size: 14px; line-height: 1.5; color: var(--texto-2); }
+.p-sesiones { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; border-radius: 14px;
+  background: var(--hueco); }
+.p-sesiones:empty { display: none; }
+.p-sesion { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: 13px;
+  text-decoration: none; color: var(--texto-2); }
+.p-sesion:hover .p-sesion-que { color: var(--acento); text-decoration: underline; }
+.p-sesion-cifras { font-variant-numeric: tabular-nums; color: var(--texto); }
+@media (max-width: 1100px) {
+  .rejilla-p { grid-template-columns: minmax(0, 1fr); }
+}

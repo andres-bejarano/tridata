@@ -6,8 +6,10 @@
 // table of repetitions and its short reading. The page (`escritorio.html`) is the 140's: these parts are built here.
 // Unit 142 (REC-76): at /escritorio/tendencias the page shows «Tendencias» (`escritorio-tendencias.js`) instead; and
 // /escritorio?sesion=ID[&dias=&deporte=] opens that session (a point of Tendencias leads here).
+// Unit 143 (REC-77): at /escritorio/prediccion, «Predicción» (`escritorio-prediccion.js`).
 
 import { coma, crearGrafica, crearVista, hms, marcaTiempo, mmss } from "./escritorio-grafica.js";
+import { montarPrediccion } from "./escritorio-prediccion.js";
 import { montarTendencias } from "./escritorio-tendencias.js";
 
 const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
@@ -527,8 +529,11 @@ function leerEnlace() {
   }
 }
 
-if (location.pathname.replace(/\/+$/, "") === "/escritorio/tendencias") {
+const ruta = location.pathname.replace(/\/+$/, "");
+if (ruta === "/escritorio/tendencias") {
   montarTendencias();
+} else if (ruta === "/escritorio/prediccion") {
+  montarPrediccion();
 } else {
   leerEnlace();
   montar();

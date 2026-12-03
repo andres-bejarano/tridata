@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- unit 140 (REC-75, R-453): TriData on the computer. Its own page, styles and scripts: nothing of the phone's.
-       Unit 142 (REC-76): the same page at /escritorio/tendencias shows «Tendencias» (`escritorio-tendencias.js`) -->
+       Unit 142 (REC-76): the same page at /escritorio/tendencias shows «Tendencias» (`escritorio-tendencias.js`)
+       Unit 143 (REC-77): and at /escritorio/prediccion, «Predicción» (`escritorio-prediccion.js`) -->
   <meta name="color-scheme" content="light dark">
   <title>TriData · Sesiones</title>
   <link rel="icon" href="/static/icono-app-32.png" type="image/png" sizes="32x32">
@@ -23,7 +24,7 @@
         <a class="menu-sub" href="/escritorio/tendencias">Tendencias</a>
         <a class="menu-sub" href="/#fitness">Tu forma</a>
         <a class="menu-sub" href="/#fitness/plan">Plan</a>
-        <a class="menu-sub" href="/#fitness">Predicción</a>
+        <a class="menu-sub" href="/escritorio/prediccion">Predicción</a>
       </div>
       <a class="menu-entrada" href="/ajustes">Ajustes</a>
     </nav>
@@ -179,6 +180,49 @@
         </section>
       </div>
       <p class="pie-t">Todo medido con el pulso de muñeca y con tus zonas de Ajustes.</p>
+    </main>
+    <main class="contenido" id="prediccion" hidden>
+      <header class="cabecera">
+        <h1>Predicción de carrera</h1>
+        <div class="cabecera-derecha filtros-t">
+          <div class="p-distancia" role="group" aria-label="Distancia">
+            <button type="button" class="pastilla" data-distancia="5k">5 km</button>
+            <button type="button" class="pastilla" data-distancia="10k">10 km</button>
+            <button type="button" class="pastilla" data-distancia="behobia">Behobia</button>
+            <button type="button" class="pastilla" data-distancia="media">Media</button>
+            <button type="button" class="pastilla elegida" data-distancia="maraton">Maratón</button>
+          </div>
+        </div>
+      </header>
+
+      <div class="rejilla-p" aria-live="polite">
+        <section class="tarjeta tarjeta-p" id="p-horquilla">
+          <div class="p-arriba">
+            <div>
+              <div class="p-meta"></div>
+              <h2></h2>
+            </div>
+            <div class="p-mas-probable" hidden>
+              <div class="p-meta">Lo más probable</div>
+              <div class="p-probable"></div>
+            </div>
+          </div>
+          <p class="p-aviso" hidden></p>
+          <div class="p-linea"></div>
+          <div class="p-explica" hidden aria-live="polite"></div>
+          <p class="p-nota"></p>
+        </section>
+        <section class="tarjeta tarjeta-p" id="p-km">
+          <h2>¿Te dan los km para esa marca?</h2>
+          <div class="p-barras"></div>
+          <p class="p-runalyze"></p>
+        </section>
+        <section class="tarjeta tarjeta-p" id="p-pulso">
+          <h2>Y tu pulso a ese ritmo</h2>
+          <p class="p-frase"></p>
+          <div class="p-sesiones"></div>
+        </section>
+      </div>
     </main>
   </div>
 </body>

@@ -15,6 +15,12 @@ Unit 142 (REC-76, R-445..R-449):
     GET /api/escritorio/tendencias?meses=&deporte=&comparar=  `escritorio_tendencias.tendencias`: meses 3, 6 (default)
                                                       or 12; deporte correr (default) or bici; comparar anio
                                                       (default) or anterior; 400 otherwise
+
+Unit 143 (REC-77, R-450..R-452):
+
+    GET /escritorio/prediccion                        the same page, open on «Predicción»
+    GET /api/escritorio/prediccion?distancia=         `prediccion.prediccion`: distancia 5k, 10k, behobia, media or
+                                                      maraton (default); 400 otherwise
 """
 from __future__ import annotations
 
@@ -28,7 +34,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
-from .. import escritorio, escritorio_tendencias
+from .. import escritorio, escritorio_tendencias, prediccion
 from ..storage import DataStore
 
 ESTATICOS = Path(__file__).parent / "static"
@@ -103,8 +109,19 @@ def rutas(store: DataStore | None, ajustes: Any, hoy: Callable[[], date]) -> lis
         return JSONResponse(await run_in_threadpool(
             escritorio_tendencias.tendencias, store, ajustes.historial_fc(), hoy(), meses, deporte, comparar))
 
+    async def ver_prediccion(request: Request) -> Response:
+        distancia = request.query_params.get("distancia", prediccion.DISTANCIA_POR_DEFECTO)
+        try:
+            prediccion.comprobar(distancia)
+        except ValueError as exc:
+            return _error(str(exc), 400)
+        return JSONResponse(await run_in_threadpool(
+            prediccion.prediccion, store, ajustes.historial_fc(), hoy(), distancia))
+
     return [Route("/escritorio", pagina),
             Route("/escritorio/tendencias", pagina),
+            Route("/escritorio/prediccion", pagina),
+            Route("/api/escritorio/prediccion", ver_prediccion),
             Route("/api/escritorio/tendencias", ver_tendencias),
             Route("/api/escritorio/sesiones", ver_sesiones),
             Route("/api/escritorio/sesion/{id}", ver_sesion),

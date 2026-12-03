@@ -6,7 +6,7 @@ sections (`plan/markdown.py`):
 
 - `plan_carrera`: the races and objectives, with their date, target, state or result and whether it is the main one.
 - `plan_semana`: each week (number, from, to, planned time, key sessions). What was done is NOT copied here: it is
-  computed from Garmin when it is shown (`plan/semanas.py`, G-54). Only what Andrés accepted from the plan (Strava)
+  computed from Garmin when it is shown (`plan/semanas.py`, G-54). Only what the athlete accepted from the plan (Strava)
   when importing is kept, «hecho según el plan» (`hecho_plan_s`, `hecho_plan_km`), and it wins.
 - `plan_sesion`: a planned session of one day, its blocks as lines of text («15' a 5:45»).
 - `plan_nutricion`: the race nutrition (product and its schedule).
@@ -36,7 +36,7 @@ Unit 045 (REC-25, R-156): a race keeps its strategy by stretches (`plan_carrera.
 «km 4-6,5 · subida · por esfuerzo · paso 28:40», «gel: km 6,5»), saved only from a confirmed card (`plan.acciones`,
 `guardar_estrategia`) and read with `estrategia`.
 
-Unit 059 (R1-R4): a race keeps the result Andrés wrote by hand (`plan_carrera.resultado`, «1:12:30»), which an
+Unit 059 (R1-R4): a race keeps the result the athlete wrote by hand (`plan_carrera.resultado`, «1:12:30»), which an
 import never writes; without one, the result of a race that was run comes from Garmin when the plan is read
 (`plan/semanas.py`). `editar_carrera` changes its name, date, target and time in one `UPDATE` of its row, so its
 strategy goes with it. `leer` gives each race its `estrategia` and its `resultado` only when it has them, so a plan

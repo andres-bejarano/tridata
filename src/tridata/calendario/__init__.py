@@ -43,7 +43,7 @@ OTRO = "Google respondió con un error"
 FALTA_CLIENTE = ("Falta TRIDATA_GOOGLE_CLIENTE en .env: la ruta del JSON del cliente de Google (tipo Escritorio) "
                  "en este PC.")
 LISTO = "Listo: ya puedes cerrar esta pestaña y volver a TriData."
-ESPERA_PERMISO_S = 300  # the browser waits this long for Andrés to say yes
+ESPERA_PERMISO_S = 300  # the browser waits this long for the athlete to say yes
 REVOCAR = "https://oauth2.googleapis.com/revoke"
 ESPERA_REVOCAR_S = 15
 DESDE_HECHOS = date(2026, 8, 1)  # unit 054: the trainings done in Garmin go to «TriData» from this day on
@@ -131,7 +131,7 @@ def _motivo(exc: BaseException) -> str:
 
 
 class Calendario:
-    """The calendar «TriData» of Andrés's Google account, and what this PC remembers of it."""
+    """The calendar «TriData» of the athlete's Google account, and what this PC remembers of it."""
 
     def __init__(self, db_path: Path | str, token: Path | str, cliente: str | None, *,
                  flujo: Callable[[str], str] | None = None, servicio: Callable[[Path], Any] | None = None,
@@ -262,7 +262,7 @@ class Calendario:
                     servicio.calendars().get(calendarId=guardado).execute()
                     return guardado
                 except Exception as exc:
-                    if _estado_http(exc) not in (404, 410):  # Andrés deleted it: a new one is made
+                    if _estado_http(exc) not in (404, 410):  # the athlete deleted it: a new one is made
                         raise
             ident = str(servicio.calendars().insert(body={"summary": NOMBRE}).execute()["id"])
         self._poner("calendario_id", ident)

@@ -1,4 +1,4 @@
-"""Food log: what Andrés eats or plans to eat, the day total and the margin.
+"""Food log: what the athlete eats or plans to eat, the day total and the margin.
 
 Its own tables in the same SQLite store as the Garmin data (`storage.DEFAULT_DB_PATH`).
 Totals and margins are always computed from the saved rows, never remembered (G-18).

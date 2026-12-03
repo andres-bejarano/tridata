@@ -4,7 +4,7 @@
 `plan_cambiar_sesion`, `plan_anadir_sesion` and `plan_quitar_sesion` (a planned session of one day, with its blocks),
 `plan_objetivo_carrera` (the target of a race of the plan) and `plan_nota` (a note of the plan), always on the plan of
 the current objective (`Planes.en_curso`). A card says «Voy a cambiar en el plan: mié 28/10 · Series 3×1000» with the
-before and the after; nothing is written until Andrés confirms it. Confirming redoes it with what is in the plan NOW:
+before and the after; nothing is written until the athlete confirms it. Confirming redoes it with what is in the plan NOW:
 if the session was changed by hand in between, the card is redone and nothing is applied (G-41).
 
 The blocks travel flat in `texto` (bug 036): «título | bloque | bloque…». A day that is over is not changed (it is
@@ -35,7 +35,7 @@ Unit 114 (R-206, R-157..R-161): removing a session from the coach removes from G
 is still in the watch. Adding a session the watch can follow (`a_garmin` translates it) ends its «Hecho» with
 `OFRECER_RELOJ`, so the coach offers `mandar_a_garmin`.
 
-Unit 076 (R-217, C-267): `plan_anadir_sesion` and `plan_cambiar_sesion` take the hour Andrés says in `hora` («HH:MM»):
+Unit 076 (R-217, C-267): `plan_anadir_sesion` and `plan_cambiar_sesion` take the hour the athlete says in `hora` («HH:MM»):
 the card shows it («Voy a añadir en el plan: vie 30/10 · 20:00 · Rodaje») and confirming saves it in the session.
 Changing a session without saying an hour keeps the one it had; an hour that is not «HH:MM» (00:00 to 23:59) is a
 «no» that says how it goes. Removing the hour is only by hand, in Fitness › Plan.
@@ -188,7 +188,7 @@ def _proponer_sesion(que: str) -> Any:
         parametros: dict[str, Any] = {"plan_id": plan["id"], "fecha": cambio.dia.isoformat()}
         if nueva is not None:
             parametros.update(nuevo_titulo=nueva[0], bloques=nueva[1])
-            try:  # unit 076: the hour Andrés says; not said, none (or, changing, the one it had)
+            try:  # unit 076: the hour the athlete says; not said, none (or, changing, the one it had)
                 hora = hora_de(cambio.hora)
             except ValueError as exc:
                 return no(str(exc))
@@ -1210,7 +1210,7 @@ _SESION = ("texto: «título | bloque | bloque…», cada bloque como lo lee su 
            "siempre dentro de su bloque, nunca en valor")
 
 # unit 048: two sessions the same day can have the same title, so the one meant goes by its id
-# unit 076: the hour Andrés says, in words (G-38)
+# unit 076: the hour the athlete says, in words (G-38)
 _HORA = ("hora: la hora de empezar solo si el atleta la dice, en HH:MM de veinticuatro horas (las ocho de la tarde son "
          "las veinte, dos puntos, cero cero); si no la dice, null, y al cambiar una sesión se queda la que tenía")
 

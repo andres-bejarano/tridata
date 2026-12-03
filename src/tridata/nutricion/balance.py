@@ -213,7 +213,7 @@ def proponer_reparto(por_encima_kcal: float, dias: Iterable[Mapping[str, Any]], 
 
     Equal parts in kcal; a day that would go past the healthy limit (−`limite_pct` %, or −50 % without one)
     stays at it and what does not fit goes to the others; what fits nowhere is said in `sin_repartir_kcal`.
-    Maintenance days are not touched. Saves nothing: the caller applies it only when Andrés says so.
+    Maintenance days are not touched. Saves nothing: the caller applies it only when the athlete says so.
     """
     lista = [dict(x) for x in dias]
     sin_cambio = [{"dia": x["dia"], "motivo": f"mantenimiento por el {x['mantenimiento']}"}

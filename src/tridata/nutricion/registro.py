@@ -50,10 +50,10 @@ _COLUMNAS = (
 )
 # unit 011 (D8): where the kcal came from («de tu receta …») and whether they were provisional;
 # added to an existing store with ALTER TABLE, saved on confirming and never recomputed.
-# unit 035 (R-121, R-126, G-51): the meal of the day a food belongs to, chosen by Andrés by dragging it;
+# unit 035 (R-121, R-126, G-51): the meal of the day a food belongs to, chosen by the athlete by dragging it;
 # NULL («Sin sección») for everything logged and for what was already in the store.
 # unit 101 (R-284): `macros_origen`, «estimado» or «etiqueta» when the team filled in the macros of a logged food with
-# Andrés's «sí» (`poner_macros`); NULL otherwise. Not in `_COLUMNAS`: what the day shows does not change.
+# the athlete's «sí» (`poner_macros`); NULL otherwise. Not in `_COLUMNAS`: what the day shows does not change.
 # unit 112 (R-343, S-116): `postre`, a food shown apart at the end of its section; it stays in its section, adds up as
 # always and keeps the mark when moved. 0 for everything already in the store.
 _COLUMNAS_NUEVAS = (("origen", "TEXT"), ("provisional", "INTEGER NOT NULL DEFAULT 0"), ("seccion", "TEXT"),
@@ -145,7 +145,7 @@ def macros_al_cambiar(antes: Any, nuevos: dict[str, float | None], kcal_nueva: f
 
 @dataclass
 class Alimento:
-    """One food as reviewed by Andrés, before it is saved."""
+    """One food as reviewed by the athlete, before it is saved."""
 
     nombre: str
     dia: date
@@ -331,7 +331,7 @@ class RegistroComidas:
     def borrar(self, alimento_id: int) -> dict:
         """Delete one saved food and return it as it was; KeyError if it does not exist.
 
-        Asking Andrés first (R-11) is the caller's job: the web route demands `confirmado`.
+        Asking the athlete first (R-11) is the caller's job: the web route demands `confirmado`.
         """
         with self._connect() as conn:
             fila = self._fila(self._leer(conn, alimento_id))

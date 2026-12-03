@@ -8,7 +8,7 @@
   untouched), and this table only says which food of that day it is, so it is spread in equal parts among the
   coffees of that day not marked «solo» (G-61). The spread is worked out on reading: adding, removing or marking a
   coffee «solo» changes it, never the kcal. Deleting that food removes the spread.
-- The hour of a section of a day (`hora_seccion`): the one Andrés says; without it, the typical one (S-79, `~`).
+- The hour of a section of a day (`hora_seccion`): the one the athlete says; without it, the typical one (S-79, `~`).
 
 Its own tables, created with `CREATE TABLE IF NOT EXISTS` over the same SQLite: a store of before opens as it was.
 `leer_todo` reads them without creating anything (the context of the team is read only).

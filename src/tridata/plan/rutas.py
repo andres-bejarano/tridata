@@ -13,7 +13,7 @@ dropped here, so they never reach the coach (`conversaciones.desde_pc.perfil_rut
 from __future__ import annotations
 
 import math
-import xml.etree.ElementTree as ET  # noqa: S405 - Andrés's own GPX on his PC; a DOCTYPE is refused below
+import xml.etree.ElementTree as ET  # noqa: S405 - the athlete's own GPX on his PC; a DOCTYPE is refused below
 from dataclasses import dataclass
 from typing import Any
 
@@ -27,7 +27,7 @@ FUENTES = {"garmin": "ruta guardada en Garmin", "actividad": "de una actividad h
 
 
 class RutaMal(ValueError):
-    """That is not a route that can be read (not a GPX, no points, too short): its text says why, for Andrés."""
+    """That is not a route that can be read (not a GPX, no points, too short): its text says why, for the athlete."""
 
 
 class SinAltitud(RutaMal):

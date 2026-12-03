@@ -17,7 +17,7 @@ come → planeado, today or a past day → comido. Its kcal do not change, so it
 `niveles_dia`, `objetivo_dia` (with the delay of the weight target, as the sheet «Cambiar %», R-18) and
 `entreno_previsto` (scaled from an activity of the last 14 days, `kcal_previstas`), applied with
 `ObjetivosDia.cambiar`: today or a day that has not come («ese día ya pasó»; a past day is spread in Balance).
-The warning «tenías X, no Y» (R-77) in every action with a before, `pasos_dia` included: what Andrés said of the
+The warning «tenías X, no Y» (R-77) in every action with a before, `pasos_dia` included: what the athlete said of the
 before (`antes_dicho`) against what the base has.
 
 Unit 075 (R-215, C-265, C-266): `seccion_alimento` puts a logged food in another section of Nutrición › día (the six
@@ -70,7 +70,7 @@ NO_ENCUENTRO = "no encuentro ese entreno en los últimos 14 días"
 RANGO_MAX = 60  # S-114: a change of several days spans at most 60 days in a row
 
 
-# -- R-77: what Andrés says of the before ------------------------------------------------------------------------------
+# -- R-77: what the athlete says of the before ------------------------------------------------------------------------------
 
 _CIFRA = re.compile(r"(\d{1,3}(?:\.\d{3})+(?![\d,])|\d+(?:[.,]\d+)?)\s*(mil\b)?", re.IGNORECASE)
 

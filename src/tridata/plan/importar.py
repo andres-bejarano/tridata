@@ -9,7 +9,7 @@
    note with that row. Then each week already done is crossed with Garmin (its running, in time in movement) and
    every difference beyond the tolerance (`TOLERANCIA_S`, `TOLERANCIA_KM`) is proposed with what the plan says,
    because it comes from Strava. If any call fails, `ErrorPlan` and nothing is proposed: it can be tried again.
-3. `confirmar`: only then is the plan saved (`Planes.crear`), with what Andrés chose for each difference: «plan»
+3. `confirmar`: only then is the plan saved (`Planes.crear`), with what the athlete chose for each difference: «plan»
    (by default) keeps the plan's done as «hecho según el plan», which wins over Garmin; «garmin» leaves Garmin's.
 
 Unit 081 (R-131, R-132): step 2 is two halves. `ordenar` is an orderer's (each section to its part and its rows, as
@@ -29,7 +29,7 @@ Unit 115 (R5, R-346, R-351, R-352): the same path saves a plan the coach designs
 field, its planned km (`previsto_km`; the rows of before, without it, read the same). `proponer_ordenado` refuses
 (`ErrorPlan`, naming the week) a proposal with a week that ends before it starts or two weeks that overlap, instead
 of keeping that row as a note, and, given the plans (`planes`), says in `avisos` each race already in another plan the
-same day (it is saved only if Andrés says «sí» seeing it).
+same day (it is saved only if the athlete says «sí» seeing it).
 
 Unit 116 (REC-58, R-358..R-362): nothing is lost or duplicated. `proponer_ordenado` keeps once a race that comes twice
 in the .md (the same day, one name inside the other, `_juntar_carreras`), the one of the objectives, and says it in

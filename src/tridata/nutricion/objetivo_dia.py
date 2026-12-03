@@ -1,4 +1,4 @@
-"""Objective of the day (unit 007, R-31): what Andrés says when he opens the day.
+"""Objective of the day (unit 007, R-31): what the athlete says when he opens the day.
 
 Its own table `objetivo_dia` in the TriData SQLite store, one per day, the last one wins: type of
 day, % with its sign (G-29, NULL when not said), margin levels, planned training (text; it does

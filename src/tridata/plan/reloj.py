@@ -78,7 +78,7 @@ class NoTraducible(ValueError):
 
 
 class GarminNoLlega(RuntimeError):
-    """Garmin did not take the session or did not answer (R-159): its text says why, in Andrés's words."""
+    """Garmin did not take the session or did not answer (R-159): its text says why, in the athlete's words."""
 
 
 class SinCredenciales(GarminAuthError):
@@ -355,7 +355,7 @@ def a_garmin(sesion: Mapping[str, Any]) -> dict[str, Any]:
 
 # -- unit 061 (R4): a workout of Garmin Connect back to the text of a session ------------------------------------------
 
-DESDE_TRIDATA = "Desde TriData"  # the description `a_garmin` writes: not a text of Andrés's
+DESDE_TRIDATA = "Desde TriData"  # the description `a_garmin` writes: not a text of the athlete's
 
 
 class _NoSeDice(ValueError):
@@ -556,7 +556,7 @@ def cliente_garmin(entorno: Mapping[str, str] | None = None) -> GarminClient:
 
 
 def _no_llega(exc: Exception, generico: str) -> GarminNoLlega:
-    """What Garmin failing is, in Andrés's words (R-159)."""
+    """What Garmin failing is, in the athlete's words (R-159)."""
     if isinstance(exc, SinCredenciales):
         return GarminNoLlega("faltan tus datos de Garmin (GARMIN_EMAIL y GARMIN_PASSWORD en .env)")
     if isinstance(exc, GarminRateLimitError):

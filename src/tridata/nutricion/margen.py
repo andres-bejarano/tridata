@@ -10,7 +10,7 @@ The planned training text is shown but does not add kcal.
 
 Unit 008: with `gasto_estimado` (from `gasto.estimar_gasto`: Garmin of the day + planned training)
 the margins are computed on the full expenditure. Every day also has its objective (the % of
-`objetivo_dia` if Andrés changed it, else the plan of `Ajustes.vigentes`, else maintenance), the
+`objetivo_dia` if the athlete changed it, else the plan of `Ajustes.vigentes`, else maintenance), the
 bar of what is eaten against it, the healthy limit, what still fits and the days of delay.
 """
 from __future__ import annotations
@@ -108,7 +108,7 @@ def _pct_texto(n: float) -> str:
 
 
 def objetivo_del_dia(objetivo_dia: Mapping[str, Any] | None, plan: Mapping[str, Any] | None) -> dict:
-    """The % of the day: the one Andrés set for that day, else the plan's, else maintenance (said)."""
+    """The % of the day: the one the athlete set for that day, else the plan's, else maintenance (said)."""
     propio = objetivo_dia.get("porcentaje") if objetivo_dia else None
     del_plan = plan.get("objetivo_pct") if plan else None
     if propio is not None:

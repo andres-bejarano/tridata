@@ -3,7 +3,7 @@
 What was done comes from the Garmin activities of those dates (`DataStore`), computed when it is shown, never copied:
 running apart (its time in movement and its km, as Strava counts them) and, aside, bike, swimming and gym, with the
 types of `sync.py`. An activity without time in movement counts its total time, and the week says so
-(`tiempo_total`). What Andrés accepted from the plan when importing (`hecho_plan_s`, `hecho_plan_km`) wins over
+(`tiempo_total`). What the athlete accepted from the plan when importing (`hecho_plan_s`, `hecho_plan_km`) wins over
 Garmin for the running of that week. A week that has not started has nothing done (None), never a 0.
 
 Each day of a week carries its planned sessions and its activities: `hecho` if there is any, `no_hecho` if it is

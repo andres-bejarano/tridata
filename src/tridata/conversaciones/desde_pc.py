@@ -3,7 +3,7 @@ nutritionist and the physio of `~/tridata-equipo` (Claude Code, through `tridata
 
 - `texto_contexto`: the same context the team of the app sees (`conversaciones.contexto.montar`, with the same
   repositories as `web/app.py`), with the medical transcriptions already made (R-190).
-- Unit 066 (REC-29, S-67, S-68, G-55, R-191 to R-197): the changes are made with Andrés's «sí», without cards.
+- Unit 066 (REC-29, S-67, S-68, G-55, R-191 to R-197): the changes are made with the athlete's «sí», without cards.
   `preparar_desde_pc` says what would be done (the card the app would show, with its warnings) and its fingerprint,
   and writes nothing; `hacer_desde_pc` does it with the same `nutricion.asistente.proponer` + `confirmar` as the
   app, only if the card is still the one shown (same fingerprint), and then makes a pass of Google Calendar as the
@@ -14,7 +14,7 @@ nutritionist and the physio of `~/tridata-equipo` (Claude Code, through `tridata
 
 Unit 081 (P-20261105-cf32bea5, mapa v29): without the paid API, what the app did with it is done by the coach, with
 the same pattern (what reads changes nothing; what writes first says what it would do and its fingerprint, and does
-it only with Andrés's «sí» and that same fingerprint):
+it only with the athlete's «sí» and that same fingerprint):
 
 - R-131, R-132: `preparar_plan_desde_pc` / `importar_plan_desde_pc`: the coach orders the plan's .md in its parts and
   the app checks it, crosses it with Garmin and saves it as its own import (`plan.importar.proponer_ordenado` +
@@ -30,7 +30,7 @@ it only with Andrés's «sí» and that same fingerprint):
 Unit 082 (REC-34 of `apuntar-comida`, R-225, R-228, R-229, R-231): `apuntar_toma_desde_pc` (coffees and B12 with
 their hour and mg, apart from the foods and without kcal: `nutricion.suplementacion`), `leche_cafes_desde_pc` (the
 milk of the coffees of a day, logged ONCE as a food with its kcal and spread among them) and the `hora` of the section
-in `apuntar_comida_desde_pc`. The same rule as `apuntar_comida`: Andrés's «sí» first, and «Hecho» only when done.
+in `apuntar_comida_desde_pc`. The same rule as `apuntar_comida`: the athlete's «sí» first, and «Hecho» only when done.
 
 Unit 109 (REC-52, R-317, R-319, R-322, R-323): `apuntar_toma_desde_pc` also logs gels with caffeine and salt tablets
 (product, number, mg and sodium per unit, hour or minute of the race; a saved product named without its mg gives its
@@ -42,18 +42,18 @@ change says which one with `eleccion`.
 
 Unit 098 (REC-43, R-269..R-273): `recetario_texto` shows the macros of what is saved; `preparar_macros_desde_pc`
 lists what has no macros and, with the coach's values, the table and its fingerprint (writes nothing);
-`guardar_macros_desde_pc` saves them as «estimado» only with Andrés's «sí» and that fingerprint (minus what he says no
+`guardar_macros_desde_pc` saves them as «estimado» only with the athlete's «sí» and that fingerprint (minus what he says no
 to). Logging from a saved thing takes its macros (`_de_lo_guardado`); anything else, the ones the coach estimated.
 
 Unit 101 (REC-45, R-284): the same pair also fills in what was logged without macros in the last 14 days
 (`apuntado:<id>`): worked out from what is saved when it comes from it, estimated by the coach otherwise, and saved
-only with Andrés's «sí» («de etiqueta» if he corrected them); no kcal changes.
+only with the athlete's «sí» («de etiqueta» if he corrected them); no kcal changes.
 
 Unit 100 (REC-44 of `preguntar-equipo`, R-281, C-353, C-354): `comidas_desde_pc`, the foods of the days the context
 no longer details (older than 14 days), by dates and at most `MAX_DIAS_COMIDAS` days each time, with the same detail
 as the recent ones (`contexto.detalle_dias`). Read only.
 
-Unit 102 (REC-46 of `ver-fitness`, R-291, C-369): `preparar_zapatilla_desde_pc` says what the km Andrés says of a shoe
+Unit 102 (REC-46 of `ver-fitness`, R-291, C-369): `preparar_zapatilla_desde_pc` says what the km the athlete says of a shoe
 in use would leave (before and after, «dicho por ti» with its date) and its fingerprint, and writes nothing;
 `apuntar_zapatilla_desde_pc` saves them with that fingerprint (`zapatillas.Zapatillas.poner_km`).
 Unit 103 (REC-47, R-292, R-294): the same two with `accion` «alta» (a shoe given here, with its km, cap and use) and
@@ -73,7 +73,7 @@ another plan that day; a week that ends before it starts or overlaps another is 
 
 Each save leaves its message in «Desde el PC» (R-196). Nothing here calls a paid AI.
 
-What a tool answers never carries a value of Andrés beyond what the card says; the logs carry ids and counts only.
+What a tool answers never carries a value of the athlete beyond what the card says; the logs carry ids and counts only.
 """
 from __future__ import annotations
 
@@ -123,7 +123,7 @@ NADA = "No se ha hecho nada."
 CAMBIO_VISTO = "Ha cambiado desde que se lo enseñaste a Andrés (o esa huella no es la suya)."
 PREGUNTA = ("Enséñaselo a Andrés tal cual y pregúntale; solo con su «sí», llama a hacer_cambio con este mismo cambio "
             "y esta huella.")
-# what a card shows (and so what Andrés says «sí» to): its fingerprint changes when any of it changes
+# what a card shows (and so what the athlete says «sí» to): its fingerprint changes when any of it changes
 _LO_QUE_SE_VE = ("accion", "parametros", "texto", "antes", "despues", "dia", "desde", "donde", "avisos", "lineas")
 
 
@@ -262,7 +262,7 @@ def preparar_desde_pc(equipo: Equipo, entrada: Any, texto: str = "") -> str:
 
 
 def _ha_cambiado(tarjeta: dict) -> str:
-    """The base changed since Andrés saw it (or the fingerprint is not the one shown): nothing done (R-197)."""
+    """The base changed since the athlete saw it (or the fingerprint is not the one shown): nothing done (R-197)."""
     if tarjeta["tipo"] != "propuesta":
         return f"{CAMBIO_VISTO} {_sin_propuesta(tarjeta)}"
     return (f"{CAMBIO_VISTO} {NADA} Lo que se haría ahora:\n{_vista(tarjeta)}\n{PREGUNTA}\n"
@@ -290,7 +290,7 @@ def _apuntar(equipo: Equipo, papel: str, texto: str, hecho: str) -> None:
 
 
 def hacer_desde_pc(equipo: Equipo, papel: str, entrada: Any, huella_vista: str, texto: str = "") -> str:
-    """The change applied as if Andrés confirmed its card in the app (R-192, R-193), only if the card is still the one
+    """The change applied as if the athlete confirmed its card in the app (R-192, R-193), only if the card is still the one
     with `huella_vista`; then Google Calendar and the message of R-196. Otherwise nothing is written (R-197)."""
     if papel not in PAPELES_PC:
         return papel_no_valido(papel)
@@ -399,7 +399,7 @@ SIN_KCAL_GEL = ("Sus kcal NO se han apuntado: pregúntale a Andrés si también 
 def apuntar_toma_desde_pc(equipo: Equipo, papel: str, dia: Any, tomas: Any, texto: str = "") -> str:
     """R-225, G-60: the doses of `dia` (all of them or none), apart from the foods and without kcal. A coffee always
     carries its mg (the coach estimates them, S-81). R-231: today without an hour, the hour it is now; another day
-    without one, nothing and «falta la hora» so the coach asks Andrés."""
+    without one, nothing and «falta la hora» so the coach asks the athlete."""
     if papel not in PAPELES_PC:
         return papel_no_valido(papel)
     try:
@@ -455,7 +455,7 @@ def guardar_producto_desde_pc(equipo: Equipo, papel: str, nombre: Any, tipo: Any
 
 def leche_cafes_desde_pc(equipo: Equipo, papel: str, dia: Any, ml: Any, kcal: Any = None, nombre: Any = None,
                          texto: str = "") -> str:
-    """R-228, G-61: the milk Andrés put in the coffees of `dia`, logged ONCE as a food of that day with its kcal
+    """R-228, G-61: the milk the athlete put in the coffees of `dia`, logged ONCE as a food of that day with its kcal
     (`RegistroComidas`, as any food) and marked as the milk of the coffees, so it is spread among them. Said again
     the same day, the same food changes (never a second one)."""
     if papel not in PAPELES_PC:
@@ -745,7 +745,7 @@ def guardar_macros_desde_pc(equipo: Equipo, papel: str, propuestas: Any, huella_
     log.info("macros saved from the PC (%d rows, %d refused, %d recipes)", len(guardado["filas"]),
              guardado["rechazadas"], len(guardado["recetas"]))
     estimados = [f for f in guardado["filas"] if f.get("marca") != "etiqueta"]
-    de_etiqueta = [f for f in guardado["filas"] if f.get("marca") == "etiqueta"]  # unit 101: corrected by Andrés
+    de_etiqueta = [f for f in guardado["filas"] if f.get("marca") == "etiqueta"]  # unit 101: corrected by the athlete
     nombres = ", ".join(f"«{f['nombre']}»" for f in estimados) or "ninguno"
     hecho_texto = f"Hecho: macros guardados como «estimado» en {len(estimados)} ({nombres})"
     if de_etiqueta:
@@ -763,7 +763,7 @@ def guardar_macros_desde_pc(equipo: Equipo, papel: str, propuestas: Any, huella_
     return hecho_texto
 
 
-# -- unit 102 (R-291, C-369): the km of a shoe, said by Andrés to the coach ------------------------------------------
+# -- unit 102 (R-291, C-369): the km of a shoe, said by the athlete to the coach ------------------------------------------
 # -- unit 103 (R-292, R-294): and the shoes given here (`alta`) and the shoe of a run (`carrera`) ----------------------
 
 PREGUNTA_ZAPATILLA = ("Enséñaselo a Andrés tal cual y pregúntale; solo con su «sí», llama a apuntar_zapatilla con lo "
@@ -848,7 +848,7 @@ def _propuesta_alta(equipo: Equipo, zapatilla: Any, km: Any, tope: Any,
 
 
 def _propuesta_carrera(equipo: Equipo, zapatilla: Any, km: Any, carrera: Any) -> tuple[str, str, Callable[[], str]] | str:
-    """R3 (R-294, S-100), R4: the shoe of a run counted here, said by Andrés."""
+    """R3 (R-294, S-100), R4: the shoe of a run counted here, said by the athlete."""
     repo = _zapatillas(equipo)
     fila = _una_zapatilla(repo, zapatilla, solo_aqui=True)
     if isinstance(fila, str):

@@ -1,4 +1,4 @@
-"""The team of the Asistente (unit 041, REC-23 of `preguntar-equipo`, S-50, S-51): who Andrés talks to.
+"""The team of the Asistente (unit 041, REC-23 of `preguntar-equipo`, S-50, S-51): who the athlete talks to.
 
 Four roles: the Entrenador, the Fisio, the Nutricionista and the Asistente of always. Each one with its name, its
 icon, a line of what it is for, its way of looking (`instrucciones`) and its model by default (Sonnet for the three
@@ -6,7 +6,7 @@ new ones, Haiku for the Asistente; Ajustes › El equipo changes it, `Conversaci
 
 All of them see the same context (`conversaciones.contexto`) and have the same tools: the instructions of a role are a
 small block that goes AFTER the cache mark (`bloque`), so asking the Fisio after the Entrenador reads the same cache
-(R2). Every role is told the same rules of the team (G-55): nothing changes until Andrés confirms its card, the
+(R2). Every role is told the same rules of the team (G-55): nothing changes until the athlete confirms its card, the
 sessions by blocks, the doctor before training at a sign of alarm, and its week only when he asks (S-53).
 """
 from __future__ import annotations

@@ -6,7 +6,7 @@ unit 054, R5), with the events of «TriData», each one tied to its session by `
 (`<plan>-<orden>`, the row of `plan_sesion`, which the cards of the 041 change in place):
 
 - a session without its event: an all-day event is created («🏃 Series 4×12' a 4:00», the blocks one per line);
-- a session whose title, blocks or day changed: its event changes title, description and day. If Andrés put it at an
+- a session whose title, blocks or day changed: its event changes title, description and day. If the athlete put it at an
   hour (`dateTime`), the hour and the duration stay and only the day moves;
 - an event whose session left the plan in course: deleted, whatever its day; one of another plan: deleted only if
   its day is today or to come (a past one is history);
@@ -20,7 +20,7 @@ base. The sessions and the trainings are crossed by their own key: one never cha
 Unit 076 (R-219, C-269, C-270): a session with an hour (`plan_sesion.hora`) is an event from that hour, in the zone of
 this PC (as the trainings done), lasting what its blocks say (read as the watch reads them, `plan.reloj`; one hour if
 a block says no duration). The event keeps that hour in `tridata_hora`, so a session that loses it goes back to all
-day, while an hour Andrés put in Google to a session without one (R3) stays.
+day, while an hour the athlete put in Google to a session without one (R3) stays.
 
 Unit 119 (R1): the icon of a session (and so the sport it is compared by with what was done) is its saved sport
 (`plan_sesion.deporte`, unit 113); only a session without one (or `otro`) reads it from its title.
@@ -295,7 +295,7 @@ def _dia(evento: dict) -> date:
 
 
 def _cambio(evento: dict, cuerpo: dict) -> dict:
-    """What to patch so the event says what the session says now, keeping the hour Andrés gave it (R3).
+    """What to patch so the event says what the session says now, keeping the hour the athlete gave it (R3).
 
     Unit 076: a session with its hour wins (its start and end, as `_cambio_hecho`); one that lost the hour TriData gave
     its event (`tridata_hora`) goes back to all day."""
@@ -373,13 +373,13 @@ def sincronizar(planes: Planes, calendario: Calendario, hoy: date, store: DataSt
     hechos = _hechos(store, hoy, zona, _carreras(planes, ident)) if store is not None else None
     if hechos:
         deseadas = _sin_las_entrenadas(deseadas, hechos)
-    calendario.asegurar()  # «TriData» is still there (Andrés may have deleted it: then a new one)
+    calendario.asegurar()  # «TriData» is still there (the athlete may have deleted it: then a new one)
     por_sesion: dict[str, list[dict]] = {}
     por_actividad: dict[str, list[dict]] = {}
     por_propio: dict[str, list[dict]] = {}  # unit 132
     for evento in calendario.eventos():
         privado = (evento.get("extendedProperties") or {}).get("private") or {}
-        if privado.get(CLAVE):  # an event of Andrés's own in «TriData» is not touched
+        if privado.get(CLAVE):  # an event of the athlete's own in «TriData» is not touched
             por_sesion.setdefault(privado[CLAVE], []).append(evento)
         elif privado.get(CLAVE_HECHO):
             por_actividad.setdefault(privado[CLAVE_HECHO], []).append(evento)

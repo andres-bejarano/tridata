@@ -3,7 +3,7 @@
     GET  /api/zapatillas        {zapatillas, lectura, aviso_lectura, strava}: each shoe in use with its km, cap, what
                                 is left (or gone over), its mark and where the km come from with its date (R2); why
                                 the last read failed, if it did (R5, C-368)
-    POST /api/zapatillas/{id}   {"km": n} (said by Andrés, R6) or {"tope": n} (a whole number from 50 to 3000, R3),
+    POST /api/zapatillas/{id}   {"km": n} (said by the athlete, R6) or {"tope": n} (a whole number from 50 to 3000, R3),
                                 one of them; the list again. 400 with why and nothing changes; 404 if it is not in use
     GET  /api/strava            {conectado, configurado, texto, ultima, error, falta}: «sin conectar» or «Conectado ·
                                 última lectura …», why the last read failed and, without TRIDATA_STRAVA_CLIENTE, what
@@ -20,7 +20,7 @@ Unit 103 (REC-47): «manda Garmin».
                                 (the last 10 runs with their shoe and who chose it) and `opciones` (those shoes)
     POST /api/zapatillas        {"nombre", "km", "tope", "uso"}: a shoe given here (R1); 400 with why
     POST /api/zapatillas/{id}   also {"retirar": true} (R1): out of the list; 404 if it is not one here in use
-    POST /api/zapatillas/carrera/{activity_id}   {"zapatilla": id}: the shoe of that run, chosen by Andrés (R3, R4);
+    POST /api/zapatillas/carrera/{activity_id}   {"zapatilla": id}: the shoe of that run, chosen by the athlete (R3, R4);
                                 400 if that shoe is not one here in use, 404 without that run
 
 Unit 106 (REC-50).

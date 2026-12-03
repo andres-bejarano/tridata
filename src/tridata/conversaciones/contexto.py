@@ -22,7 +22,7 @@ Unit 048: each session of the plan carries its id (`Planes.sesiones_reloj`), so 
 same title the same day in the changes that move or remove it.
 
 Unit 059 (R4): each race of the plan carries its result (by hand or from Garmin, `plan/semanas.py`) and the strategy
-by stretches it has saved, so the team knows it without Andrés pasting it.
+by stretches it has saved, so the team knows it without the athlete pasting it.
 
 Unit 076 (R-220): a session with an hour carries its `hora` («HH:MM»); one without it, the same keys as before.
 
@@ -40,7 +40,7 @@ Unit 101 (R-285): `alimentos_sin_macros` says how many foods of the last 14 days
 
 Unit 103 (REC-47 of `ver-fitness`, S-100): `carreras_sin_zapatilla`, the runs of Garmin without a shoe, read only.
 Unit 102 (REC-46 of `ver-fitness`, R-291): `zapatillas`, the shoes in use with their km, cap, what is left, their
-mark and where the km come from (Strava or said by Andrés) with its date and weekday; only when there are some, read
+mark and where the km come from (Strava or said by the athlete) with its date and weekday; only when there are some, read
 without creating anything (`zapatillas.leer_sin_crear`).
 
 Unit 132 (R-409): `eventos`, the own events of the athlete from today to `DIAS_EVENTOS` ahead (the trip to a race),

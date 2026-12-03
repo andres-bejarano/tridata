@@ -1,4 +1,4 @@
-"""The shape of ONE change the coach prepares and makes with Andrés's «sí» (`desde_pc.preparar_desde_pc` /
+"""The shape of ONE change the coach prepares and makes with the athlete's «sí» (`desde_pc.preparar_desde_pc` /
 `hacer_desde_pc`): `CambioInterpretado`, generic, the meaning of each field in the list of actions
 (`nutricion.asistente.texto_acciones`). The code decides; whoever writes the change only fills its fields.
 
@@ -62,7 +62,7 @@ class LineaInterpretada(BaseModel):
 
 
 class CambioInterpretado(BaseModel):
-    """One change Andrés asks for (unit 021, G-37). Generic: the meaning of each field is in the list of actions."""
+    """One change the athlete asks for (unit 021, G-37). Generic: the meaning of each field is in the list of actions."""
 
     @model_validator(mode="before")
     @classmethod

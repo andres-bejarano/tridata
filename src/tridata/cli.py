@@ -873,7 +873,7 @@ def _cmd_importar(
     """`tridata importar-deficit`: read → summary and dubious items → (dry run ends) → previous import
     warning → review → «¿Guardar?» → backup → write what is missing → import record → final summary.
 
-    Everything it prints goes to the terminal only (never to sync.log): it is Andrés's health data.
+    Everything it prints goes to the terminal only (never to sync.log): it is the athlete's health data.
     """
     from .nutricion import importar_deficit as imp
 
@@ -1073,7 +1073,7 @@ def _cmd_importar_detalle(md: Path, simular: bool, *, db_path: Path = DEFAULT_DB
     lines → (dry run ends) → «¿Guardar?» → backup → replace day by day → summary.
 
     Only the days whose lines are all the imported total change, and each one keeps its total. Everything it
-    prints goes to the terminal only (never to sync.log): it is Andrés's health data.
+    prints goes to the terminal only (never to sync.log): it is the athlete's health data.
     """
     from .nutricion import RegistroComidas
     from .nutricion import importar_deficit as imp

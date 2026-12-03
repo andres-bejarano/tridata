@@ -1,4 +1,4 @@
-"""What the assistant does not change, and where Andrés does it in the app (unit 021, R-89, G-43).
+"""What the assistant does not change, and where the athlete does it in the app (unit 021, R-89, G-43).
 
 Each one is in the list for Claude so it can name it; proposing any of them is a `no` that says where it is done,
 and never a card. `otra` is anything else that is not in the list. The app has no «Historial» tab: the past days

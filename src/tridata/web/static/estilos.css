@@ -847,7 +847,9 @@ button.hecha[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .suplementacion button.anadir-toma { min-height: 44px; }
 .ficha-toma { display: grid; gap: 10px; margin: 6px 0; }
 .ficha-toma .fila { grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); }
-.campo-solo { display: flex; align-items: center; gap: 8px; font-size: .9rem; }
+.campo-solo { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-start; gap: 10px; min-height: 44px;
+  font-size: .9rem; cursor: pointer; }
+.campo-solo input { width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; flex: none; accent-color: var(--acento); }
 /* unit 109: gels and salt — «En carrera» by minute, the sodium of the day and the saved products */
 .sup-sub { margin: 4px 0 0; font-weight: 650; font-size: .9rem; color: var(--suave); }
 .sup-carrera .toma-hora { white-space: nowrap; }

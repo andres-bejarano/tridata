@@ -120,7 +120,8 @@ or later and git). From the TriData folder:
    ```
    If your `python3` is older than 3.10, pass a newer one: `--python python3.11`.
 2. **Create the environment.** It creates `.venv`, installs the app and the team's MCP server in it,
-   and creates `.env` from [`.env.example`](.env.example) (only if there is none yet):
+   and creates `.env` from [`.env.example`](.env.example) (only if there is none yet). Inside `.venv` it is
+   `pip install -e ".[app]"` (the app) and `pip install -e ".[mcp]"` (the team's MCP server):
    ```bash
    python3 scripts/instalar.py entorno
    ```

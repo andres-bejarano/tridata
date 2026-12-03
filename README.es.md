@@ -121,7 +121,8 @@ Los mismos pasos, con el instalador del repositorio, `scripts/instalar.py` (solo
    ```
    Si tu `python3` es anterior a 3.10, pásale uno más nuevo: `--python python3.11`.
 2. **Crear el entorno.** Crea `.venv`, instala en él la app y el servidor MCP del equipo, y crea
-   `.env` a partir de [`.env.example`](.env.example) (solo si aún no hay uno):
+   `.env` a partir de [`.env.example`](.env.example) (solo si aún no hay uno). Dentro de `.venv` es
+   `pip install -e ".[app]"` (la app) y `pip install -e ".[mcp]"` (el servidor MCP del equipo):
    ```bash
    python3 scripts/instalar.py entorno
    ```

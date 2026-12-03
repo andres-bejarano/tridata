@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- unit 140 (REC-75, R-453): TriData on the computer. Its own page, styles and scripts: nothing of the phone's.
        Unit 142 (REC-76): the same page at /escritorio/tendencias shows «Tendencias» (`escritorio-tendencias.js`)
-       Unit 143 (REC-77): and at /escritorio/prediccion, «Predicción» (`escritorio-prediccion.js`) -->
+       Unit 143 (REC-77): and at /escritorio/prediccion, «Predicción» (`escritorio-prediccion.js`)
+       Unit 144 (REC-78): and at /escritorio/nutricion, «Nutrición» (`escritorio-nutricion.js`); the menu takes
+       «Nutrición» there, with its own submenu (Día, Recetas and Suplementación open the app) -->
   <meta name="color-scheme" content="light dark">
   <title>TriData · Sesiones</title>
   <link rel="icon" href="/static/icono-app-32.png" type="image/png" sizes="32x32">
@@ -17,9 +19,15 @@
     <nav class="menu" aria-label="Menú">
       <a class="marca" href="/escritorio">TRIDATA</a>
       <a class="menu-entrada" href="/#hoy">Hoy</a>
-      <a class="menu-entrada" href="/#dia">Nutrición</a>
-      <span class="menu-entrada menu-grupo activo">Entreno</span>
-      <div class="submenu">
+      <a class="menu-entrada menu-grupo" id="menu-nutricion" href="/escritorio/nutricion">Nutrición</a>
+      <div class="submenu" id="submenu-nutricion" hidden>
+        <a class="menu-sub" href="/escritorio/nutricion">Semana y balance</a>
+        <a class="menu-sub" href="/#dia">Día</a>
+        <a class="menu-sub" href="/#recetas">Recetas</a>
+        <a class="menu-sub" href="/#dia">Suplementación</a>
+      </div>
+      <a class="menu-entrada menu-grupo activo" id="menu-entreno" href="/escritorio">Entreno</a>
+      <div class="submenu" id="submenu-entreno">
         <a class="menu-sub" href="/escritorio" aria-current="page">Sesiones</a>
         <a class="menu-sub" href="/escritorio/tendencias">Tendencias</a>
         <a class="menu-sub" href="/#fitness">Tu forma</a>
@@ -223,6 +231,74 @@
           <div class="p-sesiones"></div>
         </section>
       </div>
+    </main>
+    <main class="contenido" id="nutricion" hidden>
+      <header class="cabecera n-cabecera">
+        <div>
+          <div class="n-meta">Nutrición · <span class="n-vista-texto">semana</span></div>
+          <h1 class="n-titulo">Cargando…</h1>
+        </div>
+        <div class="cabecera-derecha n-filtros">
+          <button type="button" class="pastilla n-mover" data-mover="anterior">‹ Semana anterior</button>
+          <button type="button" class="pastilla n-mover" data-mover="siguiente">Semana siguiente ›</button>
+          <div class="n-vistas" role="group" aria-label="Periodo">
+            <button type="button" class="pastilla elegida" data-vista="semana">Semana</button>
+            <button type="button" class="pastilla" data-vista="mes">Mes</button>
+            <button type="button" class="pastilla" data-vista="3m">3 meses</button>
+          </div>
+        </div>
+      </header>
+
+      <div class="n-cifras" aria-live="polite">
+        <section class="tarjeta n-cifra" id="n-balance"><div class="n-rotulo">Balance de la semana</div>
+          <b class="n-numero"></b><div class="n-pie"></div></section>
+        <section class="tarjeta n-cifra" id="n-peso"><div class="n-rotulo">Peso</div>
+          <b class="n-numero"></b><div class="n-pie"></div></section>
+        <section class="tarjeta n-cifra" id="n-proteina"><div class="n-rotulo">Proteína</div>
+          <b class="n-numero"></b><div class="n-pie"></div></section>
+        <section class="tarjeta n-cifra" id="n-entreno"><div class="n-rotulo">Entreno de la semana</div>
+          <b class="n-numero"></b><div class="n-pie"></div></section>
+      </div>
+
+      <div class="n-medio">
+        <section class="tarjeta n-tarjeta" id="n-grafica">
+          <div class="n-titulo-tarjeta">
+            <h2>Lo que comiste frente a lo que gastaste</h2>
+            <div class="n-leyenda">
+              <span><i class="n-proteina"></i>Proteína</span>
+              <span><i class="n-hidratos"></i>Hidratos</span>
+              <span><i class="n-grasa"></i>Grasa</span>
+              <span><i class="n-sin-macros"></i>Sin macros</span>
+              <span><i class="n-gasto"></i>Gasto</span>
+              <span class="n-leyenda-peso" hidden><i class="n-peso"></i>Peso</span>
+            </div>
+          </div>
+          <div class="n-svg"></div>
+          <p class="n-ayuda">Toca un día para verlo a la derecha. «Mes» y «3 meses» enseñan lo mismo por semanas, con tu
+            peso encima.</p>
+        </section>
+
+        <section class="tarjeta n-tarjeta" id="n-dia" aria-live="polite">
+          <div class="n-titulo-tarjeta"><h2 class="n-dia-titulo"></h2><span class="n-etiqueta" hidden></span></div>
+          <div class="n-barras"></div>
+          <p class="n-objetivo-texto"></p>
+          <div class="n-macros"></div>
+          <p class="n-aviso-macros" hidden></p>
+          <div class="n-comidas"></div>
+        </section>
+      </div>
+
+      <section class="tarjeta n-tarjeta" id="n-cruce">
+        <h2>Comida y entreno, juntos</h2>
+        <p class="n-explica">Lo que comiste el día antes y el día de tus sesiones largas (75′ o más) o de series del
+          plan, al lado de cómo te fueron.</p>
+        <table>
+          <thead><tr><th>Sesión</th><th>Hidratos el día antes</th><th>kcal del día</th><th>Deriva del pulso</th>
+            <th>Fidelidad</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p class="n-frase"></p>
+      </section>
     </main>
   </div>
 </body>

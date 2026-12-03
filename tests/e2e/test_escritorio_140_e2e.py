@@ -137,7 +137,7 @@ def test_sesiones_en_el_ordenador(servidor, escritorio, capturar):  # R1-R6 · E
                   "Ajustes"):
         expect(menu.get_by_text(texto, exact=True)).to_be_visible()
     expect(menu.locator('a[aria-current="page"]')).to_have_text("Sesiones")
-    expect(menu.get_by_text("Nutrición", exact=True)).to_have_attribute("href", "/#dia")
+    expect(menu.get_by_text("Nutrición", exact=True)).to_have_attribute("href", "/escritorio/nutricion")
     expect(menu.get_by_text("Ajustes", exact=True)).to_have_attribute("href", "/ajustes")
     expect(p.locator(".aviso-pulso")).to_have_text("Pulso de muñeca · tus zonas de Ajustes")
     expect(p.locator("a.abrir-app")).to_have_attribute("href", "/")
@@ -243,7 +243,7 @@ def test_sesiones_en_el_ordenador(servidor, escritorio, capturar):  # R1-R6 · E
     # R1: the rest of the menu opens the app's screen
     _sin_scroll(p, 1440)
     p.locator("nav.menu").get_by_text("Nutrición", exact=True).click()
-    p.wait_for_url(re.compile(r"/#dia$"))
+    p.wait_for_url(re.compile(r"/escritorio/nutricion$"))
 
 
 def test_escritorio_estrecho_y_oscuro(servidor, escritorio, capturar):  # R1: under 900 px stacked, no side scroll

@@ -412,3 +412,131 @@ i.deriva-rojo { background: var(--rojo); }
 @media (max-width: 1100px) {
   .rejilla-p { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* -- unit 144 (REC-78): «Nutrición» — the week by macros against the expenditure, the day chosen, food and training -- */
+:root {
+  --proteina: #7c5cd6; --proteina-fondo: #f3f0fc; --proteina-texto: #5b45a8;
+  --hidratos: #e9a23b; --hidratos-fondo: #fdf4e6; --hidratos-texto: #8a5a12;
+  --grasa: #4bb3a6; --grasa-fondo: #e9f6f4; --grasa-texto: #2b766d;
+  --sin-macros: #c3c9d3; --gasto: #121a2b; --peso: #1f5fe0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --proteina: #9b82e8; --proteina-fondo: #251f3d; --proteina-texto: #c2b3f5;
+    --hidratos: #f0b45a; --hidratos-fondo: #33270f; --hidratos-texto: #f3c983;
+    --grasa: #5cc4b7; --grasa-fondo: #12302c; --grasa-texto: #8fdcd2;
+    --sin-macros: #4a5262; --gasto: #e8ecf3; --peso: #6b9bff;
+  }
+}
+.menu-entrada.menu-grupo { color: var(--texto-2); }
+.menu-entrada.menu-grupo.activo { color: var(--acento); }
+
+.n-cabecera { align-items: flex-end; }
+.n-meta { font-size: 13px; color: var(--suave); margin-bottom: 4px; }
+.n-filtros { gap: 6px; }
+.n-filtros .pastilla { font-size: 13px; padding: 8px 14px; border-radius: 12px; color: var(--texto); }
+.n-filtros .pastilla.elegida { color: var(--acento); font-weight: 600; }
+.n-filtros .pastilla:disabled { opacity: .45; cursor: not-allowed; }
+.n-vistas { display: flex; gap: 6px; }
+#nutricion[aria-busy="true"] .n-cifras, #nutricion[aria-busy="true"] .n-medio,
+#nutricion[aria-busy="true"] #n-cruce { opacity: .6; transition: opacity .2s; }
+
+.n-cifras { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
+.n-cifra { border-radius: 20px; padding: 16px 18px; min-width: 0; }
+.n-rotulo, .n-pie { font-size: 12px; color: var(--suave); }
+.n-numero { display: block; font-family: var(--letra-cifra); font-weight: 700; font-size: 32px; line-height: 1.15; }
+.n-numero.deficit { color: var(--verde-texto); }
+.n-numero.superavit { color: var(--naranja-texto); }
+
+.n-medio { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); gap: 20px; align-items: start;
+  margin-bottom: 20px; }
+.n-tarjeta { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 20px 22px; }
+.n-tarjeta h2 { margin: 0; font-family: var(--letra-cifra); font-weight: 700; font-size: 26px; line-height: 1.1; }
+.n-titulo-tarjeta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 10px; }
+.n-leyenda { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--suave); }
+.n-leyenda span { display: inline-flex; align-items: center; gap: 6px; }
+.n-leyenda i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+.n-leyenda i.n-proteina { background: var(--proteina); }
+.n-leyenda i.n-hidratos { background: var(--hidratos); }
+.n-leyenda i.n-grasa { background: var(--grasa); }
+.n-leyenda i.n-sin-macros { background: var(--sin-macros); }
+.n-leyenda i.n-gasto { width: 16px; height: 3px; border-radius: 2px; background: var(--gasto); }
+.n-leyenda i.n-peso { width: 16px; height: 3px; border-radius: 2px; background: var(--peso); }
+.n-svg { width: 100%; min-height: 360px; }
+.n-svg svg { display: block; max-width: 100%; height: auto; }
+.n-rejilla { stroke: var(--linea); }
+.n-eje { font-size: 11px; fill: var(--suave); }
+.n-eje-dia { font-size: 12px; fill: var(--texto); }
+.n-entreno { font-size: 11px; fill: var(--texto-2); }
+.n-sin-comida { font-size: 10px; fill: var(--tenue); }
+.n-fondo-col { fill: transparent; }
+.n-col[role="button"] { cursor: pointer; outline: none; }
+.n-col[role="button"]:hover .n-fondo-col, .n-col:focus-visible .n-fondo-col { fill: var(--hueco); }
+.n-col.elegida .n-fondo-col { fill: var(--acento); fill-opacity: .08; }
+.n-col.elegida .n-eje-dia, .n-col.elegida .n-entreno { fill: var(--acento); font-weight: 700; }
+.n-col.futura .n-eje-dia { fill: var(--tenue); }
+.n-parte.n-proteina { fill: var(--proteina); }
+.n-parte.n-hidratos { fill: var(--hidratos); }
+.n-parte.n-grasa { fill: var(--grasa); }
+.n-parte.n-sin-macros { fill: var(--sin-macros); }
+.n-linea-gasto { fill: none; stroke: var(--gasto); stroke-width: 2.5; stroke-linejoin: round; }
+.n-punto-gasto { fill: var(--gasto); }
+.n-linea-peso { fill: none; stroke: var(--peso); stroke-width: 2; stroke-dasharray: 5 4; }
+.n-punto-peso { fill: var(--peso); }
+.n-texto-peso { font-size: 11px; fill: var(--peso); font-weight: 600; }
+.n-ayuda { margin: 0; font-size: 12px; color: var(--suave); }
+
+#n-dia { gap: 12px; }
+.n-etiqueta { font-size: 12px; font-weight: 600; color: var(--etiqueta-texto); background: var(--acento);
+  border-radius: 999px; padding: 3px 10px; }
+.n-barras { display: flex; flex-direction: column; gap: 8px; }
+.n-barra { display: grid; grid-template-columns: 64px minmax(0, 1fr) 56px; gap: 10px; align-items: center; font-size: 13px; }
+.n-barra-cifra { text-align: right; font-variant-numeric: tabular-nums; }
+.n-pista { position: relative; height: 12px; border-radius: 6px; background: var(--linea); overflow: hidden; }
+.n-relleno { height: 100%; background: var(--acento); border-radius: 6px; }
+.n-barra-objetivo .n-pista { background: transparent; }
+.n-barra-objetivo .n-relleno { background: repeating-linear-gradient(135deg, #a9c3ff 0 6px, #d6e2ff 6px 12px); }
+.n-barra-ahora .n-relleno { background: var(--suave); }
+.n-planeado { position: absolute; top: 0; bottom: 0;
+  background: repeating-linear-gradient(135deg, var(--acento) 0 4px, transparent 4px 8px); opacity: .55; }
+.n-meta-barra { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--texto); }
+.n-nota-planeado, .n-objetivo-texto { margin: 0; font-size: 12px; color: var(--suave); }
+.n-macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.n-macro { border-radius: 14px; padding: 8px 10px; min-width: 0; }
+.n-macro-nombre, .n-macro-de { font-size: 11px; }
+.n-macro-de { color: var(--suave); }
+.n-macro-g { font-size: 15px; }
+.n-macro-proteina { background: var(--proteina-fondo); } .n-macro-proteina .n-macro-nombre { color: var(--proteina-texto); }
+.n-macro-hidratos { background: var(--hidratos-fondo); } .n-macro-hidratos .n-macro-nombre { color: var(--hidratos-texto); }
+.n-macro-grasa { background: var(--grasa-fondo); } .n-macro-grasa .n-macro-nombre { color: var(--grasa-texto); }
+.n-macro.bajo .n-macro-g, .n-macro.alto .n-macro-g { color: var(--naranja-texto); }
+.n-macro.en_rango .n-macro-g, .n-macro.bien .n-macro-g { color: var(--verde-texto); }
+.n-aviso-macros { margin: 0; font-size: 12px; color: var(--naranja-texto); background: var(--naranja-fondo);
+  border-radius: 10px; padding: 6px 10px; }
+.n-comida { border-top: 1px solid var(--linea); padding-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+.n-comida-arriba { display: flex; justify-content: space-between; gap: 8px; }
+.n-comida-cifras { font-size: 13px; color: var(--suave); white-space: nowrap; }
+.n-comida-cifras b { color: var(--texto); }
+.n-comida-cosas { font-size: 13px; color: var(--suave); }
+.n-alimento.sin-macros { color: var(--tenue); }
+.n-sin-comida-dia { margin: 0; color: var(--suave); border-top: 1px solid var(--linea); padding-top: 10px; }
+
+#n-cruce .n-explica { margin: 0; font-size: 13px; color: var(--suave); }
+#n-cruce table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#n-cruce th { text-align: left; font-size: 12px; font-weight: 400; color: var(--suave); padding: 6px 8px 8px 0; }
+#n-cruce td { border-top: 1px solid var(--linea); padding: 9px 8px 9px 0; font-size: 14px; }
+#n-cruce th:first-child { width: 40%; }
+#n-cruce .n-sesion { color: var(--texto); font-weight: 600; text-decoration: none; }
+#n-cruce .n-sesion:hover { color: var(--acento); }
+#n-cruce .n-fecha { color: var(--suave); }
+.n-deriva { font-weight: 600; }
+.n-deriva.deriva-verde { color: var(--verde-texto); }
+.n-deriva.deriva-naranja { color: var(--naranja-texto); }
+.n-deriva.deriva-rojo { color: var(--rojo-texto); }
+.n-deriva.deriva-gris { color: var(--suave); font-weight: 400; }
+.n-frase { margin: 0; font-size: 13px; background: var(--hueco); border-radius: 14px; padding: 10px 12px; }
+
+@media (max-width: 1100px) {
+  .n-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .n-medio { grid-template-columns: minmax(0, 1fr); }
+}

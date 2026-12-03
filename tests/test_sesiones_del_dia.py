@@ -7,8 +7,9 @@
 - R4: a session removed between proposing and confirming says «Esa sesión ya no está en el plan» and touches no
   other one with the same title; a card from before this unit (by title) is still confirmed if that title is unique
   that day.
-- R9: confirming a card by id whose session no longer has the day and title the card showed (the rowid of SQLite is
-  reused after deleting the last row) applies nothing: the card is redone with what is there now.
+- R9: confirming a card by id whose session no longer has the day and title the card showed (before unit 138 SQLite
+  reused the rowid of the last row deleted; now only a row written by hand with that id can) applies nothing: the card
+  is redone with what is there now.
 - R6: «Bajar .md» writes under each incident of the app its state, its visits and its lesson; a plan without them
   gives the same .md as before.
 - R8: README and `.env.example` name `TRIDATA_GOOGLE_CLIENTE` (unit 083: `TRIDATA_MODELO_ASISTENTE` and «Ajustes › El
@@ -193,12 +194,12 @@ def test_una_tarjeta_de_antes_con_dos_iguales_no_toca_ninguna(b):  # R4
 def test_id_reutilizado_no_aplica_y_rehace_la_tarjeta(b):  # R9
     primero, segundo = b.ids()
     t = b.uno(accion="plan_quitar_sesion", dia=MIERCOLES, objeto=f"#{segundo}")
-    with sqlite3.connect(b.db) as conn:  # the last row goes and another one takes its rowid
-        conn.execute("DELETE FROM plan_sesion WHERE rowid = ?", (segundo,))
+    with sqlite3.connect(b.db) as conn:  # the last row goes and another one takes its id (unit 138: only by hand)
+        conn.execute("DELETE FROM plan_sesion WHERE id = ?", (segundo,))
         cursor = conn.execute(
-            "INSERT INTO plan_sesion (plan_id, orden, apartado, fecha, titulo, bloques, clave) VALUES (?, 99, 1, "
-            "'2026-10-31', 'Fartlek de prueba', ?, 0)", (b.plan_id, json.dumps(["30' con cambios"])))
-        assert cursor.lastrowid == segundo  # the rowid of SQLite, reused: what this test is about
+            "INSERT INTO plan_sesion (id, plan_id, orden, apartado, fecha, titulo, bloques, clave) VALUES (?, ?, 99, 1, "
+            "'2026-10-31', 'Fartlek de prueba', ?, 0)", (segundo, b.plan_id, json.dumps(["30' con cambios"])))
+        assert cursor.lastrowid == segundo  # the id, given to another session: what this test is about
     with pytest.raises(Cambiado) as exc:
         confirmar(t, b.ctx)
     rehecha = exc.value.tarjeta

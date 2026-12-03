@@ -603,10 +603,14 @@ def test_150_r4_un_venv_a_medias_se_rehace(tmp_path):  # bug 150 R4
     r, _ = _instala(raiz, tmp_path, "entorno", "--python", str(base))
 
     assert r.returncode == 0, r.stdout
-    assert "again" in r.stdout and "half" in r.stdout.lower()
+    assert "again" in r.stdout and "half" in r.stdout.lower() and "nothing deleted" in r.stdout
     pip = (raiz / ".venv" / "pip.txt").read_text(encoding="utf-8")
     assert "-m pip install --upgrade pip" in pip and "[app,mcp]" in pip
     assert fuera.read_text(encoding="utf-8") == "x"
+    apartados = raiz / ".venv-broken"  # the half-made one is moved aside, not deleted, and git ignores it
+    assert (apartados / ".gitignore").read_text(encoding="utf-8") == "*\n"
+    viejos = [c for c in apartados.iterdir() if c.name != ".gitignore"]
+    assert len(viejos) == 1 and "No module named pip" in (viejos[0] / "bin" / "python").read_text(encoding="utf-8")
 
     r2, _ = _instala(raiz, tmp_path, "entorno", "--python", str(base))  # a healthy .venv is reused
     assert r2.returncode == 0 and "reusing" in r2.stdout and "half" not in r2.stdout.lower()

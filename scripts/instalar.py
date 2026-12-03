@@ -28,6 +28,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -343,6 +344,22 @@ def comprobar(args):
     return 1 if problemas else 0
 
 
+def _aparta(venv):
+    """Moves a half-made .venv into .venv-broken/<time> (ignored by git) instead of deleting it."""
+    apartados = RAIZ / ".venv-broken"
+    apartados.mkdir(exist_ok=True)
+    ignorar = apartados / ".gitignore"
+    if not ignorar.exists():
+        ignorar.write_text("*\n", encoding="utf-8")
+    destino = apartados / time.strftime("venv-%Y%m%d-%H%M%S")
+    numero = 1
+    while destino.exists():
+        numero += 1
+        destino = apartados / time.strftime("venv-%Y%m%d-%H%M%S-{}".format(numero))
+    os.rename(str(venv), str(destino))
+    return destino
+
+
 def entorno(args):
     python, problemas = _requisitos(args.python, con_venv=not args.sin_pip)
     if problemas:
@@ -351,11 +368,9 @@ def entorno(args):
     venv_python = venv / "bin" / "python"
     if venv_python.exists() and not args.sin_pip and _corre([str(venv_python), "-m", "pip", "--version"],
                                                             timeout=60)[0] != 0:
-        print("...  .venv is half-made (it has no pip): removing {} and creating it again".format(venv))
-        if venv.is_symlink() or venv.resolve().parent != RAIZ:
-            print("FAILED: {} is not a folder inside {}; remove it by hand and run `entorno` again.".format(venv, RAIZ))
-            return 1
-        shutil.rmtree(str(venv))
+        aparte = _aparta(venv)
+        print("...  .venv was half-made (it has no pip): moved aside to {} (nothing deleted; remove it when you "
+              "like) and creating it again".format(aparte))
     if venv_python.exists():
         print("ok   .venv already exists: reusing it")
     else:

@@ -179,8 +179,24 @@ def _version(python):
         return None
 
 
-def elegir_python(pedido):
-    """(interpreter, version, problem): the one asked for, else this one, else a newer python3.1x in the PATH."""
+def _sin_venv(python, version):
+    """Why `python -m venv` cannot make a .venv with pip (no ensurepip: Debian/Ubuntu split it into
+    python3.X-venv), or None. Asked before anything is written, so a half-made .venv is never left behind."""
+    codigo, _ = _corre([python, "-c", "import venv, ensurepip"], timeout=30)
+    if codigo == 0:
+        return None
+    return ("Python {0}.{1} (`{2}`) cannot create environments: its venv module (ensurepip) is missing. Fix: "
+            "`sudo apt install python{0}.{1}-venv` (on Debian/Ubuntu), then run this step again."
+            ).format(version[0], version[1], python)
+
+
+def _propio():
+    return sys.executable, tuple(sys.version_info[:2])
+
+
+def elegir_python(pedido, con_venv=True):
+    """(interpreter, version, problem): the one asked for; else this one or a newer python3.1x in the PATH,
+    preferring one that can create environments (unless con_venv is False: no pip, no ensurepip needed)."""
     if pedido:
         ruta = shutil.which(pedido) or pedido
         version = _version(ruta)
@@ -190,18 +206,25 @@ def elegir_python(pedido):
             return ruta, version, ("Python {}.{} (`{}`) is older than 3.10. Fix: install Python 3.10 or newer "
                                    "(e.g. `sudo apt install python3.11 python3.11-venv`) and pass it with --python."
                                    ).format(version[0], version[1], pedido)
-        return ruta, version, None
-    propio = tuple(sys.version_info[:2])
-    if propio >= MINIMO:
-        return sys.executable, propio, None
+        return ruta, version, _sin_venv(ruta, version) if con_venv else None
+    propio, version_propia = _propio()
+    validos = [(propio, version_propia)] if version_propia >= MINIMO else []
     for nombre in CANDIDATOS:
         ruta = shutil.which(nombre)
         version = _version(ruta) if ruta else None
-        if version and version >= MINIMO:
+        if version and version >= MINIMO and all(ruta != r for r, _ in validos):
+            validos.append((ruta, version))
+    if not validos:
+        return propio, version_propia, ("Python {}.{} is older than 3.10 and there is no python3.10+ in the PATH. "
+                                        "Fix: install one (e.g. `sudo apt install python3.11 python3.11-venv`) and "
+                                        "pass it with --python.").format(version_propia[0], version_propia[1])
+    if not con_venv:
+        return validos[0][0], validos[0][1], None
+    for ruta, version in validos:
+        if _sin_venv(ruta, version) is None:
             return ruta, version, None
-    return sys.executable, propio, ("Python {}.{} is older than 3.10 and there is no python3.10+ in the PATH. Fix: "
-                                    "install one (e.g. `sudo apt install python3.11 python3.11-venv`) and pass it "
-                                    "with --python.").format(propio[0], propio[1])
+    ruta, version = validos[0]
+    return ruta, version, _sin_venv(ruta, version)
 
 
 def falta_git():
@@ -247,12 +270,12 @@ def _web_responde(puerto):
         return False
 
 
-def _requisitos(python=None, con_python=True, con_git=True):
+def _requisitos(python=None, con_python=True, con_git=True, con_venv=True):
     """(interpreter, problems): every missing prerequisite, one line each, before anything is written."""
     problemas = []
     ruta = None
     if con_python:
-        ruta, _, problema = elegir_python(python)
+        ruta, _, problema = elegir_python(python, con_venv=con_venv)
         if problema:
             problemas.append(problema)
     if con_git:
@@ -321,11 +344,18 @@ def comprobar(args):
 
 
 def entorno(args):
-    python, problemas = _requisitos(args.python)
+    python, problemas = _requisitos(args.python, con_venv=not args.sin_pip)
     if problemas:
         return _avisa(problemas)
     venv = RAIZ / ".venv"
     venv_python = venv / "bin" / "python"
+    if venv_python.exists() and not args.sin_pip and _corre([str(venv_python), "-m", "pip", "--version"],
+                                                            timeout=60)[0] != 0:
+        print("...  .venv is half-made (it has no pip): removing {} and creating it again".format(venv))
+        if venv.is_symlink() or venv.resolve().parent != RAIZ:
+            print("FAILED: {} is not a folder inside {}; remove it by hand and run `entorno` again.".format(venv, RAIZ))
+            return 1
+        shutil.rmtree(str(venv))
     if venv_python.exists():
         print("ok   .venv already exists: reusing it")
     else:
@@ -334,8 +364,9 @@ def entorno(args):
         codigo, salida = _corre(orden)
         if codigo != 0:
             print(salida.rstrip())
-            print("FAILED creating .venv. Fix: install the venv module (e.g. `sudo apt install python3.11-venv`) "
-                  "and run `entorno` again.")
+            version = _version(python) or (3, 10)
+            print("FAILED creating .venv. Fix: install the venv module (on Debian/Ubuntu: `sudo apt install "
+                  "python{}.{}-venv`) and run `entorno` again.".format(version[0], version[1]))
             return 1
     if args.sin_pip:
         print("skip pip (--sin-pip)")

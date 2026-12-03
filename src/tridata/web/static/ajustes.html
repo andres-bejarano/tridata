@@ -47,7 +47,20 @@
         <span class="que">Tema oscuro<span>Fondo negro en toda la app; lo recuerda este teléfono</span></span>
         <span class="pulsador" aria-hidden="true"></span>
       </button>
+      <!-- unit 151: only on a big screen with a mouse; forgets «Ver versión móvil» and goes to the desktop version -->
+      <a id="ver-ordenador" class="ajuste" href="/escritorio">
+        <span class="que">Ver versión de ordenador<span>Con el menú lateral; al entrar en este ordenador saldrá esa</span></span>
+      </a>
     </article>
+    <style>
+      #ver-ordenador { display: none; text-decoration: none; color: inherit; }
+      @media (min-width: 1024px) and (pointer: fine) { #ver-ordenador { display: flex; } }
+    </style>
+    <script>
+      document.getElementById("ver-ordenador").addEventListener("click", function () {
+        try { localStorage.removeItem("tridata-version"); } catch (e) { /* blocked: nothing to forget */ }
+      });
+    </script>
 
     <h2 id="t-perfil"><span class="icono-grupo perfil" data-ini="Tú" aria-hidden="true"></span>Perfil</h2>
     <article id="perfil" class="tarjeta grupo" aria-labelledby="t-perfil"></article>

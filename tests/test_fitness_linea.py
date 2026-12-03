@@ -53,7 +53,7 @@ def behobia(tmp_path):
     store.save_activity_laps([ActivityLap(activity_id="c3", lap_index=i, distance_meters=m, duration_seconds=s,
                                           avg_hr=h)
                               for i, (m, s, h) in enumerate(((4000, 1400, 130), (5000, 1600, 160), (1000, 600, 100)))])
-    # a run without laps: all its km «sin pulso» (its 223 m of climb add up too)
+    # a run without laps: unit 146 (R-235), its km in the zone of its mean HR, 150 → Z3 (its 223 m of climb add up too)
     store.save_activities([_act("sin", LUNES + timedelta(days=2), "running", 1800, 6000, 150, subida=223)])
     # a ride with laps, one without HR → that lap's km «sin pulso»
     store.save_activities([_act("b1", LUNES + timedelta(days=3), "cycling", 3600, 30000, 135)])
@@ -70,12 +70,12 @@ def test_km_por_zona_por_vueltas_y_desnivel(behobia):  # R2, R3 · R-311, R-312,
     s = _semana(fitness.semanas(store, ajustes.historial_fc(), HOY, 3), LUNES)
     correr = s["deportes"]["correr"]
     assert correr["km"] == 16.0
-    assert correr["zonas_km"] == {**CEROS, "z1": 1.0, "z2": 4.0, "z4": 5.0, "sin_pulso": 6.0}
+    assert correr["zonas_km"] == {**CEROS, "z1": 1.0, "z2": 4.0, "z3": 6.0, "z4": 5.0}
     assert correr["subida_m"] == 343
     assert s["deportes"]["bici"]["zonas_km"] == {**CEROS, "z2": 20.0, "sin_pulso": 10.0}
     assert s["deportes"]["bici"]["subida_m"] is None  # Garmin gave no climb: «—», never an invented 0
     assert s["deportes"]["fuerza"]["km"] is None and s["deportes"]["fuerza"]["zonas_km"] is None
-    assert s["total"]["zonas_km"] == {**CEROS, "z1": 1.0, "z2": 24.0, "z4": 5.0, "sin_pulso": 16.0}
+    assert s["total"]["zonas_km"] == {**CEROS, "z1": 1.0, "z2": 24.0, "z3": 6.0, "z4": 5.0, "sin_pulso": 10.0}
     assert s["total"]["subida_m"] == 343
     # R2: the bar of km adds up to the km of the week
     assert sum(s["total"]["zonas_km"].values()) == pytest.approx(s["total"]["km"], abs=0.1)

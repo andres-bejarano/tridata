@@ -11,7 +11,7 @@
 <main>
   <header>
     <h1>Privacy policy</h1>
-    <p class="lema">TriData · last updated 14 November 2026</p>
+    <p class="lema">TriData · last updated 2 December 2026</p>
   </header>
 
   <p>TriData is open-source software that each person installs and runs on their own computer. Its author runs no
@@ -30,8 +30,9 @@
       the calendars and events that the app itself created. It cannot read, change or delete your other calendars
       or events.</li>
     <li><strong>What it does with it.</strong> It creates one calendar called «TriData» and writes there the
-      sessions of your training plan and the trainings you have done (sport, duration, distance and, for races,
-      the race name). It reads that calendar back only to know which of its own events to create, change or
+      sessions of your training plan, the trainings you have done (sport, duration, distance and, for races,
+      the race name) and the events of your own you add to the plan, such as a bus or a flight to a race (title,
+      day and hours, your note and the race it goes with). It reads that calendar back only to know which of its own events to create, change or
       delete.</li>
     <li><strong>Where it is kept.</strong> The access token is saved on your computer
       (<code>~/.tridata/google-token.json</code>, readable only by your user). The identifiers of the events it
@@ -50,6 +51,11 @@
   <ul>
     <li><strong>Garmin Connect:</strong> the app downloads your own activities and daily metrics with the
       credentials you keep in a local <code>.env</code> file. They only go to Garmin.</li>
+    <li><strong>Strava (optional):</strong> if you connect it in <em>Settings</em>, the app reads, once a day, your
+      shoes and their kilometres, with read-only permission (<code>read,profile:read_all</code>). Its token is saved
+      on your computer (<code>~/.tridata/strava-token.json</code>, readable only by your user). It never writes to
+      Strava. Importing your old activities from Strava's export zip reads that file on your computer and does not
+      call Strava.</li>
     <li><strong>AI assistants:</strong> TriData itself does not call any AI service. If you connect an AI assistant
       you run yourself (for example Claude Code) to TriData's local MCP server, what that assistant reads is sent to
       its provider under your own account and terms. Nothing read from Google is part of what TriData exposes

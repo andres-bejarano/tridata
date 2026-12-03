@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Leaked secrets (gitleaks, whole git history plus uncommitted changes) and
+# Leaked secrets (gitleaks, whole git history plus uncommitted changes and untracked files) and
 # known-vulnerable dependencies (pip-audit). Same command locally and in
 # GitHub Actions (quality-security.yml, job `security`). The repo is public.
 set -euo pipefail
@@ -23,6 +23,19 @@ echo "== gitleaks (staged changes)"
 gitleaks git --redact --verbose --no-banner --staged .
 echo "== gitleaks (unstaged changes)"
 gitleaks git --redact --verbose --no-banner --pre-commit .
+# Unit 139: new files that were never `git add`ed are in no commit and in no diff, so the three passes above miss
+# them. Copy the untracked, not-ignored regular files (never a symlink: nothing outside the repo is read) to a
+# scratch dir and scan that with `gitleaks dir`. Ignored paths (.env, tokens, exports) stay out on purpose.
+echo "== gitleaks (untracked files)"
+nuevos="$(mktemp -d)"
+trap 'rm -rf "$nuevos"' EXIT
+while IFS= read -r -d '' fichero; do
+  if [[ -f "$fichero" && ! -L "$fichero" ]]; then
+    mkdir -p "$nuevos/$(dirname "$fichero")"
+    cp -p "$fichero" "$nuevos/$fichero"
+  fi
+done < <(git ls-files -z --others --exclude-standard)
+gitleaks dir --redact --verbose --no-banner "$nuevos"
 
 # PYSEC-2026-3467: garminconnect <= 0.3.4 writes its token store world-readable;
 #   no fixed release on PyPI yet, mitigated by GarminClient._restrict_token_store.
@@ -37,6 +50,16 @@ gitleaks git --redact --verbose --no-banner --pre-commit .
 #   exposed), same path and same block as CVE-2026-114603: only mcp's extract() on the `_meta` of a request to
 #   `tridata-mcp`, over stdio from a local, trusted client; `tridata web` does not use it. garth 0.8.0 (the last
 #   on PyPI, 2026-11-27) still needs logfire < 5. Drop the ignore once opentelemetry-api >= 1.45.2 can be installed.
+# Unit 139: tridata itself is not on PyPI, so pip-audit lists it in its "Skip Reason" table on every pass
+#   («Dependency not found on PyPI…: tridata», or «marked as editable»). Only that row is dropped (and the table's
+#   header when it was the only row); any other skipped package, vulnerability or warning is printed as it comes.
 echo "== pip-audit"
 python -m pip_audit --skip-editable --ignore-vuln PYSEC-2026-3467 --ignore-vuln PYSEC-2026-3447 \
-  --ignore-vuln CVE-2026-114603 --ignore-vuln CVE-2026-126360
+  --ignore-vuln CVE-2026-114603 --ignore-vuln CVE-2026-126360 \
+  | awk '
+      /^Name +Skip Reason *$/ { tabla = 1; cabecera = $0; raya = ""; next }
+      tabla && raya == "" && /^-+ +-+ *$/ { raya = $0; next }
+      tabla && $1 == "tridata" { next }
+      tabla && NF > 0 { if (cabecera != "") { print cabecera; print raya; cabecera = "" } print; next }
+      { tabla = 0; cabecera = ""; print }
+    '

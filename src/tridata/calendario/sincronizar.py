@@ -96,21 +96,10 @@ def _sin_pulso(texto: str) -> str:
 
 
 def duracion(bloques: list[str]) -> timedelta:
-    """Unit 076: how long the blocks of a session last, read as the watch reads them (`plan.reloj`): the time of each
-    one, a distance at its pace, the repetitions with their recoveries. One hour if there are none or a block says no
-    duration (one it cannot read, a distance without a pace), C-270."""
-    total = 0.0
-    for texto in bloques:
-        try:
-            bloque = reloj._bloque(str(texto))
-        except reloj.NoTraducible:
-            return UNA_HORA
-        vuelta = reloj._segundos(bloque.cuanto, bloque.ritmo)
-        recuperacion = reloj._segundos(bloque.recuperacion, bloque.ritmo_rec) if bloque.recuperacion else None
-        if vuelta <= 0 or recuperacion == 0:
-            return UNA_HORA
-        total += (bloque.veces or 1) * (vuelta + (recuperacion or 0))
-    return timedelta(seconds=round(total)) if total > 0 else UNA_HORA
+    """Unit 076: how long the blocks of a session last, read as the watch reads them (`plan.reloj.duracion`, unit 139).
+    One hour if there are none or a block says no duration (one it cannot read, a distance without a pace), C-270."""
+    segundos = reloj.duracion(bloques)
+    return timedelta(seconds=segundos) if segundos is not None else UNA_HORA
 
 
 def cuerpo_del_evento(sesion_id: str, sesion: dict[str, Any], zona: str | None = None) -> dict[str, Any]:

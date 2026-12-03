@@ -30,7 +30,7 @@ import logging
 import os
 import re
 import struct
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from typing import Any
@@ -302,6 +302,24 @@ def _segundos(cuanto: _Cuanto, ritmo: tuple[int, int] | None) -> float:
     if cuanto.fin == "time":
         return cuanto.valor
     return cuanto.valor / 1000 * (sum(ritmo) / 2) if ritmo else 0
+
+
+def duracion(bloques: Sequence[str]) -> int | None:
+    """Unit 139 (moved from `calendario.sincronizar`, unit 076): the seconds the blocks of a session last, read as the
+    watch reads them — the time of each one, a distance at its pace, the repetitions with their recoveries. None when
+    they say no duration: no blocks, a block it cannot read, or one without time (a distance without pace), C-270."""
+    total = 0.0
+    for texto in bloques:
+        try:
+            bloque = _bloque(str(texto))
+        except NoTraducible:
+            return None
+        vuelta = _segundos(bloque.cuanto, bloque.ritmo)
+        recuperacion = _segundos(bloque.recuperacion, bloque.ritmo_rec) if bloque.recuperacion else None
+        if vuelta <= 0 or recuperacion == 0:
+            return None
+        total += (bloque.veces or 1) * (vuelta + (recuperacion or 0))
+    return round(total) if total > 0 else None
 
 
 def a_garmin(sesion: Mapping[str, Any]) -> dict[str, Any]:
@@ -597,5 +615,5 @@ def mandar(sesion: Mapping[str, Any], conectar: Callable[[], Any],
     return workout_id, schedule_id
 
 
-__all__ = ["GarminNoLlega", "NoTraducible", "SinCredenciales", "a_garmin", "cliente_garmin", "de_garmin", "fit_local",
-           "lineas", "mandar", "quitar"]
+__all__ = ["GarminNoLlega", "NoTraducible", "SinCredenciales", "a_garmin", "cliente_garmin", "de_garmin", "duracion",
+           "fit_local", "lineas", "mandar", "quitar"]

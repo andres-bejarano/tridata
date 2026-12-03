@@ -310,6 +310,8 @@ def datos_variante(datos: dict) -> dict:
     """Unit 112 (R6): the name, the kcal/100 g (required, finite, from 0 to 900) and the macros per 100 g (all three
     or none) of a variant. `ErrorDatos` if malformed, `ValueError` with the words for the athlete otherwise."""
     nombre = _texto(datos, "nombre", obligatorio=True)
+    if nombre is not None and SEPARADOR_VARIANTE.strip() in nombre:  # unit 147: «·» splits «Receta · variante»
+        raise ValueError("el nombre de la variante no puede llevar «·»: es lo que separa la receta de la variante")
     try:
         kcal = _numero(datos, "kcal_100g", "las kcal/100 g")
         valores = {k: _numero(datos, k, f"{nombre}: {k}") for k in MACROS_FIJO}

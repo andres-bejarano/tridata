@@ -42,7 +42,8 @@
 // for that day (POST /api/dia/AAAA-MM-DD/hora). «Sin sección» has no hour.
 // Unit 112 (R-343, S-116, C-436, C-437): a food marked as dessert stays in its section, under a «Postre» part at the
 // end of it (its kcal add up in the section as always); the change card has the box «Postre», which saves only that
-// (POST /api/alimento/N/postre) and closes the card. Dragging a dessert to another section keeps the mark there.
+// (POST /api/alimento/N/postre) and closes the card. Dragging a dessert to another section keeps the mark there;
+// unit 147: dropping a food on the «Postre» header of a section moves it there and marks it as dessert.
 // Unit 122 (REC-62, R-377..R-381): «Objetivo del día» with two bars, the day's and «Ahora, sin suponer» (the objective
 // with only what is done, `barra.real` of /api/dia), with no paragraph and no other levels under them; tapping them
 // opens the sheet, which reads top to bottom (the expenditure as a sum, the objective, the planned training, the levels
@@ -605,7 +606,7 @@ function empezarArrastre(evento, a, fila, asa) {
   Object.assign(fantasma.style, { left: `${caja.left}px`, top: `${caja.top}px`, width: `${caja.width}px` });
   $("lista-dia").append(fantasma);
   fila.classList.add("arrastrada");
-  arrastre = { a, fila, asa, fantasma, destino: null, dy: evento.clientY - caja.top, puntero: evento.pointerId };
+  arrastre = { a, fila, asa, fantasma, destino: null, postre: false, dy: evento.clientY - caja.top, puntero: evento.pointerId };
   try { asa.setPointerCapture(evento.pointerId); } catch { /* a synthetic pointer cannot be captured */ }
   document.addEventListener("pointermove", moverArrastre);
   document.addEventListener("pointerup", soltarArrastre);
@@ -628,6 +629,7 @@ function marcarDestino(x, y) {
   const debajo = document.elementFromPoint(x, y);
   const nodo = debajo ? debajo.closest("#lista-dia [data-seccion]") : null;
   const destino = nodo ? nodo.dataset.seccion : null;
+  arrastre.postre = Boolean(nodo && nodo.classList.contains("postre-cab")); // unit 147: dropped on «Postre»
   if (destino === arrastre.destino) return;
   arrastre.destino = destino;
   for (const viejo of $("lista-dia").querySelectorAll(".destino")) viejo.classList.remove("destino");
@@ -658,15 +660,26 @@ function cancelarArrastre(evento) {
 async function soltarArrastre(evento) {
   if (!arrastre || evento.pointerId !== arrastre.puntero) return;
   marcarDestino(evento.clientX, evento.clientY);
-  const { a, destino } = terminarArrastre();
-  if (destino === null || destino === (a.seccion ?? "")) return;
-  const { ok, datos } = await api(`/api/alimento/${a.id}/seccion`, { seccion: destino === "" ? null : destino });
-  if (!ok) {
-    mensaje(`No se ha podido mover: ${a.nombre}. ${datos.error ?? ""}`.trim(), "error");
-    return;
+  const { a, destino, postre } = terminarArrastre();
+  if (destino === null) return;
+  const marcar = postre && !a.postre; // unit 147 (R-343): on «Postre» it is marked as dessert there
+  if (destino === (a.seccion ?? "") && !marcar) return;
+  let dia = null;
+  if (destino !== (a.seccion ?? "")) {
+    const { ok, datos } = await api(`/api/alimento/${a.id}/seccion`, { seccion: destino === "" ? null : destino });
+    if (!ok) {
+      mensaje(`No se ha podido mover: ${a.nombre}. ${datos.error ?? ""}`.trim(), "error");
+      return;
+    }
+    dia = datos.dia;
+  }
+  if (marcar) {
+    const { ok, datos } = await api(`/api/alimento/${a.id}/postre`, { postre: true });
+    if (!ok) mensaje(`No se ha podido marcar de postre: ${a.nombre}. ${datos.error ?? ""}`.trim(), "error");
+    else dia = datos.dia;
   }
   seccionesAbiertas.add(destino); // unit 122: it lands in sight
-  if (datos.dia.fecha === diaVisto) pintarDia(datos.dia);
+  if (dia && dia.fecha === diaVisto) pintarDia(dia);
 }
 
 // «Con lo planeado te quedarían …» for the level being looked at; only with something planned that counts.

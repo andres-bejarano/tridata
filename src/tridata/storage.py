@@ -105,6 +105,11 @@ CREATE TABLE IF NOT EXISTS activity_lap_sync_state (
     lap_count INTEGER NOT NULL,
     synced_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS multisport_children_state (
+    activity_id TEXT PRIMARY KEY,
+    child_count INTEGER NOT NULL,
+    synced_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS activity_weather (
     activity_id TEXT PRIMARY KEY,
     temp_c REAL,
@@ -465,6 +470,18 @@ class DataStore:
             rows = conn.execute(
                 "SELECT activity_id FROM activity_lap_sync_state"
             ).fetchall()
+        return {r[0] for r in rows}
+
+    def marcar_hijas_traidas(self, parent_id: str, n: int) -> None:
+        """Bug 149 (R5): the legs of the multisport `parent_id` were brought (`n` of them); never asked again."""
+        with self._connect() as conn:
+            conn.execute("INSERT OR REPLACE INTO multisport_children_state (activity_id, child_count, synced_at) "
+                         "VALUES (?, ?, ?)", (parent_id, n, datetime.now(timezone.utc).isoformat()))
+
+    def multideporte_con_hijas(self) -> set[str]:
+        """Bug 149 (R5): IDs of the multisport parents whose legs were already brought."""
+        with self._connect() as conn:
+            rows = conn.execute("SELECT activity_id FROM multisport_children_state").fetchall()
         return {r[0] for r in rows}
 
     def activity_ids_with_laps(self) -> set[str]:

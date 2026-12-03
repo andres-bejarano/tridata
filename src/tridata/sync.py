@@ -74,6 +74,10 @@ SWIMMING_TYPES = (
 )
 GYM_TYPES = ("strength_training",)
 ALL_SPORT_TYPES = RUNNING_TYPES + CYCLING_TYPES + SWIMMING_TYPES + GYM_TYPES
+# Bug 149: a multisport (a triathlon) is a parent whose legs Garmin gives apart; the parent stays out of
+# `ALL_SPORT_TYPES` (its legs count), and the transitions between legs are kept but are not a sport.
+MULTISPORT_TYPES = ("multi_sport", "triathlon")
+TRANSITION_TYPES = ("transition_v2", "transition")
 # Unit 094 (R-246): the sessions whose detail second by second is asked: run, ride, open water and walks; never the
 # pool nor strength. Up to 20 per pass (S-86, G-63); the copy before the refill looks at sessions older than 2 days.
 DETALLE_TYPES = RUNNING_TYPES + CYCLING_TYPES + ("open_water_swimming", "hiking", "walking")
@@ -251,6 +255,8 @@ class SyncService:
             self._store.save_activities(activities)
             logger.info("Synced %d activities (%s to %s)", len(activities), start, end)
         self.rellenar_horas(until)
+        if callable(getattr(self._client, "get_multisport_children", None)):
+            self.sync_multideporte()
 
         for day in self._days_to_check("daily_stats", "stat_date", since, until, revalidate_days):
             stats = self._client.get_daily_stats(day)
@@ -353,7 +359,35 @@ class SyncService:
         logger.info("Start time filled for %d of %d activities", rellenas, len(sin_hora))
         return rellenas
 
-    _LAP_TYPES = RUNNING_TYPES + CYCLING_TYPES + SWIMMING_TYPES
+    def sync_multideporte(self) -> int:
+        """Bug 149 (R1, R5, R6): the legs of every multisport saved whose legs were never brought — new ones and the
+        ones saved before — are asked to Garmin and saved as normal activities, ONCE (`multideporte_con_hijas`). A
+        parent whose legs all come is marked; without `childIds`, or with a leg failing, nothing of it is saved and
+        the next pass tries again. A 429 or a session failure stops asking (the rest waits for another pass); never
+        goes up: the sync goes on. Returns how many parents got their legs."""
+        hechos = self._store.multideporte_con_hijas()
+        pendientes = [p for p in self._store.get_activity_ids_by_type(MULTISPORT_TYPES) if p not in hechos]
+        traidos = 0
+        for padre in pendientes:
+            try:
+                hijas = self._client.get_multisport_children(padre)
+            except Exception as exc:  # noqa: BLE001 - R6: the pass goes on; the parent stays as it was
+                if isinstance(exc, (GarminAuthError, GarminRateLimitError)) or _es_429(exc):
+                    logger.info("Garmin limited the requests reading the legs of a multisport; the next pass tries "
+                                "again")
+                    break
+                logger.warning("Legs not fetched for multisport %s (%s)", padre, type(exc).__name__)
+                continue
+            if not hijas:
+                logger.info("Garmin gave no legs for multisport %s; the next pass tries again", padre)
+                continue
+            self._store.save_activities(hijas)
+            self._store.marcar_hijas_traidas(padre, len(hijas))
+            traidos += 1
+            logger.info("Legs synced for multisport %s (%d legs)", padre, len(hijas))
+        return traidos
+
+    _LAP_TYPES = RUNNING_TYPES + CYCLING_TYPES + SWIMMING_TYPES + TRANSITION_TYPES  # bug 149 (R2): every leg
     _WEATHER_TYPES = RUNNING_TYPES + CYCLING_TYPES
 
     def sync_laps(self, limit: int = 20) -> int:

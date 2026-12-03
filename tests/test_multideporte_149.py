@@ -1,0 +1,273 @@
+"""Bug 149: a triathlon (Garmin's `multi_sport`) did not reach the history nor the load, and brought no legs.
+
+The double of Garmin answers with the REAL shape of `get_activity` for a multisport parent and its children
+(`metadataDTO.childIds`, `childActivityTypes`, `summaryDTO` per child, `metadataDTO.parentId`) and of
+`get_activity_splits` per child; every value is invented. The database is a real SQLite in a temporary folder.
+No network: the client never logs in (the `api` is the double).
+"""
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+
+import pytest
+from garminconnect import GarminConnectTooManyRequestsError
+
+from tridata.conversaciones.contexto import _entreno
+from tridata.fitness import _de_la_carrera
+from tridata.garmin_client import GarminClient
+from tridata.mcp_server import list_activities
+from tridata.metrics import daily_tss, trimp_for_activity
+from tridata.plan.semanas import _de_garmin
+from tridata.storage import DataStore
+from tridata.sync import ALL_SPORT_TYPES, SyncService
+
+DIA = date(2026, 6, 28)
+PADRE = 900000100
+# (id, type, start, duration s, distance m, avg HR, max HR, kcal, laps) — invented
+HIJAS = (
+    (900000001, "open_water_swimming", "09:30:17", 1500.0, 1300.0, 130.0, 150.0, 350.0, 3),
+    (900000002, "transition_v2", "09:55:17", 240.0, 480.0, 135.0, 145.0, 30.0, 1),
+    (900000003, "cycling", "09:59:17", 5000.0, 39000.0, 158.0, 175.0, 1200.0, 4),
+    (900000004, "transition_v2", "11:22:37", 120.0, 250.0, 140.0, 150.0, 15.0, 1),
+    (900000005, "running", "11:24:37", 2400.0, 9800.0, 172.0, 185.0, 600.0, 5),
+)
+DEPORTES = {"open_water_swimming", "cycling", "running"}
+DURACION_PADRE = sum(h[3] for h in HIJAS)
+DISTANCIA_PADRE = sum(h[4] for h in HIJAS)
+
+
+def _listado_padre() -> dict[str, Any]:
+    """The parent as the list of the day gives it (`get_activities_by_date`): no `childIds`, no HR."""
+    return {"activityId": PADRE, "activityName": "Triatlón inventado", "activityType": {"typeKey": "multi_sport"},
+            "startTimeLocal": f"{DIA.isoformat()} 09:30:17", "duration": DURACION_PADRE,
+            "distance": DISTANCIA_PADRE, "averageHR": None, "maxHR": 185.0, "calories": 2195.0,
+            "eventType": {"typeKey": "race"}}
+
+
+def _detalle_padre(con_hijas: bool = True) -> dict[str, Any]:
+    meta: dict[str, Any] = {"parentId": None}
+    if con_hijas:
+        meta["childIds"] = [h[0] for h in HIJAS]
+        meta["childActivityTypes"] = [h[1] for h in HIJAS]
+    return {"activityId": PADRE, "activityName": "Triatlón inventado", "activityTypeDTO": {"typeKey": "multi_sport"},
+            "isMultiSportParent": None, "metadataDTO": meta, "locationName": "Inventada",
+            "summaryDTO": {"startTimeLocal": f"{DIA.isoformat()}T09:30:17.0", "duration": DURACION_PADRE,
+                           "distance": DISTANCIA_PADRE, "averageHR": None, "maxHR": 185.0}}
+
+
+def _detalle_hija(hija: tuple) -> dict[str, Any]:
+    aid, tipo, hora, dur, dist, fc, fcmax, kcal, _ = hija
+    return {"activityId": aid, "activityName": f"Tramo {tipo}", "activityTypeDTO": {"typeKey": tipo},
+            "isMultiSportParent": None, "metadataDTO": {"parentId": PADRE, "childIds": None},
+            "summaryDTO": {"startTimeLocal": f"{DIA.isoformat()}T{hora}.0", "duration": dur, "movingDuration": dur,
+                           "distance": dist, "averageHR": fc, "maxHR": fcmax, "calories": kcal,
+                           "averageSpeed": dist / dur, "elevationGain": 10.0, "elevationLoss": 9.0}}
+
+
+def _vueltas(hija: tuple) -> dict[str, Any]:
+    aid, _, _, dur, dist, fc, fcmax, _, n = hija
+    return {"activityId": aid, "lapDTOs": [
+        {"lapIndex": i, "distance": dist / n, "duration": dur / n, "averageSpeed": dist / dur,
+         "averageHR": fc + i - 1, "maxHR": fcmax} for i in range(1, n + 1)]}
+
+
+class ApiDoble:
+    """What `garminconnect.Garmin` answers, with the real shape. `fallos` maps an id to the exception its
+    `get_activity` raises; `sin_hijas` gives the parent without `childIds`."""
+
+    def __init__(self, fallos: dict[int, BaseException] | None = None, sin_hijas: bool = False) -> None:
+        self.fallos = dict(fallos or {})
+        self.sin_hijas = sin_hijas
+        self.pedidas: list[int] = []
+
+    def get_activities_by_date(self, start: str, end: str) -> list[dict[str, Any]]:
+        return [_listado_padre()] if start <= DIA.isoformat() <= end else []
+
+    def get_activity(self, activity_id: int | str) -> dict[str, Any]:
+        aid = int(activity_id)
+        self.pedidas.append(aid)
+        if aid in self.fallos:
+            raise self.fallos[aid]
+        if aid == PADRE:
+            return _detalle_padre(con_hijas=not self.sin_hijas)
+        return _detalle_hija(next(h for h in HIJAS if h[0] == aid))
+
+    def get_activity_splits(self, activity_id: int | str) -> dict[str, Any]:
+        return _vueltas(next(h for h in HIJAS if h[0] == int(activity_id)))
+
+
+class ClienteDoble(GarminClient):
+    """The real `GarminClient` over `ApiDoble`: never logs in, and the daily metrics of the pass give nothing."""
+
+    def __init__(self, api: ApiDoble) -> None:  # noqa: D107 - no credentials, no token folder
+        self._api = api  # type: ignore[assignment]
+
+    def login(self) -> None:
+        return None
+
+    def get_daily_stats(self, day): return None  # noqa: E704
+    def get_sleep(self, day): return None  # noqa: E704
+    def get_hrv(self, day): return None  # noqa: E704
+    def get_vo2max(self, day): return None  # noqa: E704
+    def get_training_readiness(self, day): return None  # noqa: E704
+    def get_training_status(self, day): return None  # noqa: E704
+    def get_body_battery(self, day): return None  # noqa: E704
+    def get_spo2(self, day): return None  # noqa: E704
+    def get_respiration(self, day): return None  # noqa: E704
+    def get_floors(self, day): return None  # noqa: E704
+    def get_intensity_minutes(self, day): return None  # noqa: E704
+    def get_hydration(self, day): return None  # noqa: E704
+    def get_personal_records(self): return []  # noqa: E704
+    def get_race_predictions(self): return None  # noqa: E704
+    def entrenos_programados(self, desde, hasta): return []  # noqa: E704
+
+
+@pytest.fixture
+def store(tmp_path) -> DataStore:
+    return DataStore(tmp_path / "data.sqlite3")
+
+
+def _pasada(store: DataStore, api: ApiDoble) -> SyncService:
+    servicio = SyncService(ClienteDoble(api), store)
+    servicio.sync(since=DIA, until=DIA, revalidate_days=0)
+    return servicio
+
+
+def _del_dia(store: DataStore) -> dict[str, dict]:
+    return {a["activity_id"]: a for a in store.activities_between(DIA, DIA)}
+
+
+# -- R1 (portante): the children are asked and saved as normal activities -------------------------------------------
+
+def test_r1_las_hijas_se_guardan_como_actividades_normales(store):
+    _pasada(store, ApiDoble())
+
+    guardadas = _del_dia(store)
+    assert str(PADRE) in guardadas  # the parent stays
+    for aid, tipo, hora, dur, dist, fc, _, kcal, _ in HIJAS:
+        hija = guardadas.get(str(aid))
+        assert hija is not None, f"la hija {aid} ({tipo}) no se guardó"
+        assert hija["activity_type"] == tipo
+        assert hija["avg_hr"] == fc
+        assert hija["calories"] == kcal
+        assert hija["duration_seconds"] == dur
+        assert hija["distance_meters"] == dist
+        assert hija["start_time_local"] == f"{DIA.isoformat()} {hora}"
+        assert hija["activity_date"] == DIA.isoformat()
+        assert hija["parent_activity_id"] == str(PADRE)
+
+
+def test_r1_las_hijas_salen_en_list_activities_y_en_el_contexto(store):
+    _pasada(store, ApiDoble())
+
+    texto = list_activities(store, DIA.isoformat(), DIA.isoformat())
+    for aid, tipo, *_ in HIJAS:
+        assert (f"id {aid}" in texto) == (tipo in DEPORTES), tipo
+    assert f"id {PADRE}" not in texto  # the parent stays out of the lists, as before
+    assert "(3)" in texto
+    for sport, aid in (("swimming", 900000001), ("cycling", 900000003), ("running", 900000005)):
+        assert f"id {aid}" in list_activities(store, DIA.isoformat(), DIA.isoformat(), sport=sport)
+
+    # the context of the team reads the trainings of each day from `activities_between` (`_entreno`)
+    deportes = {_entreno(store, a)["id"]: _entreno(store, a)["deporte"] for a in store.activities_between(DIA, DIA)}
+    assert deportes.get(str(900000001)) == "Natación"
+    assert deportes.get(str(900000003)) == "Bici"
+    assert deportes.get(str(900000005)) == "Carrera"
+
+
+# -- R2: the laps of each child, as those of any activity -----------------------------------------------------------
+
+def test_r2_las_vueltas_de_cada_hija_se_traen(store):
+    servicio = _pasada(store, ApiDoble())
+    servicio.sync_laps(limit=20)
+
+    for aid, _, _, _, _, _, _, _, n in HIJAS:
+        assert len(store.get_laps(str(aid))) == n
+    assert store.get_laps(str(PADRE)) == []  # the parent asks for none, as before
+
+
+# -- R3: nothing counts twice; the load of the day takes swim, bike and run with their HR ----------------------------
+
+def test_r3_la_carga_del_dia_suma_natacion_bici_y_carrera(store):
+    _pasada(store, ApiDoble())
+
+    leidas = store.get_activities_with_laps(ALL_SPORT_TYPES)
+    ids = {a["activity_id"] for a in leidas}
+    assert str(PADRE) not in ids  # the parent stays out of the totals and the load
+    assert {str(h[0]) for h in HIJAS if h[1] == "transition_v2"}.isdisjoint(ids)  # transitions are not a sport
+    assert {str(h[0]) for h in HIJAS if h[1] in DEPORTES} == ids
+
+    esperada = sum(trimp_for_activity(a, a["laps"]) for a in leidas)
+    carga = daily_tss(leidas)
+    assert esperada > 0
+    assert carga[DIA] == pytest.approx(esperada)
+
+
+def test_r3_las_transiciones_se_guardan(store):
+    _pasada(store, ApiDoble())
+    transiciones = [a for a in store.activities_between(DIA, DIA) if a["activity_type"] == "transition_v2"]
+    assert len(transiciones) == 2
+
+
+# -- R4: the result of a triathlon of the plan still takes the parent ------------------------------------------------
+
+def test_r4_el_resultado_de_la_carrera_sigue_tomando_el_padre(store):
+    _pasada(store, ApiDoble())
+    del_dia = store.activities_between(DIA, DIA)
+
+    resultado = _de_garmin("Triatlón de Donostia", del_dia)
+    assert resultado is not None
+    assert resultado["km"] == round(DISTANCIA_PADRE / 1000, 1)
+    assert [a["activity_id"] for a in _de_la_carrera("Triatlón de Donostia", del_dia)] == [str(PADRE)]
+
+
+# -- R5: the parents already saved get their children once, never duplicated; a 429 waits for another pass --------
+
+def test_r5_un_padre_ya_guardado_recibe_sus_hijas_una_sola_vez(store):
+    api = ApiDoble()
+    # the parent already in the database (saved before the fix): the next pass brings its children
+    store.save_activities(ClienteDoble(api).get_activities(DIA, DIA))
+    servicio = SyncService(ClienteDoble(api), store)
+
+    servicio.sync(since=DIA, until=DIA, revalidate_days=0)
+    assert len(store.activities_between(DIA, DIA)) == 1 + len(HIJAS)
+    pedidas = len(api.pedidas)
+    assert api.pedidas.count(PADRE) == 1
+
+    servicio.sync(since=DIA, until=DIA, revalidate_days=1)
+    servicio.sync(since=DIA, until=DIA, revalidate_days=0)
+    assert len(api.pedidas) == pedidas  # not asked again on every pass
+    assert len(store.activities_between(DIA, DIA)) == 1 + len(HIJAS)  # nor duplicated
+
+
+def test_r5_un_429_deja_el_padre_para_otra_pasada(store):
+    api = ApiDoble(fallos={PADRE: GarminConnectTooManyRequestsError("429 Too Many Requests")})
+    _pasada(store, api)  # the pass ends: no exception goes up
+    assert set(_del_dia(store)) == {str(PADRE)}
+
+    api.fallos.clear()
+    _pasada(store, api)
+    assert len(_del_dia(store)) == 1 + len(HIJAS)
+
+
+# -- R6: without childIds, or a child failing, the pass goes on and the parent stays as today; retried next time ----
+
+def test_r6_sin_childids_el_padre_queda_como_hoy_y_se_reintenta(store):
+    api = ApiDoble(sin_hijas=True)
+    _pasada(store, api)
+    assert set(_del_dia(store)) == {str(PADRE)}
+
+    api.sin_hijas = False
+    _pasada(store, api)
+    assert len(_del_dia(store)) == 1 + len(HIJAS)
+
+
+def test_r6_si_falla_una_hija_no_se_guarda_ninguna_y_se_reintenta(store):
+    api = ApiDoble(fallos={900000003: RuntimeError("Garmin Connect answered 500")})
+    _pasada(store, api)
+    assert set(_del_dia(store)) == {str(PADRE)}
+
+    api.fallos.clear()
+    _pasada(store, api)
+    assert len(_del_dia(store)) == 1 + len(HIJAS)

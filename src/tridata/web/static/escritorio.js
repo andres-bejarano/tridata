@@ -2,8 +2,10 @@
 // the HR in colour (GET /api/escritorio/sesiones), one session to the bottom (GET /api/escritorio/sesion/{id}) in
 // three strips that move together (`escritorio-grafica.js`), the stretch chosen with the mouse
 // (GET /api/escritorio/sesion/{id}/tramo), its laps and the blocks of the plan. Read only: nothing here writes.
+// Unit 141 (R-454, R-455): over the strips the small view with the zoom window and the buttons from rep to rep; the
+// table of repetitions and its short reading. The page (`escritorio.html`) is the 140's: these parts are built here.
 
-import { coma, crearGrafica, hms, marcaTiempo, mmss } from "./escritorio-grafica.js";
+import { coma, crearGrafica, crearVista, hms, marcaTiempo, mmss } from "./escritorio-grafica.js";
 
 const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
@@ -13,8 +15,10 @@ const SIN_DERIVA = "—";
 const estado = {
   deporte: "correr", dias: 91, soloDeriva: false, sesiones: [], elegida: null, datos: null,
   eje: "tiempo", franjas: new Set(["pulso", "ritmo", "altura", "potencia"]), vueltas: "reloj", grafica: null,
-  peticion: 0, peticionTramo: 0,
+  peticion: 0, peticionTramo: 0, vista: null, ventana: null,
 };
+const ANTES_S = 30; // a rep is shown with 30 s before it and 60 s after it
+const DESPUES_S = 60;
 
 const $ = (selector, raiz = document) => raiz.querySelector(selector);
 
@@ -131,6 +135,10 @@ function vaciarSesion() {
   $("#tramo").replaceChildren();
   $("#vueltas tbody").replaceChildren();
   $("#bloques").hidden = true;
+  estado.vista?.destruir();
+  estado.vista = null;
+  $("#vista").hidden = true;
+  $("#repeticiones").hidden = true;
 }
 
 async function abrir(id) {
@@ -187,10 +195,22 @@ function pintarSesion() {
 
   estado.grafica?.destruir();
   estado.grafica = null;
+  estado.vista?.destruir();
+  estado.vista = null;
+  estado.ventana = null;
   const aviso = $(".aviso-serie", sesion);
+  $("#vista").hidden = !d.serie;
   if (d.serie) {
     aviso.hidden = true;
-    estado.grafica = crearGrafica($("#grafica"), d, { eje: estado.eje, franjas: estado.franjas, alTramo: elegirTramo });
+    const id = d.actividad_id;
+    estado.vista = crearVista($("#vista .vista-grafica"), d, {
+      alMover: (desde, hasta) => estado.grafica?.ponerVentana(desde, hasta),
+    });
+    estado.grafica = crearGrafica($("#grafica"), d, {
+      eje: estado.eje, franjas: estado.franjas, alTramo: elegirTramo, alVentana: alVentana,
+      pedirSerie: (desde, hasta) => pedir(`/api/escritorio/sesion/${encodeURIComponent(id)}?desde=${desde}&hasta=${hasta}`)
+        .then((r) => (id === estado.elegida ? r.serie : null)),
+    });
     for (const caja of sesion.querySelectorAll(".franjas-elegir input")) {
       caja.closest("label").hidden = !estado.grafica.disponibles.has(caja.dataset.franja);
       caja.checked = estado.franjas.has(caja.dataset.franja);
@@ -202,6 +222,139 @@ function pintarSesion() {
   pintarTramo(null);
   pintarVueltas();
   pintarBloques();
+  pintarRepeticiones();
+}
+
+// -- the window and the reps (unit 141, R-454, R-455) ---------------------------------------------------------------
+
+function montar() {
+  // the small view goes over the strips and the table under the session's card (the page is the 140's)
+  const vista = nuevo("div", "vista");
+  vista.id = "vista";
+  vista.hidden = true;
+  const cabeza = nuevo("div", "vista-cabecera");
+  const titulo = nuevo("p", "vista-titulo");
+  titulo.append(nuevo("b", null, "Toda la sesión"),
+                document.createTextNode(" · arrastra la ventana azul para moverte, o tira de sus bordes para acercar"));
+  const botones = nuevo("div", "reps-botones");
+  botones.setAttribute("role", "group");
+  botones.setAttribute("aria-label", "Repeticiones");
+  const anterior = nuevo("button", "conmutador rep-anterior", "‹ Rep anterior");
+  const actual = nuevo("span", "conmutador elegido reps-actual");
+  const siguiente = nuevo("button", "conmutador rep-siguiente", "Rep siguiente ›");
+  const toda = nuevo("button", "conmutador toda", "⟲ Toda");
+  for (const b of [anterior, siguiente, toda]) b.type = "button";
+  const reps = nuevo("div", "reps-solo");
+  reps.append(anterior, actual, siguiente);
+  botones.append(reps, toda);
+  cabeza.append(titulo, botones);
+  vista.append(cabeza, nuevo("div", "vista-grafica"), nuevo("p", "resolucion"));
+  $("#grafica").before(vista);
+  anterior.addEventListener("click", () => irA(Number(anterior.dataset.rep)));
+  siguiente.addEventListener("click", () => irA(Number(siguiente.dataset.rep)));
+  toda.addEventListener("click", () => {
+    const fin = estado.datos?.ventana?.fin;
+    if (fin) estado.grafica?.ponerVentana(0, fin);
+  });
+
+  const tabla = nuevo("section", "tarjeta");
+  tabla.id = "repeticiones";
+  tabla.hidden = true;
+  const titulo2 = nuevo("div", "titulo-tarjeta");
+  titulo2.append(nuevo("h3", null, "Repeticiones"));
+  const t = nuevo("table");
+  const tr = nuevo("tr");
+  for (const [texto, clase] of [["Rep"], ["Ritmo", "cabeza-ritmo-rep"], ["FC media"], ["FC máx"], ["Baja en 1′"]]) {
+    tr.append(nuevo("th", clase || null, texto));
+  }
+  const thead = nuevo("thead");
+  thead.append(tr);
+  t.append(thead, nuevo("tbody"));
+  tabla.append(titulo2, t, nuevo("p", "lectura-reps"));
+  $(".sesion-principal").after(tabla);
+}
+
+const repsDe = () => estado.datos?.repeticiones || [];
+
+function irA(i) {
+  const r = repsDe()[i];
+  const fin = estado.datos?.ventana?.fin;
+  if (!r || !fin) return;
+  estado.grafica?.ponerVentana(Math.max(0, r.inicio_s - ANTES_S), Math.min(fin, r.fin_s + DESPUES_S));
+}
+
+function alVentana(desde, hasta, resolucion) {
+  estado.ventana = [desde, hasta];
+  estado.vista?.ponerVentana(desde, hasta);
+  $("#vista .resolucion").textContent = resolucion == null ? ""
+    : resolucion === 1 ? "Zoom: 1 punto por segundo" : `Zoom: 1 punto cada ${resolucion} s`;
+  marcarReps();
+}
+
+function cubiertas() {
+  // the reps whose middle is in the window
+  const [d, h] = estado.ventana || [0, Infinity];
+  return repsDe().map((r, i) => [r, i]).filter(([r]) => {
+    const c = (r.inicio_s + r.fin_s) / 2;
+    return c >= d && c <= h;
+  }).map(([, i]) => i);
+}
+
+function marcarReps() {
+  const reps = repsDe();
+  const vista = $("#vista");
+  const cub = cubiertas();
+  const anterior = $(".rep-anterior", vista), siguiente = $(".rep-siguiente", vista);
+  let antes, despues;
+  if (cub.length === reps.length) { antes = reps.length - 1; despues = 0; } else if (cub.length) {
+    antes = cub[0] - 1; despues = cub[cub.length - 1] + 1;
+  } else {
+    const [d, h] = estado.ventana || [0, 0];
+    const centro = (d + h) / 2;
+    despues = reps.findIndex((r) => (r.inicio_s + r.fin_s) / 2 > centro);
+    antes = reps.map((r) => (r.inicio_s + r.fin_s) / 2 < centro).lastIndexOf(true);
+  }
+  anterior.dataset.rep = antes;
+  siguiente.dataset.rep = despues;
+  anterior.disabled = !(antes >= 0 && antes < reps.length);
+  siguiente.disabled = !(despues >= 0 && despues < reps.length);
+  $(".reps-actual", vista).textContent = !cub.length ? "Ninguna rep a la vista"
+    : cub.length === 1 ? `Rep ${reps[cub[0]].n}` : `Reps ${reps[cub[0]].n} a ${reps[cub[cub.length - 1]].n}`;
+  const dentro = new Set(cub);
+  document.querySelectorAll("#repeticiones tbody tr").forEach((fila, i) => fila.classList.toggle("en-ventana", dentro.has(i)));
+}
+
+function baja(v) {
+  if (v == null) return "—";
+  return v > 0 ? `−${v}` : v < 0 ? `+${-v}` : "0";
+}
+
+function pintarRepeticiones() {
+  const d = estado.datos;
+  const reps = d.repeticiones || [];
+  $("#vista .reps-solo").hidden = !reps.length;
+  const tabla = $("#repeticiones");
+  tabla.hidden = !reps.length;
+  const bici = d.deporte === "bici";
+  $(".cabeza-ritmo-rep", tabla).textContent = bici ? "Velocidad" : "Ritmo";
+  $("tbody", tabla).replaceChildren(...reps.map((r, i) => {
+    const tr = nuevo("tr");
+    tr.tabIndex = 0;
+    tr.title = "Llevar la ventana a esta repetición";
+    const clase = r.dentro == null ? "" : r.dentro ? " dentro" : " fuera";
+    const texto = bici ? (r.velocidad_kmh != null ? `${coma(r.velocidad_kmh, 1)}` : "—")
+      : (r.ritmo_s_km != null ? mmss(r.ritmo_s_km) : "—");
+    tr.append(nuevo("td", null, String(r.n)), nuevo("td", `ritmo-rep${clase}`, texto),
+              nuevo("td", null, r.pulso_medio ?? "—"), nuevo("td", null, r.pulso_max ?? "—"),
+              nuevo("td", null, baja(r.baja_1min)));
+    tr.addEventListener("click", () => irA(i));
+    tr.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); irA(i); } });
+    return tr;
+  }));
+  const lectura = $(".lectura-reps", tabla);
+  lectura.textContent = d.lectura || "";
+  lectura.hidden = !d.lectura;
+  marcarReps();
 }
 
 // -- the stretch (R4) --------------------------------------------------------------------------------------------
@@ -344,5 +497,6 @@ function escuchar() {
   }
 }
 
+montar();
 escuchar();
 cargarLista();

@@ -241,6 +241,45 @@ i.deriva-rojo { background: var(--rojo); }
 .fidelidad { font-weight: 600; color: var(--acento); }
 .aviso-bloques { color: var(--suave); font-size: 13px; }
 
+/* -- unit 141: the small view with the zoom window, the buttons from rep to rep and the table of repetitions -- */
+.vista { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px 8px; border-radius: 18px;
+  background: var(--hueco); }
+.vista-cabecera { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; }
+.vista-titulo { margin: 0; font-size: 13px; color: var(--suave); }
+.vista-titulo b { color: var(--texto); font-weight: 600; }
+.reps-botones, .reps-solo { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.reps-botones .conmutador { background: var(--tarjeta); }
+.reps-botones .conmutador.elegido { background: var(--acento-fondo); font-weight: 600; cursor: default; }
+.vista-grafica { position: relative; user-select: none; touch-action: none; }
+.vista-grafica svg { display: block; width: 100%; height: auto; }
+.vista-grafica text { font-family: var(--letra); font-size: 10px; fill: var(--suave); }
+.vista-grafica .base-eje { stroke: var(--tenue); stroke-width: 1; }
+.vista-grafica .rep-sombra { fill: var(--naranja); fill-opacity: .2; }
+.vista-grafica .vista-pulso { stroke: var(--curva-pulso); stroke-width: 1.2; fill: none; }
+.vista-grafica .vista-ritmo { stroke: var(--curva-ritmo); stroke-width: 1; fill: none; stroke-opacity: .85; }
+.vista-grafica .ventana { fill: var(--acento); fill-opacity: .08; stroke: var(--acento); stroke-width: 2.5; }
+.vista-grafica .asa { fill: var(--acento); }
+.resolucion { margin: 0; font-size: 12px; color: var(--suave); min-height: 1em; }
+.grafica .caja-plan { fill: var(--verde); fill-opacity: .07; stroke: var(--verde-texto); stroke-width: 1.2;
+  stroke-dasharray: 4 3; }
+.grafica .rep-nombre { font-size: 10px; font-weight: 700; fill: var(--texto-2); }
+
+#repeticiones table { width: 100%; border-collapse: separate; border-spacing: 0 4px; font-size: 14px;
+  font-variant-numeric: tabular-nums; }
+#repeticiones th { text-align: left; color: var(--suave); font-weight: 500; font-size: 12px; padding: 0 10px 2px; }
+#repeticiones td { padding: 8px 10px; border-top: 1px solid var(--linea); }
+#repeticiones tbody tr { cursor: pointer; }
+#repeticiones tbody tr:hover td { background: var(--hueco); }
+#repeticiones tbody tr.en-ventana td { background: var(--acento-fondo); border-top-color: transparent; }
+#repeticiones tbody tr.en-ventana td:first-child { border-radius: 10px 0 0 10px; }
+#repeticiones tbody tr.en-ventana td:last-child { border-radius: 0 10px 10px 0; }
+#repeticiones td:first-child { font-weight: 600; }
+.ritmo-rep { font-weight: 700; }
+.ritmo-rep.dentro { color: var(--verde-texto); }
+.ritmo-rep.fuera { color: var(--naranja-texto); }
+.lectura-reps { margin: 12px 0 0; font-size: 13px; line-height: 1.55; background: var(--hueco); border-radius: 16px;
+  padding: 12px 14px; color: var(--texto-2); }
+
 /* -- narrower: the session under the list; under 900 px the menu goes on top -- */
 @media (max-width: 1279px) {
   .paneles { grid-template-columns: minmax(0, 1fr); }

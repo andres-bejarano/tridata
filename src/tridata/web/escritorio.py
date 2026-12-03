@@ -5,7 +5,8 @@
     GET /api/escritorio/sesiones?dias=&deporte=       the list (`escritorio.sesiones`): dias 14, 42, 91 (default), 182
                                                       or 365; deporte correr (default), bici or todo; 400 otherwise
     GET /api/escritorio/sesion/{id}?desde=&hasta=     one session (`escritorio.sesion`), its series in that window of
-                                                      seconds (all of it without them); 404 if it does not exist
+                                                      seconds (all of it without them); 404 if it does not exist.
+                                                      Unit 141: with its `repeticiones` and `lectura` (R-454, R-455)
     GET /api/escritorio/sesion/{id}/tramo?desde=&hasta=  a stretch (`escritorio.tramo`), both required; 400, 404
 """
 from __future__ import annotations

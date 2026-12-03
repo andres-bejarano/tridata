@@ -3,6 +3,11 @@
 // with ONE axis for all of them. The mouse reads every strip at once (a vertical line and a label), dragging chooses a
 // stretch, the wheel zooms over the mouse and double click shows the whole session again. Units 141-144 reuse
 // `crearGrafica` (and its helpers) for the series with zoom, trends and the prediction.
+//
+// Unit 141 (R-454, R-455): `crearVista` draws the small view of the whole session with the blue window (drag it to
+// move the zoom, pull its edges to narrow or widen it); the strips show only what the window covers and, when it is
+// 20 minutes or less of a reduced series, ask the API for that stretch at 1 point per second (`pedirSerie`). The reps
+// of the session (`datos.repeticiones`) are named under the strips and what the plan asked goes in dotted boxes.
 
 const NS = "http://www.w3.org/2000/svg";
 export const IZQ = 56;
@@ -14,6 +19,9 @@ export const ALTO = { pulso: 170, ritmo: 110, altura: 70, potencia: 80 };
 export const ORDEN = ["pulso", "ritmo", "altura", "potencia"];
 const COLOR_ZONA = ["--z1", "--z2", "--z3", "--z4", "--z5"];
 const PARADO = 0.3; // m/s: under this, stopped (no pace), as `analisis_pulso.PARADO`
+export const DETALLE_S = 1200; // a window of 20 minutes or less: 1 point per second
+const PEDIDO_MAX_S = 1990; // what the API gives at 1 point per second (its `MAX_PUNTOS` is 2.000)
+const MINIMO_VENTANA_S = 60;
 
 // -- small helpers, exported for the pages to come ---------------------------------------------------------------
 
@@ -78,21 +86,27 @@ function buscar(xs, valor) {
  * `crearGrafica(contenedor, datos, opciones)`.
  * datos: the answer of GET /api/escritorio/sesion/{id} (`serie`, `zonas`, `deporte`, `tiene`, `ventana`).
  * opciones: `eje` ("tiempo" | "km"), `franjas` (Set of the strips to show), `alTramo(desde, hasta)` (seconds; null
- * when the stretch is removed).
- * Answers `{ponerEje, ponerFranjas, ponerTramo, disponibles, destruir}`.
+ * when the stretch is removed), `alVentana(desde, hasta, resolucion)` (seconds, each time the window or its detail
+ * changes) and `pedirSerie(desde, hasta)` (a Promise of the `serie` of that stretch, for the detail).
+ * Answers `{ponerEje, ponerFranjas, ponerTramo, ponerVentana, disponibles, destruir}`.
  */
 export function crearGrafica(contenedor, datos, opciones = {}) {
-  const serie = datos.serie;
+  const base = datos.serie;
   const bici = datos.deporte === "bici";
   const fin = datos.ventana.fin;
   const larga = fin >= 3600;
-  const n = serie.t.length;
-  const valor = {
-    pulso: serie.pulso,
-    ritmo: serie.velocidad.map((v) => (v == null || v < PARADO ? null : bici ? v * 3.6 : 1000 / v)),
-    altura: serie.altura,
-    potencia: serie.potencia,
-  };
+  const reps = datos.repeticiones || [];
+  const aValor = (s) => ({
+    pulso: s.pulso,
+    ritmo: s.velocidad.map((v) => (v == null || v < PARADO ? null : bici ? v * 3.6 : 1000 / v)),
+    altura: s.altura,
+    potencia: s.potencia,
+  });
+  // the series drawn: the whole (maybe reduced) or, zoomed in, the stretch at 1 point per second
+  let serie = base, n = base.t.length, valor = aValor(base);
+  const reducida = base.t.length > 1 && fin / base.t.length > 1.05;
+  let detalle = null; // {desde, hasta, serie}
+  let pedido = 0, temporizador = null, emitido = "";
   const disponibles = new Set(ORDEN.filter((f) => {
     if (f === "altura" && !datos.tiene.altura) return false;
     if (f === "potencia" && !datos.tiene.potencia) return false;
@@ -104,11 +118,23 @@ export function crearGrafica(contenedor, datos, opciones = {}) {
     altura: rango(serie.altura, { margen: 0.1, minimo: 10 }),
     potencia: rango(serie.potencia, { pct: true, minimo: 40 }),
   };
-  // the km of each point: only where there is one (a treadmill has none)
-  const conKm = [];
-  for (let i = 0; i < n; i++) if (serie.km[i] != null) conKm.push(i);
-  const kmDe = conKm.map((i) => serie.km[i]);
-  const tDe = conKm.map((i) => serie.t[i]);
+  // the km of each point: only where there is one (a treadmill has none). `kmDe`/`tDe` convert the axis (over the
+  // whole); `conKm`/`kmVista` find the nearest point of the series drawn
+  const baseKm = [];
+  for (let i = 0; i < n; i++) if (base.km[i] != null) baseKm.push(i);
+  const kmDe = baseKm.map((i) => base.km[i]);
+  const tDe = baseKm.map((i) => base.t[i]);
+  let conKm = baseKm, kmVista = kmDe;
+
+  function usar(s) {
+    if (s === serie) return;
+    serie = s;
+    n = s.t.length;
+    valor = aValor(s);
+    conKm = [];
+    for (let i = 0; i < n; i++) if (s.km[i] != null) conKm.push(i);
+    kmVista = conKm.map((i) => s.km[i]);
+  }
 
   let eje = opciones.eje === "km" && datos.tiene.gps ? "km" : "tiempo";
   let franjas = new Set(opciones.franjas ?? ORDEN);
@@ -126,6 +152,47 @@ export function crearGrafica(contenedor, datos, opciones = {}) {
   const tEn = (km) => (kmDe.length ? tDe[buscar(kmDe, km)] : 0);
   const aEje = (t) => (eje === "km" ? kmEn(t) : t);
   const aSegundos = (x) => (eje === "km" ? tEn(x) : x);
+  const enSegundos = () => [Math.round(aSegundos(ventana[0])), Math.round(aSegundos(ventana[1]))];
+
+  function elegirSerie() {
+    // the detail when it covers the window; else the whole, and the detail is asked when the window is short
+    const [sd, sh] = enSegundos();
+    const cubre = detalle && sd >= detalle.desde && sh <= detalle.hasta;
+    usar(cubre ? detalle.serie : base);
+    if (!cubre && reducida && sh - sd <= DETALLE_S && opciones.pedirSerie) {
+      clearTimeout(temporizador);
+      temporizador = setTimeout(() => pedirDetalle(sd, sh), 120);
+    }
+  }
+
+  function pedirDetalle(sd, sh) {
+    // the window with as much around it as still comes at 1 point per second: small moves need no new request
+    const largo = Math.min(PEDIDO_MAX_S, fin);
+    const margen = Math.max(0, Math.floor((largo - (sh - sd)) / 2));
+    const hasta = Math.min(fin, Math.max(0, sd - margen) + largo);
+    const desde = Math.max(0, hasta - largo);
+    const yo = ++pedido;
+    opciones.pedirSerie(desde, hasta).then((s) => {
+      if (yo !== pedido || !s || !svg) return;
+      detalle = { desde, hasta, serie: s };
+      pintar();
+    }).catch(() => {});
+  }
+
+  function resolucion() {
+    const [sd, sh] = enSegundos();
+    let cuantos = 0;
+    for (const t of serie.t) if (t >= sd && t < sh) cuantos++;
+    return cuantos ? Math.max(1, Math.round((sh - sd) / cuantos)) : null;
+  }
+
+  function avisarVentana(res) {
+    const [sd, sh] = enSegundos();
+    const clave = `${sd}-${sh}-${res}`;
+    if (clave === emitido) return;
+    emitido = clave;
+    opciones.alVentana?.(sd, sh, res);
+  }
 
   function escalaX() {
     const [d, h] = ventana;
@@ -190,6 +257,7 @@ export function crearGrafica(contenedor, datos, opciones = {}) {
       potencia: (v) => String(Math.round(v)),
     }[f];
     marcasY(g, lo, hi, escY, formato, paso);
+    pintarCajas(g, f, escX, escY);
     const unidad = { pulso: "ppm", ritmo: bici ? "km/h" : "/km", altura: "", potencia: "W" }[f];
     if (unidad) el("text", { class: "unidad", x: 4, y: top + alto / 2 + 3 }, g).textContent = unidad;
     if (f === "altura") {
@@ -203,6 +271,30 @@ export function crearGrafica(contenedor, datos, opciones = {}) {
       }
     } else {
       el("path", { class: `linea-${f}`, d: camino(xs, valor[f], escX, escY) }, g);
+    }
+  }
+
+  function pintarCajas(g, f, escX, escY) {
+    // what the plan asked, in dotted boxes: the range of pace (or speed) and the HR range when it asked a zone
+    if (f !== "ritmo" && f !== "pulso") return;
+    for (const r of reps) {
+      const o = r.objetivo;
+      const rango = f === "pulso" ? o?.pulso : o?.ritmo && (bici ? o.ritmo.map((s) => 3600 / s) : o.ritmo);
+      if (!rango) continue;
+      const a = Math.max(medidas.x0, escX(aEje(r.inicio_s)));
+      const b = Math.min(medidas.x1, escX(aEje(r.fin_s)));
+      if (b <= a) continue;
+      const y1 = escY(rango[0]), y2 = escY(rango[1]);
+      el("rect", { class: "caja-plan", x: a, y: Math.min(y1, y2), width: b - a, height: Math.max(2, Math.abs(y2 - y1)),
+                   "data-rep": r.n }, g);
+    }
+  }
+
+  function pintarReps(g, base, escX) {
+    for (const r of reps) {
+      const centro = escX(aEje((r.inicio_s + r.fin_s) / 2));
+      if (centro < medidas.x0 || centro > medidas.x1 - 50) continue; // the right corner is the axis's title
+      el("text", { class: "rep-nombre", x: centro, y: base + 26, "text-anchor": "middle" }, g).textContent = `Rep ${r.n}`;
     }
   }
 
@@ -241,14 +333,18 @@ export function crearGrafica(contenedor, datos, opciones = {}) {
     const base = visibles.length ? y - HUECO : ARRIBA + 40;
     const alto = base + PIE;
     if (!ventana) ventana = dominio();
+    elegirSerie();
+    const res = resolucion();
     medidas = { x0: IZQ, x1: ancho - DER, base };
     const nuevo = el("svg", { class: "franjas", width: ancho, height: alto, viewBox: `0 0 ${ancho} ${alto}`,
                               role: "img", "aria-label": "Pulso, ritmo y altura de la sesión, con un solo eje",
                               "data-x0": IZQ, "data-x1": ancho - DER, "data-eje": eje,
-                              "data-desde": formatoVentana(ventana[0]), "data-hasta": formatoVentana(ventana[1]) });
+                              "data-desde": formatoVentana(ventana[0]), "data-hasta": formatoVentana(ventana[1]),
+                              "data-resolucion": res ?? "" });
     const escX = escalaX().a;
     for (const s of sitios) pintarFranja(el("g", { class: "franja", "data-franja": s.f }, nuevo), s.f, s.top, s.alto, escX);
     pintarEjeX(el("g", { class: "eje-x" }, nuevo), base, escX);
+    pintarReps(el("g", { class: "capa-reps" }, nuevo), base, escX);
     pintarTramo(el("g", { class: "capa-tramo" }, nuevo), escX);
     temporal = el("rect", { class: "arrastre", y: ARRIBA, height: base - ARRIBA, width: 0, x: 0, display: "none" }, nuevo);
     cursor = el("line", { class: "cursor", y1: ARRIBA, y2: base, x1: 0, x2: 0, display: "none" }, nuevo);
@@ -256,6 +352,7 @@ export function crearGrafica(contenedor, datos, opciones = {}) {
     svg = nuevo;
     if (!etiqueta.isConnected) contenedor.appendChild(etiqueta);
     escuchar();
+    avisarVentana(res);
   }
 
   function formatoVentana(v) {
@@ -275,8 +372,8 @@ export function crearGrafica(contenedor, datos, opciones = {}) {
     let mejor = -1, distancia = Infinity;
     // the nearest point of the axis (the series is sorted by time; km may have holes)
     if (eje === "km") {
-      if (!kmDe.length) return null;
-      mejor = conKm[buscar(kmDe, v)];
+      if (!kmVista.length) return null;
+      mejor = conKm[buscar(kmVista, v)];
     } else {
       mejor = buscar(serie.t, v);
     }
@@ -306,10 +403,14 @@ export function crearGrafica(contenedor, datos, opciones = {}) {
     const segundo = Math.round(t / paso) * paso;
     const tiempo = larga ? hms(segundo) : mmss(segundo);
     const pulso = serie.pulso[i] != null ? `${Math.round(serie.pulso[i])} ppm${zona}` : "sin pulso";
+    const enRep = reps.find((r) => t >= r.inicio_s && t < r.fin_s);
+    const objetivo = enRep?.objetivo?.ritmo && enRep.objetivo.texto
+      ? ` · objetivo ${enRep.objetivo.texto.replace(/^a /, "").replace(/ \/km$/, "")}` : "";
     etiqueta.replaceChildren();
-    const b = document.createElement("b"); b.textContent = `${tiempo}${km}`;
+    const b = document.createElement("b");
+    b.textContent = enRep ? `Rep ${enRep.n} · segundo ${Math.round(t - enRep.inicio_s)} · ${tiempo}` : `${tiempo}${km}`;
     const p = document.createElement("span"); p.className = "e-pulso"; p.textContent = pulso;
-    const rr = document.createElement("span"); rr.className = "e-ritmo"; rr.textContent = ritmo;
+    const rr = document.createElement("span"); rr.className = "e-ritmo"; rr.textContent = `${ritmo}${objetivo}`;
     etiqueta.append(b, document.createElement("br"), p, document.createElement("br"), rr,
                     document.createTextNode(`${altura}${potencia}`));
     etiqueta.hidden = false;
@@ -411,6 +512,153 @@ export function crearGrafica(contenedor, datos, opciones = {}) {
     },
     ponerFranjas(nuevas) { franjas = new Set(nuevas); pintar(); },
     ponerTramo(desde, hasta) { tramo = desde == null ? null : { desde, hasta }; pintar(); },
-    destruir() { observador?.disconnect(); svg?.remove(); etiqueta.remove(); },
+    ponerVentana(desde, hasta) {
+      // seconds of the timer, whatever the axis; the whole when it covers all of it
+      if (desde <= 0 && hasta >= fin) ventana = dominio();
+      else ventana = eje === "km" ? [kmEn(desde), kmEn(hasta)] : [desde, hasta];
+      pintar();
+    },
+    destruir() { observador?.disconnect(); clearTimeout(temporizador); pedido++; svg?.remove(); svg = null; etiqueta.remove(); },
+  };
+}
+
+// -- the small view of the whole session (unit 141, R-454) ---------------------------------------------------------
+
+const ALTO_VISTA = 78;
+const BORDE_ASA = 9; // px around an edge of the window that pull it
+
+/**
+ * `crearVista(contenedor, datos, opciones)`: HR and pace of the whole session, its reps shaded and the blue window.
+ * Dragging the window moves it, pulling its edges narrows or widens it (at least a minute), pressing outside it takes
+ * it there. opciones: `alMover(desde, hasta)` (whole seconds, while it moves). Answers `{ponerVentana, destruir}`.
+ */
+export function crearVista(contenedor, datos, opciones = {}) {
+  const serie = datos.serie;
+  const fin = datos.ventana.fin;
+  const larga = fin >= 3600;
+  const reps = datos.repeticiones || [];
+  const velocidad = serie.velocidad.map((v) => (v == null || v < PARADO ? null : v));
+  const rangos = { pulso: rango(serie.pulso, { margen: 0.08, minimo: 20 }), ritmo: rango(velocidad, { pct: true, minimo: 0.5 }) };
+  let ventana = [0, fin];
+  let svg = null, caja = null, asas = [], medidas = null, arrastre = null;
+
+  const aX = (t) => medidas.x0 + (t / fin) * (medidas.x1 - medidas.x0);
+  const deX = (x) => ((x - medidas.x0) / (medidas.x1 - medidas.x0)) * fin;
+
+  function linea(valores, [lo, hi], top, alto) {
+    let d = "", abierto = false;
+    for (let i = 0; i < serie.t.length; i++) {
+      const v = valores[i];
+      if (v == null) { abierto = false; continue; }
+      const r = Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
+      d += `${abierto ? "L" : "M"}${aX(serie.t[i]).toFixed(1)} ${(top + alto - r * alto).toFixed(1)}`;
+      abierto = true;
+    }
+    return d;
+  }
+
+  function colocar() {
+    const a = aX(ventana[0]), b = aX(ventana[1]);
+    caja.setAttribute("x", a);
+    caja.setAttribute("width", Math.max(1, b - a));
+    caja.setAttribute("data-desde", String(Math.round(ventana[0])));
+    caja.setAttribute("data-hasta", String(Math.round(ventana[1])));
+    asas[0].setAttribute("x", a - 3);
+    asas[1].setAttribute("x", b - 3);
+  }
+
+  function pintar() {
+    const ancho = Math.max(320, Math.round(contenedor.clientWidth || 900));
+    medidas = { x0: IZQ, x1: ancho - DER, top: 6, alto: ALTO_VISTA - 26 };
+    const { top, alto } = medidas;
+    const nuevo = el("svg", { class: "vista-general", width: ancho, height: ALTO_VISTA, viewBox: `0 0 ${ancho} ${ALTO_VISTA}`,
+                              role: "img", "aria-label": "Toda la sesión, con la ventana del zoom",
+                              "data-x0": medidas.x0, "data-x1": medidas.x1, "data-fin": fin });
+    for (const r of reps) {
+      el("rect", { class: "rep-sombra", x: aX(r.inicio_s), y: top, width: Math.max(1, aX(r.fin_s) - aX(r.inicio_s)),
+                   height: alto, "data-rep": r.n }, nuevo);
+    }
+    if (rangos.ritmo) el("path", { class: "vista-ritmo", d: linea(velocidad, rangos.ritmo, top, alto) }, nuevo);
+    if (rangos.pulso) el("path", { class: "vista-pulso", d: linea(serie.pulso, rangos.pulso, top, alto) }, nuevo);
+    el("line", { class: "base-eje", x1: medidas.x0, x2: medidas.x1, y1: top + alto, y2: top + alto }, nuevo);
+    el("text", { class: "etiqueta-x", x: medidas.x0, y: ALTO_VISTA - 6 }, nuevo).textContent = larga ? "0:00:00" : "0:00";
+    el("text", { class: "etiqueta-x", x: medidas.x1, y: ALTO_VISTA - 6, "text-anchor": "end" }, nuevo)
+      .textContent = larga ? hms(fin) : mmss(fin);
+    caja = el("rect", { class: "ventana", y: top - 3, height: alto + 6, rx: 6 }, nuevo);
+    asas = ["izq", "der"].map((lado) => el("rect", { class: "asa", "data-asa": lado, y: top + alto / 2 - 10, width: 6,
+                                                       height: 20, rx: 3 }, nuevo));
+    if (svg) svg.replaceWith(nuevo); else contenedor.appendChild(nuevo);
+    svg = nuevo;
+    colocar();
+    escuchar();
+  }
+
+  function xDelRaton(ev) {
+    const r = svg.getBoundingClientRect();
+    return ((ev.clientX - r.left) * Number(svg.getAttribute("width"))) / r.width;
+  }
+
+  function mover(d, h) {
+    ventana = [Math.round(d), Math.round(h)];
+    colocar();
+    opciones.alMover?.(ventana[0], ventana[1]);
+  }
+
+  function escuchar() {
+    svg.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      const x = xDelRaton(ev);
+      const a = aX(ventana[0]), b = aX(ventana[1]);
+      const escala = Number(svg.getAttribute("width")) / svg.getBoundingClientRect().width;
+      const borde = BORDE_ASA * escala;
+      let modo;
+      if (Math.abs(x - a) <= borde && Math.abs(x - a) <= Math.abs(x - b)) modo = "izq";
+      else if (Math.abs(x - b) <= borde) modo = "der";
+      else if (x > a && x < b) modo = "mover";
+      else {
+        // pressing outside takes the window there, centred, and it can go on being dragged
+        const largo = ventana[1] - ventana[0];
+        const centro = Math.max(largo / 2, Math.min(fin - largo / 2, deX(x)));
+        mover(centro - largo / 2, centro + largo / 2);
+        modo = "mover";
+      }
+      arrastre = { modo, x0: x, ventana: [...ventana] };
+      svg.setPointerCapture?.(ev.pointerId);
+    });
+    svg.addEventListener("pointermove", (ev) => {
+      const x = xDelRaton(ev);
+      const a = aX(ventana[0]), b = aX(ventana[1]);
+      svg.style.cursor = arrastre ? (arrastre.modo === "mover" ? "grabbing" : "ew-resize")
+        : Math.abs(x - a) <= BORDE_ASA || Math.abs(x - b) <= BORDE_ASA ? "ew-resize" : x > a && x < b ? "grab" : "pointer";
+      if (!arrastre) return;
+      const t = Math.max(0, Math.min(fin, deX(x)));
+      const [d0, h0] = arrastre.ventana;
+      if (arrastre.modo === "izq") mover(Math.min(t, h0 - MINIMO_VENTANA_S), h0);
+      else if (arrastre.modo === "der") mover(d0, Math.max(t, d0 + MINIMO_VENTANA_S));
+      else {
+        const largo = h0 - d0;
+        const d = Math.max(0, Math.min(fin - largo, d0 + deX(x) - deX(arrastre.x0)));
+        mover(d, d + largo);
+      }
+    });
+    const soltar = () => { arrastre = null; };
+    svg.addEventListener("pointerup", soltar);
+    svg.addEventListener("pointercancel", soltar);
+  }
+
+  const observador = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
+    if (svg && Math.abs(Number(svg.getAttribute("width")) - Math.max(320, Math.round(contenedor.clientWidth))) > 2) pintar();
+  }) : null;
+  observador?.observe(contenedor);
+  pintar();
+
+  return {
+    ponerVentana(desde, hasta) {
+      if (arrastre) return; // the window is in the hand: what it says is already this
+      ventana = [Math.max(0, desde), Math.min(fin, hasta)];
+      colocar();
+    },
+    destruir() { observador?.disconnect(); svg?.remove(); svg = null; },
   };
 }

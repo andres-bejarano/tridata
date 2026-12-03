@@ -14,15 +14,27 @@ HR of unit 124) and only adds the desktop's own figures.
 - `tramo`: a stretch chosen with the mouse — its time, distance, mean HR, pace (km/h on a ride), efficiency (metres
   per minute ÷ mean HR) and drift: the method of `analisis_pulso.deriva` over that stretch (its halves, the speed by
   heartbeat of the first against the second), only from 20 minutes on.
+
+Unit 141 (R-454, R-455): `sesion` also carries its `repeticiones` and their `lectura`.
+
+- `repeticiones`: the reps of the blocks of the plan paired with it (the steps «Serie k» of `analisis_pulso`, where
+  its analysis placed them, with what they asked: a pace ±5 % as the 124, an HR range when they asked a zone) or,
+  without one, the laps of the watch marked INTERVAL. Each with its pace, mean and max HR, «Baja en 1′» (the HR at its
+  last second − the HR 60 s later; None without 60 s behind it), whether it was inside what was asked (the pace when
+  it asked one, the mean HR when it asked a zone; None without a target) and the seconds the HR took to reach the zone
+  asked (Z4 when it asked a pace or nothing).
+- `lectura_reps`: one short sentence over the first and the last rep.
 """
 from __future__ import annotations
 
+from bisect import bisect_left
 from collections.abc import Sequence
 from datetime import date, timedelta
 from typing import Any
 
-from .analisis_pulso import LECTURAS, TRAMO_MINIMO_S, _media, _puntos, _zona, deriva
-from .fitness import _analisis, _contenidos, _deporte_zonas, _parejas, _vuelta, deporte_semana, zonas_sesion
+from .analisis_pulso import LECTURAS, TRAMO_MINIMO_S, Paso, _media, _puntos, _zona, deriva, leer_bloques
+from .fitness import (_analisis, _carreras_de, _contenidos, _deporte_zonas, _parejas, _vuelta, deporte_semana,
+                      zonas_sesion)
 from .nutricion.ajustes import HistorialFC
 from .storage import DataStore
 
@@ -172,7 +184,8 @@ def _vueltas_por_km(puntos: list[Punto], km: int, deporte: str) -> list[dict[str
     if len(con) < 2:
         return []
     paso = km * 1000.0
-    vueltas, inicio, n = [], 0, 1
+    vueltas: list[dict[str, Any]] = []
+    inicio, n = 0, 1
     for i in range(1, len(con)):
         ultimo = i == len(con) - 1
         if con[i][2] - con[0][2] >= n * paso or ultimo:
@@ -181,13 +194,15 @@ def _vueltas_por_km(puntos: list[Punto], km: int, deporte: str) -> list[dict[str
             segundos = con[i][0] - con[inicio][0]
             pulso = _media([(w, p) for _, w, _, p, _ in trozo[:-1] or trozo])
             ritmo, kmh = _ritmo(metros, segundos, deporte)
-            a, b = (n - 1) * km, n * km
+            # a GPS jump can cross more than one multiple between two points: one lap over all of them
+            cruzados = max(n, int((con[i][2] - con[0][2]) // paso))
+            a, b = (n - 1) * km, cruzados * km
             etiqueta = f"{a}-{b}" if not ultimo or metros >= paso - 1 else \
                 f"{a}-{_coma((con[i][2] - con[0][2]) / 1000)}"
-            vueltas.append({"n": n, "etiqueta": etiqueta, "distancia_m": round(metros, 1),
+            vueltas.append({"n": len(vueltas) + 1, "etiqueta": etiqueta, "distancia_m": round(metros, 1),
                             "duracion_s": round(segundos), "ritmo_s_km": ritmo, "velocidad_kmh": kmh,
                             "pulso_medio": round(pulso) if pulso is not None else None})
-            inicio, n = i, n + 1
+            inicio, n = i, cruzados + 1
             if ultimo:
                 break
     return vueltas
@@ -233,6 +248,8 @@ def sesion(store: DataStore | None, historial: HistorialFC | None, ident: str, d
              "altura": con and any(x is not None for x in columnas.get("altura") or []),
              "potencia": con and any(x for x in columnas.get("potencia") or [])}
     d = _con_color(analisis["deriva"]) if con else None
+    reps = repeticiones(puntos, _lugares_de_reps(store, historial, a, zonas, analisis["bloques"]), zonas,
+                        deporte) if con else []
     return {
         "actividad_id": ident, "nombre": analisis["nombre"], "fecha": a["activity_date"], "deporte": deporte,
         "deporte_nombre": NOMBRE.get(deporte, deporte), "del_plan": analisis["del_plan"],
@@ -249,7 +266,128 @@ def sesion(store: DataStore | None, historial: HistorialFC | None, ident: str, d
         "vueltas": {"reloj": _vueltas_reloj(store, a, zonas, deporte),
                     "km1": _vueltas_por_km(puntos, 1, deporte) if tiene["gps"] else [],
                     "km5": _vueltas_por_km(puntos, 5, deporte) if tiene["gps"] else []},
-        "bloques": analisis["bloques"], "fidelidad": analisis["fidelidad"], "aviso_bloques": analisis["aviso_bloques"]}
+        "bloques": analisis["bloques"], "fidelidad": analisis["fidelidad"], "aviso_bloques": analisis["aviso_bloques"],
+        "repeticiones": reps, "lectura": lectura_reps(reps, zonas)}
+
+
+# -- the repetitions (unit 141, R-454, R-455) ---------------------------------------------------------------------------
+
+Lugar = tuple[float, float, Paso | None]
+RECUPERA_S = 60  # «Baja en 1′»: the HR at the end of a rep against the HR one minute later
+INTERVALO = "INTERVAL"  # the laps of the watch marked as interval (Garmin's `intensityType`)
+EXPLICA_BAJA = "La columna «Baja en 1′» es cuánto bajó el pulso en el primer minuto de recuperación."
+
+
+def _pasos_del_plan(store: DataStore, historial: HistorialFC | None, a: dict,
+                    zonas: Any) -> list[Paso] | None:
+    """The steps of the plan's session paired with `a`, as `fitness._analisis` pairs it (a race is never one)."""
+    dia = date.fromisoformat(a["activity_date"])
+    del_dia = store.activities_between(dia, dia)
+    if a["activity_id"] in _carreras_de(store, del_dia):
+        return None
+    sesion = _parejas(store, del_dia).get(a["activity_id"])
+    return leer_bloques(sesion["bloques"], zonas) if sesion is not None else None
+
+
+def _lugares_de_reps(store: DataStore, historial: HistorialFC | None, a: dict, zonas: Any,
+                     bloques: list[dict] | None) -> list[Lugar]:
+    """Where each rep starts and ends: the steps «Serie k» of the plan where the analysis placed them; else the laps
+    of the watch marked as interval (one after another on the timer)."""
+    if bloques:
+        pasos = _pasos_del_plan(store, historial, a, zonas)
+        if pasos and len(pasos) == len(bloques):
+            del_plan: list[Lugar] = [(float(b["inicio_s"]), float(b["fin_s"]), p) for b, p in zip(bloques, pasos, strict=True)
+                        if p.nombre.startswith("Serie ") and b["fin_s"] > b["inicio_s"]]
+            if del_plan:
+                return del_plan
+    lugares: list[Lugar] = []
+    inicio = 0.0
+    for v in store.get_laps(a["activity_id"]):
+        fin = inicio + float(v.get("duration_seconds") or 0)
+        if v.get("intensity_type") == INTERVALO and fin > inicio:
+            lugares.append((inicio, fin, None))
+        inicio = fin
+    return lugares
+
+
+def _llega_a(paso: Paso | None, zonas: Any) -> tuple[float | None, str | None]:
+    """The HR to reach and how it is said: the zone or range asked; Z4 when it asked a pace or nothing."""
+    if paso is not None and paso.pulso is not None:
+        etiqueta = paso.etiqueta or ""
+        return paso.pulso[0], etiqueta if etiqueta.startswith("Z") else f"{etiqueta} ppm"
+    if zonas and len(zonas) >= 4:
+        return float(zonas[3][0]), "Z4"
+    return None, None
+
+
+def repeticiones(puntos: list[Punto], lugares: Sequence[Lugar], zonas: Any, deporte: str) -> list[dict[str, Any]]:
+    """R2, R3 (R-454, R-455): one row per rep — its place, pace, mean and max HR, «Baja en 1′», what it asked,
+    whether it was inside and the seconds the HR took to reach the zone."""
+    tiempos = [p[0] for p in puntos]
+    salida = []
+    for n, (inicio, fin, paso) in enumerate(lugares, start=1):
+        trozo = puntos[bisect_left(tiempos, inicio):bisect_left(tiempos, fin)]
+        cifras = _cifras(trozo, deporte) if trozo else None
+        con_pulso = [p for p in trozo if p[3] is not None]
+        baja = None
+        if con_pulso:
+            ultimo = con_pulso[-1]
+            despues = next((p for p in puntos[bisect_left(tiempos, ultimo[0] + RECUPERA_S):] if p[3] is not None),
+                           None)
+            if despues is not None and despues[0] - ultimo[0] < RECUPERA_S + 10:
+                baja = round(ultimo[3] - despues[3])
+        objetivo = None
+        dentro = None
+        if paso is not None and (paso.ritmo is not None or paso.pulso is not None):
+            objetivo = {"ritmo": list(paso.ritmo) if paso.ritmo else None,
+                        "pulso": list(paso.caja) if paso.pulso is not None and paso.caja else None,
+                        "texto": paso.pedido}
+            if cifras and paso.ritmo is not None and cifras["metros"] and cifras["segundos"]:
+                ritmo_exacto = cifras["segundos"] / cifras["metros"] * 1000
+                dentro = paso.ritmo[0] <= ritmo_exacto <= paso.ritmo[1]
+            elif cifras and paso.ritmo is None and paso.pulso is not None and cifras["pulso"] is not None:
+                dentro = paso.pulso[0] <= cifras["pulso"] <= paso.pulso[1]
+        umbral, zona = _llega_a(paso, zonas)
+        llega = None
+        if umbral is not None:
+            llega = next((round(p[0] - inicio) for p in con_pulso if p[3] >= umbral), None)
+        salida.append({
+            "n": n, "inicio_s": round(inicio), "fin_s": round(fin),
+            "ritmo_s_km": cifras["ritmo"] if cifras else None, "velocidad_kmh": cifras["kmh"] if cifras else None,
+            "pulso_medio": round(cifras["pulso"]) if cifras and cifras["pulso"] is not None else None,
+            "pulso_max": round(max(p[3] for p in con_pulso)) if con_pulso else None,
+            "baja_1min": baja, "objetivo": objetivo, "dentro": dentro, "llega_s": llega, "llega_a": zona})
+    return salida
+
+
+def lectura_reps(reps: list[dict[str, Any]], zonas: Any = None) -> str | None:
+    """R4 (R-455): how many seconds the HR took to reach the zone asked (Z4 when it asked a pace) in the first and
+    the last rep, and whether the last went out of what was asked; None without reps or without a zone to reach."""
+    if not reps or reps[0]["llega_a"] is None:
+        return None
+    primera, ultima = reps[0], reps[-1]
+
+    def cuando(r: dict[str, Any]) -> str:
+        return f"rep {r['n']}: " + (f"a los {r['llega_s']} s" if r["llega_s"] is not None else "no llegó")
+
+    partes = cuando(primera) if len(reps) == 1 else f"{cuando(primera)}; {cuando(ultima)}"
+    comparacion = ""
+    if len(reps) > 1 and primera["llega_s"] is not None and ultima["llega_s"] is not None:
+        if ultima["llega_s"] < primera["llega_s"]:
+            comparacion = " cada vez antes"
+        elif ultima["llega_s"] > primera["llega_s"]:
+            comparacion = " cada vez más tarde"
+    frase = f"El pulso llega a {primera['llega_a']}{comparacion} ({partes})"
+    if ultima["dentro"] is False:
+        objetivo = ultima["objetivo"] or {}
+        fue = _texto_ritmo(ultima["ritmo_s_km"], ultima["velocidad_kmh"]) if objetivo.get("ritmo") \
+            else f"{ultima['pulso_medio']} ppm de media"
+        frase += f" y la última se te fue a {fue}, fuera de lo pedido"
+        if comparacion == " cada vez antes":
+            frase += ": señal de cansancio acumulado"
+    elif ultima["dentro"] is True:
+        frase += ", y la última, dentro de lo pedido"
+    return f"{frase}. {EXPLICA_BAJA}"
 
 
 # -- a stretch (R4, R-443: the criterio portante) -----------------------------------------------------------------------

@@ -301,6 +301,10 @@ export async function cargarFitness(candidatas = null, otroCandidato = undefined
   historialDesde = datos.historial_desde ?? datos.otro?.historial_desde ?? null;
   if (otraVista && numeroElegido && numeroElegido > Math.max(otraVista.length, (datos.semanas ?? []).length)) numeroElegido = null;
   $("fitness-comparar-quitar").hidden = !comparando;
+  // unit 146 (R-315): comparing, tapping a week shows both of them side by side; the line under the chart says so
+  document.querySelector(".toca-semana").textContent = comparando
+    ? "Toca una semana para ver las dos, una al lado de la otra."
+    : "Toca una semana para ver sus actividades.";
   pintarCarga(datos.carga);
   // unit 093: another range keeps the week open if it is still on the chart
   if (semanaElegida && !(datos.semanas ?? []).some((s) => s.lunes === semanaElegida)) cerrarSemana();

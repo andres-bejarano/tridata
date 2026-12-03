@@ -487,15 +487,17 @@ def _zonas_por_vueltas(a: dict, laps: list[dict], zonas: tuple[tuple[int, int], 
 
 def _km_por_zona(a: dict, laps: list[dict], zonas: tuple[tuple[int, int], ...] | None) -> dict[str, float]:
     """Unit 108 (R-311, C-395): the km of a session in each zone, by laps — each lap adds its km to the zone of its
-    mean HR (as `_zonas_por_vueltas`, with the zones of its sport that day). A session without laps (or whose laps
-    carry no distance), all «sin pulso». The laps are scaled to the session's distance, so the zones add up to the km
-    that the week counts."""
+    mean HR (as `_zonas_por_vueltas`, with the zones of its sport that day). Unit 146 (R-235): a session without laps
+    (or whose laps carry no distance) counts as one lap with its km and its mean HR, as the hours already do; without
+    HR or zones, «sin pulso». The laps are scaled to the session's distance, so the zones add up to the km that the
+    week counts."""
     km = float(a.get("distance_meters") or 0) / 1000
     resultado = _ceros()
     por_vuelta = [(float(v.get("distance_meters") or 0) / 1000, v.get("avg_hr") or None) for v in laps]
     suma = sum(k for k, _ in por_vuelta)
     if not suma:
-        resultado["sin_pulso"] = km
+        por_vuelta, suma = [(km, a.get("avg_hr") or None)], km
+    if not suma:
         return resultado
     for k, pulso in por_vuelta:
         clave = "sin_pulso" if pulso is None or not zonas else f"z{zona(pulso, zonas) or 1}"

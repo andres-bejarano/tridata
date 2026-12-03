@@ -91,6 +91,7 @@ let editando = null; // id of the saved food whose row is open for change
 let anadiendo = false; // the "add by hand" card under the table is open
 let fichaAbierta = null; // unit 016 (R4): { clave, nodo } of the open card, kept between repaints
 let peticionDia = 0; // drops a late answer when ◀ ▶ are tapped fast
+let diaEnCamino = null; // bug 049: the day asked for and not painted yet; ◀ ▶ count from it, not from the one on screen
 let conectado = null; // whether the PC answered the last request (null: not known yet)
 let pestanaVista = null; // the place on screen, to reload the day when coming back to Día (unit 013)
 let parteFitness = null; // unit 040: "forma" or "plan", the part of Fitness on screen
@@ -1303,9 +1304,11 @@ async function marcarComido(a, boton) {
 
 async function cargarDia(fecha, { callado = false } = {}) {
   const turno = ++peticionDia;
+  diaEnCamino = fecha ?? null;
   const respuesta = await api(fecha ? `/api/dia?fecha=${encodeURIComponent(fecha)}` : "/api/dia");
   const { ok, datos } = respuesta;
   if (turno !== peticionDia) return;
+  diaEnCamino = null; // answered: painted, or it failed and the day on screen stays
   const { estado } = respuesta;
   if (ok) pintarDia(datos);
   else if (callado) return; // a look of its own (R3 of unit 016): a failure says nothing, the day stays
@@ -1358,8 +1361,8 @@ const textoNiveles = (n) => (n ? n.map((x) => numero.format(x)).join("; ") : "")
 
 $("cerrar-dia").addEventListener("click", cerrarDia);
 $("anadir").addEventListener("click", () => { anadiendo = true; editando = null; mensaje(""); pintarDia(ultimoDia); });
-$("anterior").addEventListener("click", () => irA(sumarDias(diaVisto, -1)));
-$("siguiente").addEventListener("click", () => irA(sumarDias(diaVisto, 1)));
+$("anterior").addEventListener("click", () => irA(sumarDias(diaEnCamino ?? diaVisto, -1)));
+$("siguiente").addEventListener("click", () => irA(sumarDias(diaEnCamino ?? diaVisto, 1)));
 $("ir-hoy").addEventListener("click", () => irA(hoyISO));
 enlazarControles();
 enlazarHoja();

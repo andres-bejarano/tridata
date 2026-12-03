@@ -165,3 +165,57 @@ def test_desglose_con_la_calibracion(servidor, abrir, capturar, oscuro):  # R6 �
     _sin_scroll(p, "calibracion" + sufijo)
     p.locator("#como-se-calcula").scroll_into_view_if_needed()
     capturar(p, f"cierre-calibracion{sufijo}")
+
+
+
+# -- bug 049: ◀ ▶ tapped twice before the first answer arrives -----------------------------------------------------
+
+def _retener_el_primero(pagina, fallar: bool = False):
+    """From now on the first `/api/dia?fecha=…` is held (or the PC answers it with an error, `fallar`); the rest go
+    through."""
+    retenidas = []
+
+    def retener(ruta):
+        if not retenidas and "fecha=" in ruta.request.url:
+            retenidas.append(ruta)
+            if fallar:
+                ruta.fulfill(status=500, json={"error": "Error de prueba del PC."})
+        else:
+            ruta.continue_()
+
+    pagina.route("**/api/dia*", retener)
+    return retenidas
+
+
+@pytest.mark.parametrize(("flecha", "dia"), [("#siguiente", "2026-10-22"), ("#anterior", "2026-10-18")],
+                         ids=["siguiente", "anterior"])
+def test_dos_toques_seguidos_son_dos_dias(servidor, abrir, flecha, dia):  # 049 R1 · REC-1
+    p = abrir(servidor)
+    p.locator("#anterior").click()
+    expect(p.locator("body")).to_have_attribute("data-dia", "2026-10-20")  # Ayer
+    retenidas = _retener_el_primero(p)
+
+    p.locator(flecha).click()  # its answer is held: the day on screen is still Ayer
+    p.locator(flecha).click()
+
+    expect(p.locator("body")).to_have_attribute("data-dia", dia)
+    assert len(retenidas) == 1
+    retenidas[0].continue_()  # the late answer of the first tap does not take the screen back
+    p.wait_for_timeout(300)
+    expect(p.locator("body")).to_have_attribute("data-dia", dia)
+
+
+def test_tras_un_fallo_la_flecha_cuenta_desde_el_dia_que_se_ve(servidor, abrir):  # 049 R2
+    p = abrir(servidor)
+    p.locator("#anterior").click()
+    expect(p.locator("body")).to_have_attribute("data-dia", "2026-10-20")
+    retenidas = _retener_el_primero(p, fallar=True)
+
+    p.locator("#siguiente").click()  # Hoy is asked and the PC fails: Ayer stays
+    expect(p.locator("#mensaje")).to_have_text("Error de prueba del PC.")
+    assert len(retenidas) == 1
+    expect(p.locator("body")).to_have_attribute("data-dia", "2026-10-20")
+    p.locator("#siguiente").click()
+
+    expect(p.locator("body")).to_have_attribute("data-dia", "2026-10-21")
+    expect(p.locator("#titulo")).to_have_text("Hoy")

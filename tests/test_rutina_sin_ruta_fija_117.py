@@ -2,8 +2,8 @@
 
 R1 (R-345, C-439) without LOG/EXPORTS_DIR the log and the exports stay in the routine's own folder ·
 R2 (R-346, C-440, C-441) without TRIDATA it uses `.venv/bin/tridata` of its folder, then the one in the PATH;
-with none it says so in the log, calls nothing and ends with an error · R3 (R-347, C-442) the README install
-command writes the service with that folder and that `tridata` · R4 (R-348, C-443) neither the script nor
+with none it says so in the log, calls nothing and ends with an error · R3 (R-347, C-442) the installer
+(`scripts/instalar.py servicios`, unit 136) writes the service with that folder and that `tridata` · R4 (R-348, C-443) neither the script nor
 the service carry a user folder.
 
 `daily_update.sh` is copied to an invented folder and runs with bash against fake `tridata` programs (they
@@ -16,6 +16,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -122,39 +123,35 @@ def test_r2_resuelve_tridata(tmp_path, caso):  # R-346, C-440, C-441
         assert llamadas and {c.split()[0] for c in llamadas} == {esperado}
 
 
-# -- R3: the README install command writes the service with this folder and this `tridata` ----------------------------
+# -- R3: the installer writes the service with this folder and this `tridata` (rewritten by unit 136) ---------------
 
-def _orden_de_instalar() -> list[str]:
-    texto = README.read_text(encoding="utf-8")
-    seccion = texto.split("### 5.", 1)[1].split("\n### ", 1)[0]
-    bloque = seccion.split("```bash", 1)[1].split("```", 1)[0]
-    return [linea for linea in bloque.strip().splitlines() if linea.strip() and not linea.startswith("#")]
-
-
-def test_r3_el_comando_del_readme_escribe_la_carpeta_y_el_tridata(tmp_path):  # R-347, C-442
-    lineas = _orden_de_instalar()
-    assert any("@RAIZ@" in linea and "@TRIDATA@" in linea for linea in lineas), lineas
-    assert not re.search(r"[Ee]dita .*ExecStart", README.read_text(encoding="utf-8"))
-    instalar = [linea for linea in lineas if not linea.lstrip().startswith("systemctl")]
+def test_r3_el_instalador_escribe_la_carpeta_y_el_tridata(tmp_path):  # R-347, C-442; since 136, R-413
+    readme = README.read_text(encoding="utf-8")
+    assert "python3 scripts/instalar.py servicios" in readme
+    assert not re.search(r"[Ee]dita .*ExecStart", readme) and "@RAIZ@" not in readme
 
     raiz = (tmp_path / "mi sitio" / "tridata").resolve()
-    (raiz / ".config" / "systemd" / "user").mkdir(parents=True)
-    for nombre in ("tridata-sync.service", "tridata-sync.timer"):
-        shutil.copy(SERVICIO.parent / nombre, raiz / ".config" / "systemd" / "user" / nombre)
-    casa = tmp_path / "casa"
-    (casa / ".config" / "systemd" / "user").mkdir(parents=True)
-    falso = _falso(tmp_path / "entorno" / "bin" / "tridata", "path")
-    entorno = {"PATH": f"{falso.parent}{os.pathsep}{_path_sin_tridata()}", "HOME": str(casa)}
+    (raiz / "scripts").mkdir(parents=True)
+    shutil.copy(REPO / "scripts" / "instalar.py", raiz / "scripts" / "instalar.py")
+    shutil.copytree(SERVICIO.parent, raiz / ".config" / "systemd" / "user")
+    falso = _falso(raiz / ".venv" / "bin" / "tridata", "venv")
+    sistema = tmp_path / "bin" / "systemctl"  # never the real one: the PATH has only this fake
+    sistema.parent.mkdir()
+    sistema.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    sistema.chmod(0o755)
+    destino = tmp_path / "unidades"
+    entorno = {"PATH": str(sistema.parent), "HOME": str(tmp_path / "casa")}
 
-    r = subprocess.run(["bash", "-euo", "pipefail", "-c", "\n".join(instalar)], env=entorno,  # noqa: S603, S607
-                       cwd=str(raiz), capture_output=True, text=True, check=False, timeout=30)
+    r = subprocess.run([sys.executable, str(raiz / "scripts" / "instalar.py"), "servicios",  # noqa: S603
+                        "--destino", str(destino), "--sin-activar"],
+                       env=entorno, cwd=str(tmp_path), capture_output=True, text=True, check=False, timeout=60)
 
-    assert r.returncode == 0, r.stderr
-    instalado = (casa / ".config" / "systemd" / "user" / "tridata-sync.service").read_text(encoding="utf-8")
-    assert f"ExecStart={raiz}/daily_update.sh" in instalado
-    assert f"Environment=TRIDATA={falso}" in instalado
+    assert r.returncode == 0, r.stdout + r.stderr
+    instalado = (destino / "tridata-sync.service").read_text(encoding="utf-8")
+    assert f'ExecStart="{raiz}/daily_update.sh"' in instalado
+    assert f'Environment="TRIDATA={falso}"' in instalado
     assert "@" not in instalado
-    assert (casa / ".config" / "systemd" / "user" / "tridata-sync.timer").is_file()
+    assert (destino / "tridata-sync.timer").is_file()
 
 
 def test_r3_la_plantilla_lleva_los_dos_huecos():  # R-347, G-76

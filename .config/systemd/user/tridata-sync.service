@@ -1,8 +1,8 @@
 [Unit]
 Description=Tridata daily sync and export
 
-# Plantilla (unidad 117): @RAIZ@ y @TRIDATA@ los rellena el comando de instalación del README
-# (paso 5) con la carpeta de TriData y el `tridata` del entorno activado.
+# Template (units 117 and 136): `python3 scripts/instalar.py servicios` fills in the TriData folder and
+# the `tridata` of its .venv, quoted the way systemd reads them. Do not copy this file by hand.
 [Service]
 Type=oneshot
 ExecStart=@RAIZ@/daily_update.sh

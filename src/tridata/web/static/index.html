@@ -7,6 +7,19 @@
   <meta name="color-scheme" content="light">
   <meta name="theme-color" content="#f3f5f9">
   <script>
+    /* unit 151 (R-453): on a computer (big screen AND a mouse) a plain `/` opens the desktop version, unless this
+       browser chose the phone one («Ver versión móvil»). Decided by the screen, never by the browser's name; a phone
+       or a touch tablet never jumps. Links with a # (`/#hoy`, `/#dia`…) are the phone app on purpose: they stay. */
+    try {
+      if (location.pathname === "/" && !location.hash
+          && matchMedia("(min-width: 1024px) and (pointer: fine)").matches) {
+        var version = null;
+        try { version = localStorage.getItem("tridata-version"); } catch (e) { /* blocked: nothing remembered */ }
+        if (version !== "movil") location.replace("/escritorio");
+      }
+    } catch (e) { /* no matchMedia: stay */ }
+  </script>
+  <script>
     try { /* before painting: the theme this phone chose (localStorage, never the server); light without one */
       if (localStorage.getItem("tridata.tema") === "oscuro") {
         document.documentElement.dataset.tema = "oscuro";

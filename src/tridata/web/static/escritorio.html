@@ -35,6 +35,8 @@
         <a class="menu-sub" href="/escritorio/prediccion">Predicción</a>
       </div>
       <a class="menu-entrada" href="/ajustes">Ajustes</a>
+      <!-- unit 151: back to the phone app; this browser remembers it until «Ver versión de ordenador» in Ajustes -->
+      <a class="menu-sub" id="ver-movil" href="/#hoy" style="margin-top: auto">Ver versión móvil</a>
     </nav>
 
     <main class="contenido" id="pantalla-sesiones">
@@ -301,5 +303,16 @@
       </section>
     </main>
   </div>
+  <script>
+    /* unit 151: «Ver versión móvil» — remember the choice (without memory it just goes there) */
+    document.getElementById("ver-movil").addEventListener("click", function () {
+      try { localStorage.setItem("tridata-version", "movil"); } catch (e) { /* blocked: not remembered */ }
+    });
+    /* «Abrir la app ›» opens the phone app once, without remembering it: a plain `/` would jump back here */
+    document.querySelector("a.abrir-app").addEventListener("click", function (ev) {
+      ev.preventDefault();
+      location.href = "/#hoy";
+    });
+  </script>
 </body>
 </html>

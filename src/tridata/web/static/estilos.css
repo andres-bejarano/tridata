@@ -1435,10 +1435,11 @@ button.hecha[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .leyenda-plan { display: inline-flex; align-items: center; gap: 4px; }
 .leyenda-plan i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; }
 .leyenda-plan .muestra-previsto { border: 1.5px solid var(--acento); }
-.leyenda-plan .muestra-hecho { background: var(--acento); }
+.leyenda-plan .muestra-hecho { background: var(--acento); opacity: .45; }
 .grafica-plan { display: block; height: auto; overflow: visible; }
 .grafica-plan .eje-plan { stroke: var(--borde); }
-.grafica-plan .barra-hecho { fill: var(--acento); }
+/* done is a lighter fill under the planned outline, so the plan's line still shows when done goes past it */
+.grafica-plan .barra-hecho { fill: var(--acento); fill-opacity: .45; }
 .grafica-plan .barra-previsto { fill: none; stroke: var(--acento); stroke-width: 1.5; }
 .grafica-plan .barra-hecho.hoy { fill: var(--zona-4); }
 .grafica-plan .barra-previsto.hoy { stroke: var(--zona-4); }
@@ -1573,6 +1574,7 @@ button.ver-semanas-plan { min-height: 44px; border-radius: 12px; color: var(--ac
 .menu-131 { display: grid; gap: 2px; padding-bottom: 6px; border-bottom: 1px solid var(--borde); }
 .menu-131-titulo { font-size: 1.15rem; overflow-wrap: anywhere; }
 .menu-131-resumen { font-size: .9rem; color: var(--suave); margin-bottom: 4px; }
+.menu-131, .menu-131-ops { grid-template-columns: minmax(0, 1fr); } /* the nowrap hint of «Mover a…» never widens the menu */
 .menu-131-ops { display: grid; }
 .op-131 { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 4px; border: 0;
   border-top: 1px solid var(--borde); border-radius: 0; background: transparent; color: var(--texto); font-weight: 500;

@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- unit 140 (REC-75, R-453): TriData on the computer. Its own page, styles and scripts: nothing of the phone's -->
+  <!-- unit 140 (REC-75, R-453): TriData on the computer. Its own page, styles and scripts: nothing of the phone's.
+       Unit 142 (REC-76): the same page at /escritorio/tendencias shows «Tendencias» (`escritorio-tendencias.js`) -->
   <meta name="color-scheme" content="light dark">
   <title>TriData · Sesiones</title>
   <link rel="icon" href="/static/icono-app-32.png" type="image/png" sizes="32x32">
@@ -19,7 +20,7 @@
       <span class="menu-entrada menu-grupo activo">Entreno</span>
       <div class="submenu">
         <a class="menu-sub" href="/escritorio" aria-current="page">Sesiones</a>
-        <a class="menu-sub" href="/#fitness">Tendencias</a>
+        <a class="menu-sub" href="/escritorio/tendencias">Tendencias</a>
         <a class="menu-sub" href="/#fitness">Tu forma</a>
         <a class="menu-sub" href="/#fitness/plan">Plan</a>
         <a class="menu-sub" href="/#fitness">Predicción</a>
@@ -27,7 +28,7 @@
       <a class="menu-entrada" href="/ajustes">Ajustes</a>
     </nav>
 
-    <main class="contenido">
+    <main class="contenido" id="pantalla-sesiones">
       <header class="cabecera">
         <h1>Sesiones</h1>
         <div class="cabecera-derecha">
@@ -123,6 +124,61 @@
           </section>
         </section>
       </div>
+    </main>
+
+    <main class="contenido" id="tendencias" hidden>
+      <header class="cabecera">
+        <h1>Tendencias</h1>
+        <div class="cabecera-derecha filtros-t">
+          <div class="t-deporte" role="group" aria-label="Deporte">
+            <button type="button" class="pastilla elegida" data-deporte="correr">Correr</button>
+            <button type="button" class="pastilla" data-deporte="bici">Bici</button>
+          </div>
+          <select id="t-meses" class="pastilla" aria-label="Periodo">
+            <option value="3">3 meses</option>
+            <option value="6" selected>6 meses</option>
+            <option value="12">1 año</option>
+          </select>
+          <select id="t-comparar" class="pastilla" aria-label="Comparar con">
+            <option value="anio" selected>Comparar con: hace un año</option>
+            <option value="anterior">Comparar con: el periodo anterior</option>
+          </select>
+        </div>
+      </header>
+
+      <div class="rejilla-t" aria-live="polite">
+        <section class="tarjeta tarjeta-t" id="t-eficiencia">
+          <div class="titulo-t"><h2>¿Corro más rápido con el mismo pulso?</h2><b class="cambio"></b></div>
+          <p class="explica">Eficiencia de cada rodaje suave (metros por minuto ÷ pulso medio, sin los 10 primeros
+            minutos). Un punto por rodaje en Z1-Z2 de 30′ o más; la línea es la media de 4 semanas.</p>
+          <div class="grafica-t"></div>
+        </section>
+        <section class="tarjeta tarjeta-t" id="t-fijo">
+          <div class="titulo-t"><h2>Ritmo a pulso fijo (mitad de tu Z2)</h2><b class="cambio"></b></div>
+          <p class="explica"></p>
+          <div class="grafica-t"></div>
+        </section>
+        <section class="tarjeta tarjeta-t" id="t-deriva">
+          <div class="titulo-t"><h2>¿Se me va el pulso de madre en las largas?</h2></div>
+          <p class="explica">Deriva de cada sesión con 20′ estables o más: verde ≤ 5 %, naranja 5-10 %, rojo &gt; 10 %.
+            Las barras grises son la temperatura de ese día: el calor también sube la deriva.</p>
+          <div class="grafica-t"></div>
+          <p class="nota-t">Tocar un punto abre esa sesión a fondo.</p>
+        </section>
+        <section class="tarjeta tarjeta-t" id="t-mejores">
+          <div class="titulo-t">
+            <h2>Tus mejores ritmos y pulsos sostenidos</h2>
+            <div class="conmutadores" role="group" aria-label="Qué curva">
+              <button type="button" class="conmutador elegido" data-curva="ritmo">Ritmo</button>
+              <button type="button" class="conmutador" data-curva="pulso">Pulso</button>
+            </div>
+          </div>
+          <div class="leyenda-t"></div>
+          <div class="grafica-t"></div>
+          <p class="a-20"></p>
+        </section>
+      </div>
+      <p class="pie-t">Todo medido con el pulso de muñeca y con tus zonas de Ajustes.</p>
     </main>
   </div>
 </body>

@@ -4,8 +4,11 @@
 // (GET /api/escritorio/sesion/{id}/tramo), its laps and the blocks of the plan. Read only: nothing here writes.
 // Unit 141 (R-454, R-455): over the strips the small view with the zoom window and the buttons from rep to rep; the
 // table of repetitions and its short reading. The page (`escritorio.html`) is the 140's: these parts are built here.
+// Unit 142 (REC-76): at /escritorio/tendencias the page shows «Tendencias» (`escritorio-tendencias.js`) instead; and
+// /escritorio?sesion=ID[&dias=&deporte=] opens that session (a point of Tendencias leads here).
 
 import { coma, crearGrafica, crearVista, hms, marcaTiempo, mmss } from "./escritorio-grafica.js";
+import { montarTendencias } from "./escritorio-tendencias.js";
 
 const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
@@ -15,7 +18,7 @@ const SIN_DERIVA = "—";
 const estado = {
   deporte: "correr", dias: 91, soloDeriva: false, sesiones: [], elegida: null, datos: null,
   eje: "tiempo", franjas: new Set(["pulso", "ritmo", "altura", "potencia"]), vueltas: "reloj", grafica: null,
-  peticion: 0, peticionTramo: 0, vista: null, ventana: null,
+  peticion: 0, peticionTramo: 0, vista: null, ventana: null, pedida: null,
 };
 const ANTES_S = 30; // a rep is shown with 30 s before it and 60 s after it
 const DESPUES_S = 60;
@@ -78,6 +81,12 @@ async function cargarLista() {
   }
   lista.removeAttribute("aria-busy");
   pintarLista();
+  if (estado.pedida) { // unit 142: the session asked in the address opens even outside the list
+    const id = estado.pedida;
+    estado.pedida = null;
+    abrir(id);
+    return;
+  }
   const visibles = filtradas();
   if (!visibles.some((s) => s.actividad_id === estado.elegida)) {
     if (visibles.length) abrir(visibles[0].actividad_id);
@@ -497,6 +506,32 @@ function escuchar() {
   }
 }
 
-montar();
-escuchar();
-cargarLista();
+// unit 142: the session of a link (`?sesion=ID&dias=&deporte=`), with the period and sport that show it in the list
+function leerEnlace() {
+  const q = new URLSearchParams(location.search);
+  const dias = Number(q.get("dias"));
+  if ([...$("#periodo").options].some((o) => Number(o.value) === dias)) {
+    estado.dias = dias;
+    $("#periodo").value = String(dias);
+  }
+  const deporte = q.get("deporte");
+  if (["correr", "bici", "todo"].includes(deporte)) {
+    estado.deporte = deporte;
+    for (const o of document.querySelectorAll(".filtro-deporte button")) {
+      o.classList.toggle("elegida", o.dataset.deporte === deporte);
+    }
+  }
+  if (q.get("sesion")) {
+    estado.pedida = q.get("sesion");
+    estado.elegida = estado.pedida;
+  }
+}
+
+if (location.pathname.replace(/\/+$/, "") === "/escritorio/tendencias") {
+  montarTendencias();
+} else {
+  leerEnlace();
+  montar();
+  escuchar();
+  cargarLista();
+}

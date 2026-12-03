@@ -299,3 +299,55 @@ i.deriva-rojo { background: var(--rojo); }
   .debajo { grid-template-columns: minmax(0, 1fr); }
   #bloques li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
+
+/* -- unit 142 (REC-76): Tendencias, four charts in a grid of 2 × 2 (mockup 4) -- */
+.filtros-t { gap: 8px; }
+.t-deporte { display: flex; gap: 6px; }
+.filtros-t .pastilla { font-size: 13px; padding: 6px 12px; border-radius: 8px; }
+.rejilla-t { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.rejilla-t[aria-busy="true"], #tendencias[aria-busy="true"] .rejilla-t { opacity: .6; transition: opacity .2s; }
+.tarjeta-t { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 16px 18px 14px; }
+.titulo-t { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 12px; }
+.titulo-t h2 { margin: 0; font-family: var(--letra-cifra); font-weight: 700; font-size: 24px; line-height: 1.1; }
+.titulo-t .cambio { font-family: var(--letra); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.cambio.mejor { color: var(--verde-texto); }
+.cambio.peor { color: var(--naranja-texto); }
+.explica, .nota-t, .a-20 { margin: 0; font-size: 13px; color: var(--suave); }
+.nota-t { color: var(--texto-2); }
+.a-20 { color: var(--texto-2); font-variant-numeric: tabular-nums; }
+.grafica-t { min-height: 250px; display: flex; align-items: stretch; }
+.grafica-t svg { display: block; width: 100%; height: auto; overflow: visible; }
+.grafica-t text { font-family: var(--letra); font-size: 11px; fill: var(--suave); font-variant-numeric: tabular-nums; }
+.grafica-t .linea-rejilla { stroke: var(--linea); stroke-width: 1; }
+.grafica-t .marca-x { stroke: var(--borde); }
+.aviso-t { flex: 1; display: flex; align-items: center; justify-content: center; margin: 0; padding: 18px;
+  border-radius: 16px; background: var(--hueco); color: var(--texto-2); text-align: center; }
+.punto-ef { fill: var(--z2); fill-opacity: .7; }
+.punto-ef:hover { fill-opacity: 1; }
+.linea-media { fill: none; stroke: var(--acento); stroke-width: 2.5; stroke-linejoin: round; }
+.barra-fijo { fill: var(--z2); }
+.barra-fijo:hover { fill: var(--acento); }
+.banda-bien { fill: var(--verde); fill-opacity: .08; }
+.corte-verde { stroke: var(--verde); stroke-dasharray: 4 4; }
+.corte-rojo { stroke: var(--rojo); stroke-dasharray: 4 4; }
+.barra-temperatura { fill: var(--tenue); fill-opacity: .4; }
+.grafica-t .eje-t { font-size: 10px; fill: var(--tenue); }
+.punto-deriva { cursor: pointer; stroke: var(--tarjeta); stroke-width: 1.5; }
+.punto-deriva:hover, .punto-deriva:focus { stroke: var(--texto); outline: none; }
+.punto-deriva.deriva-verde { fill: var(--verde); }
+.punto-deriva.deriva-naranja { fill: var(--naranja); }
+.punto-deriva.deriva-rojo { fill: var(--rojo); }
+.linea-ahora { fill: none; stroke: var(--acento); stroke-width: 3; stroke-linejoin: round; }
+.linea-antes { fill: none; stroke: var(--tenue); stroke-width: 2.5; stroke-dasharray: 6 4; }
+.punto-ahora { fill: var(--acento); }
+.punto-antes { fill: var(--tenue); }
+.leyenda-t { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--texto-2); }
+.leyenda-t span { display: inline-flex; align-items: center; gap: 6px; }
+.leyenda-t i { display: inline-block; width: 18px; height: 3px; border-radius: 2px; }
+.serie-ahora i { background: var(--acento); }
+.serie-antes i { background: var(--tenue); }
+.leyenda-t .que-t { color: var(--suave); }
+.pie-t { margin: 20px 0 0; font-size: 13px; color: var(--suave); }
+@media (max-width: 1100px) {
+  .rejilla-t { grid-template-columns: minmax(0, 1fr); }
+}

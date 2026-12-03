@@ -6,6 +6,9 @@ Runs the app (`crear_app`) on a free port of 127.0.0.1 over a throwaway SQLite f
 
     today · nutrition · fitness · weeks · heart-rate · form · settings   →   docs/screenshots/<name>.png
 
+Unit 152: `fitness` is «Tus semanas» in hours «por zonas», and `desktop` is the computer version (/escritorio, the
+threshold session) in a 1440×900 window with a mouse, not a phone.
+
 Every PNG stays under 400 KB (the scale goes down if one does not). Same server, clock and «today» as the E2E
 tests (`tests/e2e/conftest.py`, «today» is Wednesday 2026-10-21). Run it from the root of the checkout:
 
@@ -25,6 +28,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
 ANCHO, ALTO = 375, 812
+ANCHO_ESCRITORIO, ALTO_ESCRITORIO = 1440, 900  # unit 152: the desktop version
 ESCALAS = (2, 1.5, 1)  # device scale factors, tried in order until the PNG fits
 LIMITE = 400 * 1024
 CLAVE_TEMA = "tridata.tema"
@@ -55,6 +59,16 @@ def _velocidad(i: int) -> float:
     return round(1000 / 245, 3) if 900 <= i < 1200 or 1320 <= i < 1620 else round(1000 / 330, 3)
 
 
+def _vueltas(actividad: str, segundos: int, metros: int, fc: int) -> list:
+    """Unit 152: a session in four laps — warm-up, steady, a harder part and a short push — each with its own HR."""
+    from tridata.models import ActivityLap
+
+    partes = ((0.2, -14), (0.55, 0), (0.18, 18), (0.07, 31))  # (share of the session, HR over its mean)
+    return [ActivityLap(activity_id=actividad, lap_index=i, duration_seconds=round(segundos * parte),
+                        distance_meters=round(metros * parte), avg_hr=fc + delta)
+            for i, (parte, delta) in enumerate(partes)]
+
+
 def sembrar(servidor, hoy: date) -> None:
     """Six months of a made-up triathlete: swims, rides, runs and gym; today's food, sleep, HRV and weight; a plan with
     an invented race, and one run with its heart rate second by second."""
@@ -70,7 +84,7 @@ def sembrar(servidor, hoy: date) -> None:
 
     # a year: Mon swim · Tue ride · Wed run · Thu gym · Sat long ride · Sun long run, growing a little each month
     lunes_hoy = hoy - timedelta(days=hoy.weekday())
-    actividades = []
+    actividades, vueltas = [], []
     for semana in range(53):
         lunes = lunes_hoy - timedelta(weeks=semana)
         f = 1.0 - semana * 0.006 + (0.08 if semana % 4 == 1 else 0) - (0.15 if semana % 4 == 3 else 0)
@@ -91,6 +105,8 @@ def sembrar(servidor, hoy: date) -> None:
                 duration_seconds=round(segundos * f), distance_meters=round(metros * f) if metros else None,
                 avg_hr=fc + semana % 3, calories=round(segundos * f / 6),
                 start_time_local=f"{fecha.isoformat()} 07:30:00"))
+            if tipo != "strength_training":  # unit 152: laps at different HR, so «por zonas» has every colour
+                vueltas.extend(_vueltas(f"s{semana}-{dia}", round(segundos * f), round(metros * f), fc + semana % 3))
     actividades.append(Activity(activity_id="hoy-rodaje", activity_date=hoy, activity_type="running",
                                 name="Rodaje Z2", duration_seconds=3900, distance_meters=12000, avg_hr=136,
                                 calories=650, start_time_local=f"{hoy.isoformat()} 07:30:00"))
@@ -106,6 +122,7 @@ def sembrar(servidor, hoy: date) -> None:
                                 name="Series de umbral", duration_seconds=2520, distance_meters=round(d), avg_hr=142,
                                 calories=520, start_time_local=f"{umbral.isoformat()} 08:00:00"))
     store.save_activities(actividades)
+    store.save_activity_laps(vueltas)
     store.guardar_detalle("umbral", {"t": [float(i) for i in range(2520)], "distancia": distancia,
                                      "pulso": [_pulso_series(i) for i in range(2520)], "velocidad": v,
                                      "altura": [None] * 2520, "potencia": [None] * 2520})
@@ -172,6 +189,16 @@ def _fitness(p) -> str | None:
     return None
 
 
+def _fitness_zonas(p) -> str | None:
+    """Unit 152: «Tus semanas» in hours, «por zonas»."""
+    _fitness(p)
+    p.locator('#fitness-medidas button[data-medida="horas"]').click()
+    p.locator("#fitness-por-zonas").click()
+    p.wait_for_function("() => document.querySelector('#fitness-por-zonas').getAttribute('aria-pressed') === 'true'")
+    p.locator("#fitness-grafica-semanas svg .barra-zona").first.wait_for(state="attached")
+    return "#fitness-semanas"
+
+
 def _semanas(p) -> str | None:
     _fitness(p)
     p.locator("#fitness-semanas-abrir").click()
@@ -209,7 +236,7 @@ def _ajustes(p) -> str | None:
 PANTALLAS = (  # (file, how to get there, dark theme)
     ("today", _hoy, False),
     ("nutrition", _nutricion, False),
-    ("fitness", _fitness, False),
+    ("fitness", _fitness_zonas, False),
     ("weeks", _semanas, False),
     ("heart-rate", _pulso, True),
     ("form", _forma, False),
@@ -217,12 +244,26 @@ PANTALLAS = (  # (file, how to get there, dark theme)
 )
 
 
-def capturar(navegador, servidor, conftest, nombre: str, ir, oscuro: bool, salida: Path) -> tuple[int, float]:
-    """Photographs one screen at the first scale whose PNG fits under `LIMITE`; returns (bytes, scale)."""
+def _escritorio(p) -> str | None:
+    """Unit 152: the computer version, open on the threshold session of last week."""
+    p.goto(p.url_base + "/escritorio?sesion=umbral&dias=42")
+    p.locator('#lista-sesiones .sesion-fila[data-id="umbral"]').wait_for(state="visible")
+    p.locator("#grafica svg.franjas").wait_for(state="visible")
+    return None
+
+
+ESCRITORIO = ("desktop", _escritorio, False)  # unit 152: (file, how to get there, dark theme)
+
+
+def capturar(navegador, servidor, conftest, nombre: str, ir, oscuro: bool, salida: Path,
+             movil: bool = True) -> tuple[int, float]:
+    """Photographs one screen at the first scale whose PNG fits under `LIMITE`; returns (bytes, scale). `movil`
+    False (unit 152): a computer window of 1440×900 with a mouse, at scale 1."""
     destino = salida / f"{nombre}.png"
-    for escala in ESCALAS:
+    for escala in ESCALAS if movil else (1,):
+        tamano = {"width": ANCHO, "height": ALTO} if movil else {"width": ANCHO_ESCRITORIO, "height": ALTO_ESCRITORIO}
         contexto = navegador.new_context(
-            viewport={"width": ANCHO, "height": ALTO}, device_scale_factor=escala, has_touch=True, is_mobile=True,
+            viewport=tamano, device_scale_factor=escala, has_touch=movil, is_mobile=movil,
             locale="es-ES", timezone_id="Europe/Madrid", color_scheme="dark" if oscuro else "light",
             service_workers="block")
         try:
@@ -265,8 +306,8 @@ def main(argv: list[str] | None = None) -> int:
             with sync_playwright() as pw:
                 navegador = pw.chromium.launch()
                 try:
-                    for nombre, ir, oscuro in PANTALLAS:
-                        peso, escala = capturar(navegador, servidor, conftest, nombre, ir, oscuro, args.salida)
+                    for nombre, ir, oscuro, movil in [(*p, True) for p in PANTALLAS] + [(*ESCRITORIO, False)]:
+                        peso, escala = capturar(navegador, servidor, conftest, nombre, ir, oscuro, args.salida, movil)
                         tema = "oscuro" if oscuro else "claro"
                         print(f"{nombre}.png  {peso / 1024:6.1f} KB  escala {escala}  {tema}")
                 finally:

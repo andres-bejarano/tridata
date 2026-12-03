@@ -38,6 +38,9 @@ HOY = date(2026, 10, 21)  # a Wednesday
 AYER = HOY - timedelta(days=1)
 RELOJ_DEL_MOVIL = datetime(2026, 10, 21, 10, 0, 0)
 ANCHO, ALTO = 390, 844
+# unit 137: Playwright waits 5 s by default; with the machine busy (other suites running) that gave false reds.
+# 15 s for every action of a page and every `expect`, set in `abrir()`.
+TOPE_MS = 15_000
 AJUSTES_DE_PRUEBA = {"basal_kcal": 1600, "kcal_por_paso": 0.04, "pasos_por_defecto": 10000, "objetivo_pct": -10}
 
 # `scripts/ci/full-suite` runs with a throwaway HOME: the browsers stay in the real user's cache.
@@ -196,16 +199,29 @@ def abrir(navegador):
     The page fails the test if it throws a JavaScript error. Unit 018: on "/" it waits until the first day is
     painted (`body[data-dia]`) (unit 029: also on "/#dia"), unless `esperar=False`; `antes(pagina)` runs before the page is loaded (e.g. a
     `page.route` that delays an answer).
+    Unit 137: `oscuro=True` is the app in dark for real: «Tema oscuro» saved on the phone
+    (`localStorage['tridata.tema']`, what the app reads since unit 120) and the phone in dark too.
+    `telefono_oscuro=True` is only the phone in dark (`prefers-color-scheme`), the app never told anything.
+    Every wait of the page and every `expect` tolerates `TOPE_MS`.
     """
+    from playwright.sync_api import expect
+
+    expect.set_options(timeout=TOPE_MS)
     contextos, errores = [], []
 
-    def _abrir(servidor: Servidor, ruta: str = "/#dia", *, oscuro: bool = False, service_worker: bool = False,
-               esperar: bool = True, antes=None):
+    def _abrir(servidor: Servidor, ruta: str = "/#dia", *, oscuro: bool = False, telefono_oscuro: bool = False,
+               service_worker: bool = False, esperar: bool = True, antes=None):
         contexto = navegador.new_context(
             viewport={"width": ANCHO, "height": ALTO}, device_scale_factor=2, has_touch=True, is_mobile=True,
-            locale="es-ES", timezone_id="Europe/Madrid", color_scheme="dark" if oscuro else "light",
+            locale="es-ES", timezone_id="Europe/Madrid",
+            color_scheme="dark" if oscuro or telefono_oscuro else "light",
             permissions=["microphone"], service_workers="allow" if service_worker else "block",
         )
+        contexto.set_default_timeout(TOPE_MS)
+        if oscuro:  # before any script of the page (index.html reads it in its <head>); only while nothing is
+            # saved, so a test that turns the switch off and reloads still sees what it chose
+            contexto.add_init_script("try { if (localStorage.getItem('tridata.tema') === null) "
+                                     "localStorage.setItem('tridata.tema', 'oscuro'); } catch (e) {}")
         contextos.append(contexto)
         pagina = contexto.new_page()
         pagina.on("pageerror", lambda e: errores.append(str(e)))

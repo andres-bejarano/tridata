@@ -15,7 +15,7 @@ goes up as before (the plan as it was, the next sync tries again).
 Unit 096 (R-259): after saving the laps (`sync_laps`) or the detail (`sync_detalle`) of a session, `umbral.revisar_sesion`
 looks in it for an effort that proposes a new threshold. In its own `try`: a failure there never stops the sync.
 
-Unit 104 (R1, R2): `carpeta_datos` is THE folder of Andrés's personal papers of sport (`TRIDATA_DOCS` of `.env`, only
+Unit 104 (R1, R2): `carpeta_datos` is THE folder of the athlete's personal papers of sport (`TRIDATA_DOCS` of `.env`, only
 its path; the repository is public) and `dentro_de` the one frontier every file the team asks for goes through.
 """
 from __future__ import annotations

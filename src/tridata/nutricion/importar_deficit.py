@@ -2,7 +2,7 @@
 
 Read by CODE, no AI: `leer` turns the Markdown tables (and, optionally, the chart's `days` and
 `weight` arrays) into weights, days with their food lines, «sin pesar» rows, the names of the
-reference recipes and pot tares (counted, not imported), and the dubious items Andrés decides
+reference recipes and pot tares (counted, not imported), and the dubious items the athlete decides
 one by one. `aplicar` writes only what is missing: what the app already has always wins.
 `Importaciones` keeps one record per confirmed import (summary, fingerprints, decisions).
 """
@@ -91,7 +91,7 @@ class Dia:
 
 @dataclass
 class Dudoso:
-    """An item that does not count until Andrés accepts the proposal, corrects it or omits it."""
+    """An item that does not count until the athlete accepts the proposal, corrects it or omits it."""
 
     apartado: str
     texto: str
@@ -134,7 +134,7 @@ class Lectura:
 
 
 def numero(valor: float | None) -> str:
-    """A number as Andrés writes it: no trailing zeros, decimal comma."""
+    """A number as the athlete writes it: no trailing zeros, decimal comma."""
     return "—" if valor is None else f"{valor:g}".replace(".", ",")
 
 
@@ -758,7 +758,7 @@ def lineas_de_la_base(db_path: Path | str) -> dict[date, list[dict]]:
 
 
 def decididos(ultima: Mapping | None) -> dict[date, float]:
-    """R4: the total Andrés accepted or corrected for each dubious day of the «Registro diario»."""
+    """R4: the total the athlete accepted or corrected for each dubious day of the «Registro diario»."""
     resultado: dict[date, float] = {}
     for x in ((ultima or {}).get("resumen") or {}).get("dudosos") or []:
         if x.get("apartado") == REGISTRO and x.get("decision") in (ACEPTADO, CORREGIDO) and x.get("dia") \

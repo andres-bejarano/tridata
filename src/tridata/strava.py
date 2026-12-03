@@ -37,7 +37,7 @@ BASE_API = "https://www.strava.com/api/v3"
 AUTORIZAR = "https://www.strava.com/oauth/authorize"
 TOKEN_URL = "https://www.strava.com/oauth/token"  # noqa: S105 - a URL, not a password
 ALCANCE = "read,profile:read_all"
-ESPERA_PERMISO_S = 300  # the browser waits this long for Andrés to say yes
+ESPERA_PERMISO_S = 300  # the browser waits this long for the athlete to say yes
 ESPERA_HTTP_S = 20
 MARGEN_S = 120  # an access token that ends within this is renewed first
 
@@ -128,7 +128,7 @@ def _segun_estado(estado: int) -> ErrorStrava:
 
 
 class _Vuelta(http.server.BaseHTTPRequestHandler):
-    """The one-use local page Strava sends Andrés back to. Never logs a request (the URL carries the `code`)."""
+    """The one-use local page Strava sends the athlete back to. Never logs a request (the URL carries the `code`)."""
 
     server: _Servidor
 
@@ -168,7 +168,7 @@ class _Servidor(http.server.HTTPServer):
 
 
 class Strava:
-    """Andrés's Strava account, only read, and the token this PC keeps."""
+    """the athlete's Strava account, only read, and the token this PC keeps."""
 
     def __init__(self, token: Path | str, cliente: str | None, *, transporte: Transporte | None = None,
                  navegador: Callable[[str], Any] | None = None, reloj: Callable[[], float] = time.time,

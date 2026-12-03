@@ -120,7 +120,7 @@ def _mensaje(fila: sqlite3.Row) -> dict[str, Any]:
     return {"id": fila["id"], "conversacion_id": fila["conversacion_id"], "quien": fila["quien"],
             "texto": fila["texto"], "hora": fila["hora"], "contexto_hasta": fila["contexto_hasta"],
             "sin_respuesta": bool(fila["sin_respuesta"]), "modelo": fila["modelo"], "uso": uso,
-            # an answer of before unit 041 is the Asistente's; Andrés's messages have no role
+            # an answer of before unit 041 is the Asistente's; the athlete's messages have no role
             "papel": fila["papel"] or (POR_DEFECTO if fila["quien"] == "asistente" else None),
             "tarjetas": json.loads(fila["tarjetas"]), "propuesto": json.loads(fila["propuesto"])}
 
@@ -178,7 +178,7 @@ class Conversaciones:
         return [{**_conversacion(f), "ultima": avance(f["ultima"]) if f["ultima"] else ""} for f in filas]
 
     def renombrar(self, ident: int, titulo: str) -> dict[str, Any]:
-        """Andrés's title: from now on the app never changes it (R-120)."""
+        """the athlete's title: from now on the app never changes it (R-120)."""
         titulo = " ".join(titulo.split())
         if not titulo:
             raise ValueError("El título no puede quedar vacío.")
@@ -199,7 +199,7 @@ class Conversaciones:
                        contexto_hasta: datetime | None = None, modelo: str | None = None,
                        uso: dict[str, int] | None = None, tarjetas: list[dict] | None = None,
                        papel: str | None = None) -> dict[str, Any]:
-        """`papel`: the role that gave an answer (unit 041, R3); None for Andrés's messages."""
+        """`papel`: the role that gave an answer (unit 041, R3); None for the athlete's messages."""
         uso = uso or {}
         propuesto = [t.get("texto", "") for t in tarjetas or [] if t.get("tipo") in ("propuesta", "elegir")]
         with self._connect() as conn:

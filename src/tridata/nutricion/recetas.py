@@ -7,7 +7,7 @@ and nothing here ever touches the foods already logged (R-55). Pure functions: `
 `kcal_100g`, `estado_version` (G-32) and `leer_cargas` (the rows of deficit.md, D7).
 `Recetario.resolver` turns what Claude interpreted into what the list shows: the kcal of what is
 saved when it matches (G-31), a visible proposal when it is only alike, and the estimate otherwise.
-Business errors are `ValueError` with the text for Andrés; malformed data are `ErrorDatos`.
+Business errors are `ValueError` with the text for the athlete; malformed data are `ErrorDatos`.
 
 Unit 098 (REC-43, R-269..R-273): a fixed food keeps protein, carbs and fat (`proteina`, `hidratos`, `grasa`, on the
 same base as its kcal) and where they come from (`macros_origen`: «estimado» or «etiqueta»); each ingredient line of a
@@ -15,7 +15,7 @@ recipe keeps the grams of its line (`proteina_g`, `hidratos_g`, `grasa_g`): a sa
 estimated one the team's. A recipe adds them up (`macros_total`) and spreads them as its kcal (`macros_100g`); one
 line with kcal and without macros leaves it without (`sin_macros` says how many). What is logged from a saved thing
 carries them in proportion to its kcal (`para_apuntar`). `macros_que_faltan` / `validar_macros` / `guardar_macros`
-fill in, once, what is missing, only as «estimado» and only what Andrés accepts; what was logged never changes.
+fill in, once, what is missing, only as «estimado» and only what the athlete accepts; what was logged never changes.
 
 Unit 112 (REC-55, R-340..R-342, G-75, S-115): a recipe may have variants (`receta_variante`: «sin chorizo» with its own
 kcal/100 g and, if given, its macros per 100 g; no ingredients nor weighing). Their names are unique inside their
@@ -308,7 +308,7 @@ def nombre_variante(receta: str, variante: str) -> str:
 
 def datos_variante(datos: dict) -> dict:
     """Unit 112 (R6): the name, the kcal/100 g (required, finite, from 0 to 900) and the macros per 100 g (all three
-    or none) of a variant. `ErrorDatos` if malformed, `ValueError` with the words for Andrés otherwise."""
+    or none) of a variant. `ErrorDatos` if malformed, `ValueError` with the words for the athlete otherwise."""
     nombre = _texto(datos, "nombre", obligatorio=True)
     try:
         kcal = _numero(datos, "kcal_100g", "las kcal/100 g")
@@ -686,7 +686,7 @@ class Recetario:
         """A2: change it in place. What was logged and the saved recipe versions keep their kcal.
 
         Unit 098 (R7, C-345): macros not sent stay as they were; sent and different from the saved ones, they are
-        «de etiqueta» (Andrés wrote them with the label in front); sent as they were, they keep their origin. The
+        «de etiqueta» (the athlete wrote them with the label in front); sent as they were, they keep their origin. The
         recipes in use take them for what is logged from then on (their kcal do not change)."""
         with self._connect() as conn:
             antes = self._leer(conn, "alimento_fijo", fijo_id)
@@ -1121,7 +1121,7 @@ class Recetario:
         `unidad` None is the thing's own: grams for a recipe and for a fixed food per 100 g, units for one per
         unit. A recipe also goes by fractions (`unidad="receta"`, `cantidad` > 0: ½ is 0.5), weighed or not: not
         weighed it is provisional; only by grams does it need its weight or approximate kcal/100 g. The kcal
-        come from `_calcular` with what is saved, never from the page. `ValueError` with the text for Andrés if
+        come from `_calcular` with what is saved, never from the page. `ValueError` with the text for the athlete if
         it cannot be worked out (no quantity, another unit, not weighed by grams, a doubtful ingredient, a recipe
         to review); `KeyError` if it does not exist.
         """
@@ -1329,7 +1329,7 @@ class Recetario:
         """The team's values checked against what is missing now (R3). ValueError with every reason.
 
         Unit 101 (R-284): a logged food (`apuntado:<id>`) worked out from a saved thing may come with its clave alone
-        (it takes `calculado`); with values, they are the team's, or Andrés's with `corregido: true` («etiqueta»)."""
+        (it takes `calculado`); with values, they are the team's, or the athlete's with `corregido: true` («etiqueta»)."""
         if not isinstance(propuestas, list) or not propuestas:
             raise ErrorDatos("propuestas tiene que ser una lista con clave, proteina, hidratos y grasa")
         faltan, _ = self._faltan(conn, hoy)
@@ -1425,9 +1425,9 @@ class Recetario:
         return estado
 
     def guardar_macros(self, propuestas: Any, rechazar: Any = None, hoy: date | None = None) -> dict:
-        """R2 (C-343): save the accepted rows as «estimado» (minus `rechazar`, the claves Andrés said no to, which stay
+        """R2 (C-343): save the accepted rows as «estimado» (minus `rechazar`, the claves the athlete said no to, which stay
         without macros) and recompute the recipes in use, in ONE write. Unit 101 (R-284): with `hoy`, the accepted
-        logged foods of the last 14 days take their macros («etiqueta» if Andrés corrected them); their kcal, never."""
+        logged foods of the last 14 days take their macros («etiqueta» if the athlete corrected them); their kcal, never."""
         if rechazar is None:
             rechazar = []
         if not isinstance(rechazar, list) or not all(isinstance(c, str) for c in rechazar):

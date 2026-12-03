@@ -1,12 +1,12 @@
 """The assistant that acts (unit 021, activity `pedir-al-asistente`, REC-12): the code decides, Claude only understands.
 
-Claude turns what Andrés says into `CambioInterpretado`s (`ia/claude.py`, one generic shape); this package turns
+Claude turns what the athlete says into `CambioInterpretado`s (`ia/claude.py`, one generic shape); this package turns
 each one into a result the page shows: a card (`propuesta`: «Voy a …», before → after, the concrete day and where
 it stays, with the fields that can be corrected), a choice (`elegir`: the candidates, R-69) or a `no` (what is not
 understood or missing, not found, does not pass the check or is done in another tab). The «before» always comes
 from the base and every check is the one of the screen by hand, with its words (G-38, G-39). Nothing is written
 while proposing (R-1); a card carries its action, its parameters and what it showed, so confirming needs no state
-on the server: `confirmar` redoes it with what is in the base NOW and, if what Andrés saw is not what it would do,
+on the server: `confirmar` redoes it with what is in the base NOW and, if what the athlete saw is not what it would do,
 applies nothing and gives the redone card (G-41, R-78, S-20). A card does not expire.
 
 The catalogue is split by families so the next units do not collide: `dia` (steps of a day, remove a logged food),
@@ -251,7 +251,7 @@ def catalogo() -> dict[str, Accion]:
 
 
 def texto_acciones() -> str:
-    """The fixed list of what the assistant knows, for Claude. No figure and no data of Andrés in it (G-38)."""
+    """The fixed list of what the assistant knows, for Claude. No figure and no data of the athlete in it (G-38)."""
     todas = list(catalogo().values())
     cambia = [f"- {a.id}: {a.linea_para_claude}" for a in todas if a.cambia]
     no_cambia = [f"- {a.id}: {a.linea_para_claude}" for a in todas if not a.cambia]
@@ -352,7 +352,7 @@ def descartar(t: Any, ctx: Contexto) -> None:
 # -- what stays ----------------------------------------------------------------------------------------------------
 
 class Tarjetas:
-    """Repository of `tarjeta_asistente`: the cards Andrés confirmed or discarded."""
+    """Repository of `tarjeta_asistente`: the cards the athlete confirmed or discarded."""
 
     def __init__(self, db_path: Path | str) -> None:
         self._db_path = Path(db_path)

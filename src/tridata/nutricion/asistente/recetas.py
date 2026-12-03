@@ -7,7 +7,7 @@ proposed, with the words of the Recetas tab; nothing → save a new one. The che
 is applied with `crear_fijo` / `cambiar_fijo`, so what was logged with it keeps its kcal (R-85).
 
 Unit 023 (REC-14, R-82..R-85) adds the kitchen: `nueva_receta` (with its `lineas`; a name that is already a recipe
-becomes another batch, or the correction of the one in use if Andrés says so), `corregir_receta` (an ingredient or
+becomes another batch, or the correction of the one in use if the athlete says so), `corregir_receta` (an ingredient or
 its grams in the batch in use), `pesar_receta` (full pot with the tare from the base, or net weight),
 `borrar_receta` and `borrar_ingrediente` (the card is the confirmation, G-37). Every figure is computed here with
 what is saved: the lines go through `Recetario._version` on a connection that is rolled back, so the kcal of a

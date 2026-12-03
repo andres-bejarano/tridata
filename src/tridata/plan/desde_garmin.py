@@ -1,4 +1,4 @@
-"""«Garmin manda» (unit 061, `mandar-sesion-reloj`): what Andrés changes in the calendar of Garmin Connect reaches the
+"""«Garmin manda» (unit 061, `mandar-sesion-reloj`): what the athlete changes in the calendar of Garmin Connect reaches the
 plan on the next sync. Pure: no SQLite, no Garmin; `Planes.aplicar_garmin` writes what `cambios` says and
 `SyncService.plan_desde_garmin` reads Garmin.
 

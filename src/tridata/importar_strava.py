@@ -62,7 +62,7 @@ _MESES = {"ene": 1, "feb": 2, "mar": 3, "abr": 4, "may": 5, "jun": 6, "jul": 7, 
 
 
 class ZipNoValido(ValueError):
-    """The zip cannot be imported at all (its text says why, for Andrés): nothing has been written."""
+    """The zip cannot be imported at all (its text says why, for the athlete): nothing has been written."""
 
 
 class CopiaFallida(RuntimeError):

@@ -7,11 +7,11 @@ The SQLite keeps each shoe Strava gave (`zapatilla`): its id in Strava, name, km
 - R1: a read of Strava (`guardar_lectura`) leaves in use only what Strava gives and does not mark `retirada`; what it
   marks retired, or no longer gives, stays «no en activo» and is not shown.
 - R3 (S-98): a new shoe starts with the cap of its name (SonicBlast or Nimbus 700, Speed Sky Tokyo 400) or 700;
-  Andrés changes it (a whole number from 50 to 3000) and no read changes it again.
+  the athlete changes it (a whole number from 50 to 3000) and no read changes it again.
 - R4 (S-97): 50 km or less to the cap → «toca cambiarla pronto»; at the cap or past it → «pasada». Hoy warns only then.
 - R5: a failed read (`leer_de_strava`) touches no km and writes down the attempt and why; so does an empty `shoes`
   when there are shoes saved (Strava sometimes gives none: it is not «no shoes»).
-- R6 (G-66): the km said by Andrés (`poner_km`, in Fitness or to the coach) stay «dicho por ti» with their date; only a
+- R6 (G-66): the km said by the athlete (`poner_km`, in Fitness or to the coach) stay «dicho por ti» with their date; only a
   read of Strava LATER than that with km equal or higher replaces them (the km of a shoe never go down).
 
 `leer_sin_crear` is what the context of the coach reads: read only, it creates nothing (trap of the 082).
@@ -21,7 +21,7 @@ Unit 103 (REC-47 of `ver-fitness`: R-292..R-295, G-67, S-99, S-100): «manda Gar
 they are given is their start (`partida`). Each run of Garmin after the start goes once into `zapatilla_carrera`
 (`contar`) with the shoe the rule G-67 gives (`regla_g67`, by the sessions of the plan that day), or none when it is not
 clear (then Fitness and Hoy ask: `pendientes`). The km of a shoe here = its km at the start + the runs after its start
-counted with it. Andrés may choose or change the shoe of a run (`elegir`, origen `andres`: the rule never changes it
+counted with it. the athlete may choose or change the shoe of a run (`elegir`, origen `andres`: the rule never changes it
 again). The km by hand (`poner_km`) of a shoe here is a new start. Strava's reads (102) never touch these shoes.
 
 Unit 106 (REC-50 of `ver-fitness`: R-303..R-309, G-67, S-101..S-104): the use `trail` (R1); a run Garmin keeps as
@@ -50,7 +50,7 @@ from .strava import ErrorStrava, Strava
 
 log = logging.getLogger(__name__)
 
-TOPE_NUEVA = 700  # S-98: a new shoe of Strava, until Andrés changes it
+TOPE_NUEVA = 700  # S-98: a new shoe of Strava, until the athlete changes it
 TOPES = (("sonicblast", 700), ("nimbus", 700), ("speed sky tokyo", 400))  # R-288: the ones of today
 AVISO_KM = 50  # S-97
 TOPE_MIN, TOPE_MAX = 50, 3000
@@ -262,7 +262,7 @@ def _ordenadas(filas: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 class Zapatillas:
-    """The shoes of Andrés this PC keeps, over the same SQLite as the app."""
+    """The shoes of the athlete this PC keeps, over the same SQLite as the app."""
 
     def __init__(self, db_path: Path | str) -> None:
         self._db_path = Path(db_path)
@@ -386,7 +386,7 @@ class Zapatillas:
                          "ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor", valores.items())
 
     def cambiar_tope(self, ident: str, valor: Any) -> dict[str, Any]:
-        """R3 (C-365): the cap Andrés says; `ErrorZapatilla` if it is not valid, `KeyError` if it is not in use."""
+        """R3 (C-365): the cap the athlete says; `ErrorZapatilla` if it is not valid, `KeyError` if it is not in use."""
         tope = validar_tope(valor)
         with self._connect() as conn:
             self._una(conn, ident)
@@ -394,7 +394,7 @@ class Zapatillas:
             return dict(self._una(conn, ident))
 
     def poner_km(self, ident: str, valor: Any, ahora: datetime) -> dict[str, Any]:
-        """R6 (C-369): the km Andrés says, «dicho por ti» from `ahora`. Unit 103 (R5): of a shoe counted here, a new
+        """R6 (C-369): the km the athlete says, «dicho por ti» from `ahora`. Unit 103 (R5): of a shoe counted here, a new
         start: from `ahora` only the runs after it add."""
         km = validar_km(valor)
         with self._connect() as conn:
@@ -482,7 +482,7 @@ class Zapatillas:
         """R2, R3, R6: every run of Garmin after the start of the shoes here goes ONCE into `zapatilla_carrera` with
         the shoe of the rule G-67, or none; the km of those shoes counted again. Without Garmin's base or without
         shoes here, nothing; without the plan, every new run asks. Unit 106 (R4): the runs the rule left without a
-        shoe go through the rule again (the plan of their day may have come); those chosen by Andrés, or already
+        shoe go through the rule again (the plan of their day may have come); those chosen by the athlete, or already
         given a shoe, never. `nuevas` and `sin_zapatilla` speak only of the new runs."""
         with self._connect() as conn:
             tablas = {f[0] for f in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
@@ -533,7 +533,7 @@ class Zapatillas:
         return {"nuevas": len(nuevas), "sin_zapatilla": sin}
 
     def elegir(self, activity_id: str, zapatilla_id: str) -> None:
-        """R3, R4 (C-375, C-376): Andrés says the shoe of a run; the km move at once and the rule never changes it
+        """R3, R4 (C-375, C-376): the athlete says the shoe of a run; the km move at once and the rule never changes it
         again. `KeyError` without that run, `ErrorZapatilla` if the shoe is not one here in use."""
         with self._connect() as conn:
             fila = conn.execute("SELECT zapatilla_id FROM zapatilla_carrera WHERE activity_id = ?",

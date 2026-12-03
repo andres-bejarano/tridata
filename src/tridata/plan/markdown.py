@@ -3,7 +3,7 @@ it came from, each one with its rows.
 
 Races, weeks and race nutrition go as tables; sessions as «### fecha · título» with a line per block; incidents and
 the comparison as lists; notes with their text as it was. What was done of each finished week is what the plan shows
-(what Andrés accepted from the plan, or Garmin's running in time in movement). Imported again, it gives the same
+(what the athlete accepted from the plan, or Garmin's running in time in movement). Imported again, it gives the same
 plan: that round trip is the promise of R7.
 
 Unit 048 (R-133): under each incident opened in the app (unit 044) go its state («Estado: abierta», or «cerrada el

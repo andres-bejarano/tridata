@@ -119,7 +119,7 @@
                                   Garmin»; POST /api/calendario/desconectar withdraws the permission
     GET  /api/zapatillas*         unit 102 (REC-46 of `ver-fitness`): Fitness › Zapatillas, the routes of
     GET  /api/strava*             `web/zapatillas.py`: each shoe in use with its km, cap and what is left (from Strava
-                                  or said by Andrés, with its date), changing its km or its cap, and Ajustes › Strava
+                                  or said by the athlete, with its date), changing its km or its cap, and Ajustes › Strava
                                   (connect once: then the daily routine reads it, `tridata strava`). /api/hoy also
                                   brings `zapatillas`: the shoes with 50 km or less to their cap, [] when none
     GET  /ajustes                 the settings page
@@ -792,7 +792,7 @@ def crear_app(
         return JSONResponse(await run_in_threadpool(_semanas))
 
     async def balance_repartir(request: Request) -> Response:
-        """Propose (saves nothing) or apply the proposal Andrés looked at, only if it is still the same (R-20)."""
+        """Propose (saves nothing) or apply the proposal the athlete looked at, only if it is still the same (R-20)."""
         cuerpo = await _cuerpo(request) or {}
         dia_hoy = hoy()
         resumen = _resumenes()

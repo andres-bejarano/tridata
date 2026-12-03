@@ -1,14 +1,14 @@
 """Unit 026: the common foods the app brings, with their kcal/100 g (the egg, per unit).
 
 Approximate values of food composition tables (BEDCA and USDA), rounded. They are loaded as ingredients
-(`alimento_fijo`) marked `comun`, once and without ever touching what is Andrés's: a common food whose name
+(`alimento_fijo`) marked `comun`, once and without ever touching what is the athlete's: a common food whose name
 (without capitals or accents) is already a recipe, ingredient or pot of his, or an alias of his, is not loaded;
 one that was removed or corrected is never loaded again (`Recetario.cargar_comunes`).
 
 Unit 101 (REC-45, R-283): each one also brings its protein, carbohydrates and fat in grams on the same base as its kcal
 (per 100 g; the egg, per unit), from the same tables, rounded to 0.1 g and marked «estimado» like its kcal (S-94).
 4·P + 4·H + 9·G is within 15 % of its kcal, except where `aviso` says why (the alcohol of beer and wine has kcal and
-is none of the three). They are also put in the common foods already loaded without macros that Andrés did not touch.
+is none of the three). They are also put in the common foods already loaded without macros that the athlete did not touch.
 """
 from __future__ import annotations
 

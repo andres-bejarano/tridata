@@ -232,6 +232,7 @@ def _campos_cafe_b12(que: str, datos: dict, base: dict) -> dict[str, Any]:
             campos["fraccion"] = base.get("fraccion")
         if "mg" in datos:
             campos["mg"] = _numero(datos, "mg", "los mg de cafeína")
+            _sin_pasar(campos["mg"], "mg", "los mg de cafeína")  # bug 145: the same ceiling as a gel's
             # a new one from the coach is estimated unless it says otherwise (S-81); by hand, the caller says False
             campos["mg_estimado"] = bool(datos.get("mg_estimado", not base)) and campos["mg"] is not None
         else:

@@ -7,13 +7,14 @@ No network: the client never logs in (the `api` is the double).
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
 from garminconnect import GarminConnectTooManyRequestsError
 
 from tridata.conversaciones.contexto import _entreno
+from tridata import fitness
 from tridata.fitness import _de_la_carrera
 from tridata.garmin_client import GarminClient
 from tridata.mcp_server import list_activities
@@ -210,6 +211,29 @@ def test_r3_las_transiciones_se_guardan(store):
     _pasada(store, ApiDoble())
     transiciones = [a for a in store.activities_between(DIA, DIA) if a["activity_type"] == "transition_v2"]
     assert len(transiciones) == 2
+
+
+def test_r3_la_semana_de_fitness_no_cuenta_el_triatlon_dos_veces(store):
+    lunes = DIA - timedelta(days=DIA.weekday())
+    _pasada(store, ApiDoble(sin_hijas=True))  # as today: only the parent, in «otros»
+    solo_padre = fitness.semanas(store, None, DIA, 1, ultimo_lunes=lunes)[0]
+    assert solo_padre["total"]["horas"] == round(DURACION_PADRE / 3600, 2)
+    assert solo_padre["deportes"]["otros"]["horas"] == round(DURACION_PADRE / 3600, 2)
+
+    _pasada(store, ApiDoble())
+    semana = fitness.semanas(store, None, DIA, 1, ultimo_lunes=lunes)[0]
+    assert semana["total"]["horas"] == round(DURACION_PADRE / 3600, 2)  # the legs replace the parent, not add to it
+    assert semana["total"]["km"] == round(DISTANCIA_PADRE / 1000, 2)
+    assert semana["deportes"]["nadar"]["horas"] == round(1500.0 / 3600, 2)
+    assert semana["deportes"]["bici"]["horas"] == round(5000.0 / 3600, 2)
+    assert semana["deportes"]["correr"]["horas"] == round(2400.0 / 3600, 2)
+    assert semana["deportes"]["otros"]["horas"] == round(360.0 / 3600, 2)  # the two transitions, not the parent
+    assert semana["total"]["carga"] > 0
+
+    # the sessions of «otros» in the week (Fitness › semana › otros) are the two transitions
+    detalle = fitness.actividades_semana(store, None, lunes, "otros", DIA)
+    assert detalle["totales"]["sesiones"] == 2
+    assert {a["actividad_id"] for a in detalle["actividades"]} == {"900000002", "900000004"}
 
 
 # -- R4: the result of a triathlon of the plan still takes the parent ------------------------------------------------

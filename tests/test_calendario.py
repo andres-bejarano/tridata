@@ -417,7 +417,7 @@ def hecho(ident: str, dia: str, tipo: str, segundos: float, metros: float | None
                     start_time_local=f"{dia} {hora}" if hora else None, **extra)
 
 
-CARRERA = hecho("h-carrera", "2026-10-27", "running", 3120, 10200.0)
+CARRERA = hecho("h-carrera", "2026-10-27", "running", 3300, 10500.0)
 NATACION = hecho("h-natacion", "2026-10-27", "lap_swimming", 1800, 1500.0, hora="07:15:00")
 FUERZA = hecho("h-fuerza", "2026-10-27", "strength_training", 2700, None, hora="20:00:00")
 TEMPO = hecho("h-tempo", "2026-10-28", "running", 3600, 12000.0, hora="19:00:00")
@@ -451,9 +451,9 @@ def h(tmp_path) -> BaseHechos:
 def test_el_hecho_es_un_evento_a_su_hora_con_deporte_duracion_y_distancia():  # R1, R2 (criterio portante)
     assert DESDE_HECHOS == date(2026, 8, 1)
     assert cuerpo_del_hecho([CARRERA.to_dict()], ZONA) == {  # 057: a group of one, only icon, minutes, distance
-        "summary": "🏃 52' · 10,2 km", "description": "Hecho según Garmin",
+        "summary": "🏃 55' · 10,5 km", "description": "Hecho según Garmin",
         "start": {"dateTime": "2026-10-27T18:30:00+01:00", "timeZone": ZONA},
-        "end": {"dateTime": "2026-10-27T19:22:00+01:00", "timeZone": ZONA},
+        "end": {"dateTime": "2026-10-27T19:25:00+01:00", "timeZone": ZONA},
         "extendedProperties": {"private": {CLAVE_HECHO: "2026-10-27/carrera"}}}
 
 
@@ -532,7 +532,7 @@ def test_sin_hora_va_todo_el_dia_y_pasa_a_su_hora_cuando_la_rutina_la_trae(h):  
     (ahora,) = h.hechos().values()
     assert ahora["id"] == evento["id"]
     assert ahora["start"].get("dateTime") == "2026-10-27T18:30:00+01:00" and not ahora["start"].get("date")
-    assert ahora["end"].get("dateTime") == "2026-10-27T19:22:00+01:00" and not ahora["end"].get("date")
+    assert ahora["end"].get("dateTime") == "2026-10-27T19:25:00+01:00" and not ahora["end"].get("date")
     assert h.pasada() == {"creados": 0, "cambiados": 0, "borrados": 0}
 
 
@@ -663,9 +663,9 @@ def test_la_bici_de_50_minutos_y_lo_corto_de_otros_deportes_siguen(h):  # 056 R2
 
 # -- unit 057: one event per day and sport, only icon, time and distance, and the race of the plan -------------------
 
-CROSS = hecho("h-cross", "2026-09-13", "running", 40 * 60, 9000.0, hora="10:10:00")
-CALENTAR = hecho("h-calentar", "2026-09-13", "running", 22 * 60, 3500.0, hora="09:40:00")
-SOLTAR = hecho("h-soltar", "2026-09-13", "running", 15 * 60, 2500.0, hora="11:05:00")
+CROSS = hecho("h-cross", "2026-09-13", "running", 45 * 60, 8000.0, hora="10:00:00")
+CALENTAR = hecho("h-calentar", "2026-09-13", "running", 20 * 60, 3000.0, hora="09:30:00")
+SOLTAR = hecho("h-soltar", "2026-09-13", "running", 10 * 60, 2000.0, hora="10:50:00")
 
 
 def test_lo_de_un_dia_y_deporte_es_un_evento_con_la_suma_y_la_carrera_del_plan(h):  # 057 R1, R2 (portante)
@@ -679,9 +679,9 @@ def test_lo_de_un_dia_y_deporte_es_un_evento_con_la_suma_y_la_carrera_del_plan(h
     hechos = h.hechos()
     assert set(hechos) == {"2026-09-13/carrera", "2026-09-13/natacion"}
     carrera = hechos["2026-09-13/carrera"]
-    assert carrera["summary"] == "🏃 77' · 15,0 km (10K Inventado de las Tres Calas)"
-    assert carrera["start"]["dateTime"] == "2026-09-13T09:40:00+02:00"  # the first one starts
-    assert carrera["end"]["dateTime"] == "2026-09-13T11:20:00+02:00"  # the last one ends
+    assert carrera["summary"] == "🏃 75' · 13,0 km (10K Inventado de las Tres Calas)"
+    assert carrera["start"]["dateTime"] == "2026-09-13T09:30:00+02:00"  # the first one starts
+    assert carrera["end"]["dateTime"] == "2026-09-13T11:00:00+02:00"  # the last one ends
     assert hechos["2026-09-13/natacion"]["summary"] == "🏊 20' · 800 m (10K Inventado de las Tres Calas)"
     assert h.pasada() == {"creados": 0, "cambiados": 0, "borrados": 0}
 
@@ -691,18 +691,18 @@ def test_si_a_una_le_falta_la_hora_el_grupo_va_todo_el_dia(h):  # 057 R1
     h.conectar()
     h.pasada()
     (evento,) = h.hechos().values()
-    assert evento["start"] == {"date": "2026-09-13"} and evento["summary"] == "🏃 50' · 11,0 km"
+    assert evento["start"] == {"date": "2026-09-13"} and evento["summary"] == "🏃 55' · 10,0 km"
 
 
 def test_los_eventos_de_una_actividad_se_sustituyen_por_el_del_grupo(h):  # 057 R1: the events of the 054 go
     h.store.save_activities([CROSS, CALENTAR])
     h.conectar()
     for viejo in (CROSS, CALENTAR):  # as the 054 sent them: one per activity, keyed by its id
-        h.calendario.crear({"summary": "✅ 🏃 Carrera · 40' · 9,0 km", "start": {"date": "2026-09-13"},
+        h.calendario.crear({"summary": "✅ 🏃 Carrera · 45' · 8,0 km", "start": {"date": "2026-09-13"},
                             "end": {"date": "2026-10-12"},
                             "extendedProperties": {"private": {CLAVE_HECHO: viejo.activity_id}}})
     assert h.pasada() == {"creados": 1, "cambiados": 0, "borrados": 2}
-    assert [e["summary"] for e in h.google.de(h.cal())] == ["🏃 62' · 12,5 km"]
+    assert [e["summary"] for e in h.google.de(h.cal())] == ["🏃 65' · 11,0 km"]
     assert h.pasada() == {"creados": 0, "cambiados": 0, "borrados": 0}
 
 
@@ -752,7 +752,7 @@ def test_una_hora_ilegible_va_todo_el_dia():  # 062 R2: a ValueError of `fromiso
     rara = {**CARRERA.to_dict(), "start_time_local": "por la tarde, hora inventada"}
     cuerpo = cuerpo_del_hecho([rara], ZONA)
     assert cuerpo["start"] == {"date": "2026-10-27"} and cuerpo["end"] == {"date": "2026-10-28"}
-    assert cuerpo["summary"] == "🏃 52' · 10,2 km"
+    assert cuerpo["summary"] == "🏃 55' · 10,5 km"
 
 
 def test_una_hora_ilegible_en_el_grupo_lo_lleva_todo_el_dia_y_la_pasada_sigue(h):  # 062 R2
@@ -760,7 +760,7 @@ def test_una_hora_ilegible_en_el_grupo_lo_lleva_todo_el_dia_y_la_pasada_sigue(h)
     h.conectar()
     assert h.pasada()["creados"] >= 1
     (evento,) = h.hechos().values()
-    assert evento["start"] == {"date": "2026-09-13"} and evento["summary"] == "🏃 50' · 11,0 km"
+    assert evento["start"] == {"date": "2026-09-13"} and evento["summary"] == "🏃 55' · 10,0 km"
 
 
 def test_varios_pronto_durante_una_vuelta_dan_una_vuelta_mas_no_n(b, monkeypatch):  # 062 R1

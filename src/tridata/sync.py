@@ -77,7 +77,6 @@ ALL_SPORT_TYPES = RUNNING_TYPES + CYCLING_TYPES + SWIMMING_TYPES + GYM_TYPES
 # Bug 149: a multisport (a triathlon) is a parent whose legs Garmin gives apart; the parent stays out of
 # `ALL_SPORT_TYPES` (its legs count), and the transitions between legs are kept but are not a sport.
 MULTISPORT_TYPES = ("multi_sport", "triathlon")
-TRANSITION_TYPES = ("transition_v2", "transition")
 # Unit 094 (R-246): the sessions whose detail second by second is asked: run, ride, open water and walks; never the
 # pool nor strength. Up to 20 per pass (S-86, G-63); the copy before the refill looks at sessions older than 2 days.
 DETALLE_TYPES = RUNNING_TYPES + CYCLING_TYPES + ("open_water_swimming", "hiking", "walking")
@@ -387,7 +386,7 @@ class SyncService:
             logger.info("Legs synced for multisport %s (%d legs)", padre, len(hijas))
         return traidos
 
-    _LAP_TYPES = RUNNING_TYPES + CYCLING_TYPES + SWIMMING_TYPES + TRANSITION_TYPES  # bug 149 (R2): every leg
+    _LAP_TYPES = RUNNING_TYPES + CYCLING_TYPES + SWIMMING_TYPES  # bug 149 (R2): the legs of a sport get theirs
     _WEATHER_TYPES = RUNNING_TYPES + CYCLING_TYPES
 
     def sync_laps(self, limit: int = 20) -> int:

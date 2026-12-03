@@ -182,8 +182,10 @@ def test_r2_las_vueltas_de_cada_hija_se_traen(store):
     servicio = _pasada(store, ApiDoble())
     servicio.sync_laps(limit=20)
 
-    for aid, _, _, _, _, _, _, _, n in HIJAS:
-        assert len(store.get_laps(str(aid))) == n
+    for aid, tipo, _, _, _, _, _, _, n in HIJAS:
+        # the legs of a sport, as any activity of its sport; the transitions (not a sport) ask for none, as the
+        # rest of the types outside `SyncService._LAP_TYPES` (fixed by test_running_exporter::test_lap_types_is_union)
+        assert len(store.get_laps(str(aid))) == (n if tipo in DEPORTES else 0), tipo
     assert store.get_laps(str(PADRE)) == []  # the parent asks for none, as before
 
 

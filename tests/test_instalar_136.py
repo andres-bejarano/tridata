@@ -520,3 +520,97 @@ def test_r7_los_dos_readme_tienen_la_misma_instalacion():  # R-417, C-526
     assert titulos(README_EN, "## Install") == titulos(README_ES, "## Instalación")
     for readme in (README_EN, README_ES):
         assert "INSTALL.md" in readme.read_text(encoding="utf-8")
+
+
+# -- Bug 150: an Ubuntu Python without `python3.X-venv` (no ensurepip) ---------------------------------------------
+
+def _python_falso(tmp_path: Path, nombre: str, version: str = "3.12", con_venv: bool = True) -> Path:
+    """A fake interpreter: says its version, has ensurepip or not, and `-m venv DIR` makes a .venv whose python
+    answers pip (writing down what it is asked in DIR/pip.txt). Nothing goes to the network."""
+    falso = tmp_path / "pythons" / nombre
+    falso.parent.mkdir(exist_ok=True)
+    falso.write_text(
+        "#!/bin/sh\n"
+        "case \"$*\" in\n"
+        f"  *version_info*) echo {version} ;;\n"
+        f"  *ensurepip*) exit {0 if con_venv else 1} ;;\n"
+        "  \"-m venv \"*) for d; do :; done; /bin/mkdir -p \"$d/bin\"; printf '%s\\n' '#!/bin/sh' "
+        "\"echo \\\"\\$*\\\" >> \\\"$d/pip.txt\\\"\" > \"$d/bin/python\"; /bin/chmod 755 \"$d/bin/python\" ;;\n"
+        "esac\n",
+        encoding="utf-8")
+    falso.chmod(0o755)
+    return falso
+
+
+def _venv_a_medias(raiz: Path) -> Path:
+    """What `python3.12 -m venv` leaves without ensurepip: a .venv/bin/python with no pip."""
+    python = raiz / ".venv" / "bin" / "python"
+    python.parent.mkdir(parents=True, exist_ok=True)
+    python.write_text("#!/bin/sh\necho 'No module named pip' >&2\nexit 1\n", encoding="utf-8")
+    python.chmod(0o755)
+    return python
+
+
+def test_150_r1_r2_r5_sin_ensurepip_lo_dice_con_su_version_y_no_escribe_nada(tmp_path):  # bug 150 R1, R2, R5
+    raiz = _copia(tmp_path)
+    sin_venv = _python_falso(tmp_path, "python3.12", "3.12", con_venv=False)
+    antes = _foto(raiz)
+
+    comprobar, _ = _instala(raiz, tmp_path, "comprobar", "--puerto", str(_puerto_libre()), "--python", str(sin_venv))
+    entorno, _ = _instala(raiz, tmp_path, "entorno", "--python", str(sin_venv))
+
+    assert comprobar.returncode == 1 and entorno.returncode != 0
+    for salida in (comprobar.stdout, entorno.stdout):
+        assert "python3.12-venv" in salida, salida
+        assert "3.11" not in salida, salida
+    assert "MISSING" in comprobar.stdout
+    assert "nothing has been written" in entorno.stdout.lower()
+    assert _foto(raiz) == antes
+
+
+def test_150_r2_con_sin_pip_no_exige_ensurepip(tmp_path):  # bug 150 R2
+    raiz = _copia(tmp_path)
+    sin_venv = _python_falso(tmp_path, "python3.12", "3.12", con_venv=False)
+
+    r, _ = _instala(raiz, tmp_path, "entorno", "--sin-pip", "--python", str(sin_venv))
+
+    assert r.returncode == 0, r.stdout
+    assert "python3.12-venv" not in r.stdout
+
+
+def test_150_r3_sin_pedirlo_prefiere_un_python_que_cree_entornos(tmp_path, monkeypatch):  # bug 150 R3
+    instalar = _modulo()
+    sin_venv = _python_falso(tmp_path, "python3.12", "3.12", con_venv=False)
+    con_venv = _python_falso(tmp_path, "python3.11", "3.11", con_venv=True)
+    monkeypatch.setattr(instalar, "_propio", lambda: (str(tmp_path / "viejo"), (3, 8)))
+    monkeypatch.setenv("PATH", str(sin_venv.parent))
+
+    assert instalar.elegir_python(None) == (str(con_venv), (3, 11), None)
+
+    con_venv.unlink()
+    ruta, version, problema = instalar.elegir_python(None)
+    assert (ruta, version) == (str(sin_venv), (3, 12))
+    assert problema and "python3.12-venv" in problema
+
+
+def test_150_r4_un_venv_a_medias_se_rehace(tmp_path):  # bug 150 R4
+    raiz = _copia(tmp_path)
+    _venv_a_medias(raiz)
+    fuera = raiz / "no-tocar.txt"
+    fuera.write_text("x", encoding="utf-8")
+    base = _python_falso(tmp_path, "python3.12", "3.12", con_venv=True)
+
+    r, _ = _instala(raiz, tmp_path, "entorno", "--python", str(base))
+
+    assert r.returncode == 0, r.stdout
+    assert "again" in r.stdout and "half" in r.stdout.lower() and "nothing deleted" in r.stdout
+    pip = (raiz / ".venv" / "pip.txt").read_text(encoding="utf-8")
+    assert "-m pip install --upgrade pip" in pip and "[app,mcp]" in pip
+    assert fuera.read_text(encoding="utf-8") == "x"
+    apartados = raiz / ".venv-broken"  # the half-made one is moved aside, not deleted, and git ignores it
+    assert (apartados / ".gitignore").read_text(encoding="utf-8") == "*\n"
+    viejos = [c for c in apartados.iterdir() if c.name != ".gitignore"]
+    assert len(viejos) == 1 and "No module named pip" in (viejos[0] / "bin" / "python").read_text(encoding="utf-8")
+
+    r2, _ = _instala(raiz, tmp_path, "entorno", "--python", str(base))  # a healthy .venv is reused
+    assert r2.returncode == 0 and "reusing" in r2.stdout and "half" not in r2.stdout.lower()

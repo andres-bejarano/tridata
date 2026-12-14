@@ -78,6 +78,13 @@
         <div class="cab-hoy"><h2>Entreno de hoy</h2><a class="ver-mas" href="#fitness">Ver Fitness ›</a></div>
         <div id="hoy-actividades" class="actividades-hoy"></div>
       </article>
+      <!-- unit 160 (R-489..R-493): Monday to Sunday of the plan in course, a short name per session (G-92), today marked
+           and the marks of Fitness › Plan on the past days; each day takes to it in Fitness › Plan (the card itself
+           does not navigate: it is not a `.tarjeta-ir`). Hidden without a plan in course -->
+      <article id="hoy-semana-plan" class="tarjeta semana-plan-hoy" hidden>
+        <div class="cab-hoy"><h2>Semana del plan</h2><a class="ver-mas" href="#fitness/plan">Ver plan ›</a></div>
+        <ol id="hoy-semana-plan-dias" class="dias-semana-plan"></ol>
+      </article>
       <!-- unit 120 (R-371, R-372): «A N kcal del objetivo» (or «N kcal por encima del objetivo») and, without opening
            anything, protein, carbohydrates and fat; tapping the macros opens their 8 weeks in place (unit 099) -->
       <article id="hoy-comida" class="tarjeta tarjeta-hoy" data-ir="dia">
@@ -99,20 +106,19 @@
         <div class="cab-hoy"><h2>Esta semana</h2><span id="hoy-semana-sesiones" class="suave"></span></div>
         <div id="hoy-semana-filas" class="semana-hoy"></div>
       </article>
-      <!-- unit 120 (R-374, R-375): the next race of the plan in course and the weight with its trend; each only when
-           there is something to say -->
-      <div class="pareja-hoy">
-        <article id="hoy-carrera" class="tarjeta tarjeta-ir dato-hoy" data-ir="fitness/plan" hidden>
-          <h2>Próxima carrera</h2>
-          <strong id="hoy-carrera-dias" class="cifra-hoy"></strong>
-          <span id="hoy-carrera-texto" class="suave"></span>
+      <!-- unit 120 (R-374, R-375), unit 160 (R-496..R-498): the next race of the plan in course and the weight, one
+           line each («Maratón de Valencia · en 23 días», «78,4 kg · −0,6 en 14 días»), each only when there is
+           something to say; tapping them takes to Fitness › Plan and Nutrición › Balance -->
+      <div class="lineas-hoy">
+        <article id="hoy-carrera" class="tarjeta tarjeta-ir linea-hoy" data-ir="fitness/plan" hidden>
+          <h2>Carrera</h2>
+          <span id="hoy-carrera-texto" class="texto-linea-hoy"></span>
+          <span class="chev" aria-hidden="true">›</span>
         </article>
-        <article id="hoy-peso" class="tarjeta tarjeta-ir dato-hoy" data-ir="balance" hidden>
+        <article id="hoy-peso" class="tarjeta tarjeta-ir linea-hoy" data-ir="balance" hidden>
           <h2>Peso</h2>
-          <strong id="hoy-peso-kg" class="cifra-hoy"></strong>
-          <svg id="hoy-peso-linea" class="linea-peso-hoy" viewBox="0 0 120 22" preserveAspectRatio="none" role="img"
-               aria-label="Tendencia del peso en 14 días" hidden><polyline points=""/></svg>
-          <span id="hoy-peso-texto" class="suave"></span>
+          <span id="hoy-peso-texto" class="texto-linea-hoy"></span>
+          <span class="chev" aria-hidden="true">›</span>
         </article>
       </div>
     </section>

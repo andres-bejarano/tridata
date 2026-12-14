@@ -84,6 +84,18 @@ carrera}] (`inicio`/`fin` «HH:MM» or None: all day).
                                       The three answer like GET /api/plan with plan `id`; 400 with why (an empty title,
                                       an end before the start, a race not of the plan), 404 without that plan or event
 
+Unit 159 (REC-82, R-478..R-480, G-91): each session of a day of GET /api/plan/semana/N also brings its `estado`
+("hecha" | "no_hecha" | "hoy" | "pendiente" | "descanso"), `marcada` (the athlete said «No la hice») and its `nota`, and
+each activity `fuera_del_plan` (true when that day has no session of its sport), all from `plan.estado_sesiones.dias`
+(the same that Hoy paints). A session of a day that is over is not changed, but:
+    POST /api/plan/sesion/no_hecha    {sesion, nota?, deshacer?}: marks it «no hecha» with its note (the planned time
+                                      of its week does not change), or undoes it (`deshacer` true)
+    POST /api/plan/sesion/quitar_pasada  {sesion}: out of the plan (out of Garmin first if it was sent, as «borrar»)
+                                      and the planned time of its week lowered by what its blocks last; with `aviso`
+                                      if Garmin failed and `previsto` when it is not known how long it lasted
+                                      The two answer like GET /api/plan; 400 with why for a session of today or a day
+                                      to come, 404 without it
+
 Unit 080: importing a .md (/api/plan/importar, /api/plan/confirmar) called the AI and is gone: the coach imports it
 from the PC. Nothing here logs a text of the plan (R9).
 """
@@ -103,7 +115,7 @@ from starlette.routing import Route
 
 from ..nutricion.ajustes import Ajustes
 from ..nutricion.asistente import CAMBIADO, Cambiado, Contexto, NoValida, TarjetaMal, confirmar, descartar
-from ..plan import ABIERTA, CONSERVA, Planes, eventos, semanas
+from ..plan import ABIERTA, CONSERVA, YA_PASO_NO, Planes, estado_sesiones, eventos, semanas
 from ..plan.acciones import tarjeta_garmin
 from ..plan.markdown import escribir
 from ..plan.reloj import GarminNoLlega, NoTraducible, fit_local, quitar
@@ -114,6 +126,7 @@ log = logging.getLogger(__name__)
 MANDAR_A_GARMIN = "mandar_a_garmin"  # the only card the app still confirms (unit 080)
 NO_ESTA = "Ese plan ya no está."
 EVENTO_NO_ESTA = "Ese evento ya no está."
+PREVISTO_IGUAL = "Lo previsto de la semana no cambia: no sé cuánto duraba"  # unit 159 (R-480)
 AVISO_AJUSTES = "Carrera guardada. También la he cambiado en Ajustes, con sus mismos días de mantenimiento."
 
 
@@ -319,6 +332,18 @@ def rutas(planes: Planes, store: DataStore | None, ajustes: Ajustes, contexto: C
             return None
         _con_km(plan, vista)
         reloj = planes.sesiones_reloj(plan["id"])  # the same order as plan["sesiones"]
+        estados = estado_sesiones.dias(planes, plan["id"], store, date.fromisoformat(vista["desde"]),
+                                       date.fromisoformat(vista["hasta"]), hoy())  # unit 159 (G-91)
+        for dia in vista["dias"]:
+            del_estado = estados.get(dia["fecha"], {"sesiones": [], "fuera_del_plan": []})
+            por_id = {s["id"]: s for s in del_estado["sesiones"]}
+            fuera = {a["actividad_id"] for a in del_estado["fuera_del_plan"]}
+            for a in dia["actividades"]:
+                a["fuera_del_plan"] = a["actividad_id"] in fuera
+            for sesion, r in zip(dia["sesiones"], [s for s in reloj if s["fecha"] == dia["fecha"]], strict=False):
+                e = por_id.get(r["id"])
+                if e is not None:
+                    sesion.update(estado=e["estado"], marcada=e["marcada"], nota=e["nota"])
         for dia in vista["dias"]:
             del_dia = [s for s in reloj if s["fecha"] == dia["fecha"]]
             dia["reloj"] = [{k: s[k] for k in ("id", "estado", "enviada", "aviso")} for s in del_dia]
@@ -510,6 +535,30 @@ def rutas(planes: Planes, store: DataStore | None, ajustes: Ajustes, contexto: C
 
     async def borrar_sesion(request: Request) -> Response:
         return await _de_sesion(request, _borrar_sesion)
+
+    # -- unit 159 (R-479, R-480): a past session «no hecha» or removed -------------------------------------------------
+
+    def _no_hecha(cuerpo: dict, sesion: dict) -> None:
+        if cuerpo.get("deshacer") is True:
+            planes.deshacer_no_hecha(sesion["id"], hoy())
+        else:
+            planes.marcar_no_hecha(sesion["id"], _texto(cuerpo, "nota"), hoy())
+
+    async def no_hecha(request: Request) -> Response:
+        return await _de_sesion(request, _no_hecha)
+
+    def _quitar_pasada(cuerpo: dict, sesion: dict) -> dict[str, Any]:
+        if date.fromisoformat(sesion["fecha"]) >= hoy():
+            raise ValueError(YA_PASO_NO)  # says why before Garmin is touched
+        aviso = _de_garmin([sesion])
+        bajado = planes.quitar_sesion_pasada(sesion["id"], hoy())["previsto_bajado_s"]
+        extra: dict[str, Any] = {"aviso": aviso} if aviso else {}
+        if bajado is None:
+            extra["previsto"] = PREVISTO_IGUAL
+        return extra
+
+    async def quitar_pasada(request: Request) -> Response:
+        return await _de_sesion(request, _quitar_pasada)
 
     async def _del_plan(request: Request, accion: Callable[[dict, int], Any], falta: str) -> Response:
         cuerpo = await _cuerpo(request)
@@ -703,6 +752,8 @@ def rutas(planes: Planes, store: DataStore | None, ajustes: Ajustes, contexto: C
         Route("/api/plan/sesion/cambiar", cambiar_sesion, methods=["POST"]),
         Route("/api/plan/sesion/mover", mover_sesion, methods=["POST"]),
         Route("/api/plan/sesion/borrar", borrar_sesion, methods=["POST"]),
+        Route("/api/plan/sesion/no_hecha", no_hecha, methods=["POST"]),
+        Route("/api/plan/sesion/quitar_pasada", quitar_pasada, methods=["POST"]),
         Route("/api/plan/semana/anadir", anadir_semana, methods=["POST"]),
         Route("/api/plan/semana/cambiar", cambiar_semana, methods=["POST"]),
         Route("/api/plan/semana/borrar", borrar_semana, methods=["POST"]),

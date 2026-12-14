@@ -61,7 +61,8 @@ _SESION_ANTIGUA = ("CREATE TABLE plan_sesion (plan_id INTEGER NOT NULL REFERENCE
 # what the ALTERs of units 042..119 left in a base that lived through them (as Andrés's)
 _COLUMNAS_AÑADIDAS = ("garmin_workout_id INTEGER", "garmin_schedule_id INTEGER", "garmin_enviada TEXT",
                       "garmin_texto TEXT", "garmin_actualizado TEXT", "garmin_aviso TEXT", "garmin_fecha TEXT",
-                      "hora TEXT", "deporte TEXT", "garmin_revisado TEXT")
+                      "hora TEXT", "deporte TEXT", "garmin_revisado TEXT",
+                      "no_hecha INTEGER", "nota_no_hecha TEXT")  # unit 159: every column ALTERed before the 138
 _TRIGGER_ANTIGUO = """
 CREATE TRIGGER plan_sesion_borrada AFTER DELETE ON plan_sesion BEGIN
     UPDATE plan SET sesion_siguiente = MAX(COALESCE(sesion_siguiente, 0), OLD.orden + 1) WHERE id = OLD.plan_id;
@@ -195,7 +196,8 @@ def test_web_sobre_sesion_borrada_dice_que_no_esta(tmp_path):  # R4
     assert _post(web, "/api/plan/sesion/mover", sesion=borrada, fecha="2026-10-27").status_code == 404
     assert _post(web, "/api/plan/sesion/borrar", sesion=borrada).status_code == 404
     assert _dia(web, medio, 1, "2026-10-25")["sesiones"] == [{"titulo": "Tirada", "bloques": ["90'"],
-                                                               "clave": False}]
+                                                               "clave": False, "estado": "pendiente",
+                                                               "marcada": False, "nota": None}]  # + unit 159
     assert _dia(web, medio, 1, "2026-10-23")["sesiones"][0]["titulo"] == "Rodaje"
 
 

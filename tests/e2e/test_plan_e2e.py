@@ -114,7 +114,7 @@ def test_recorrido_del_plan(servidor, abrir, ir_a, capturar, oscuro):  # E2E-6 �
     dias = semana.locator(".dia-plan")
     expect(dias).to_have_count(7)
     expect(dias.nth(1)).to_contain_text("40' suaves")
-    expect(dias.nth(1)).to_contain_text("no hecho")
+    expect(dias.nth(1)).to_contain_text("no hecha")  # unit 159: the chip of its session («✗ no hecha»)
     expect(dias.nth(2)).to_contain_text("Series 4×1000")
     expect(dias.nth(2)).to_contain_text("4×1000 a 4:00 (2' rec)")
     _sin_scroll(p, "semana")

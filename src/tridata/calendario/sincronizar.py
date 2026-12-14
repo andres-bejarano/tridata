@@ -30,6 +30,12 @@ event tied by `tridata_evento` (its id): its title, at its hours in `zona` (all 
 of its race as description, and nothing else. Changed in the app, it changes; removed, it is deleted, whatever its
 day; never two. Its table is only read (the pass creates nothing in the base).
 
+Unit 159 (R-483): a session of a day that is over that is still wanted (with `store`: no training of its sport that
+day, so `_sin_las_entrenadas` did not hide it; only from `DESDE_HECHOS`, since before it the trainings are not read) or
+that the athlete marked «no hecha» (`plan_sesion.no_hecha`; marked, it stays even with a training) is titled «🏃 No
+hecha · Rodaje en grupo», the icon first (`_dia_y_deporte` reads it). A session removed from a past day leaves the
+calendar on its own: its row is gone.
+
 Idempotent: a second pass in a row writes nothing. Only the type, the day and the blocks go to Google: no plan name,
 no incidents, no figure of heart rate (G-59); of a training, only its sport, hour, duration and distance: no heart
 rate, kcal, load, pace, training effect, name of the activity or place (G-59 widened, R2). It does not touch the code
@@ -128,17 +134,35 @@ def cuerpo_del_evento(sesion_id: str, sesion: dict[str, Any], zona: str | None =
     return cuerpo
 
 
-def _previstas(planes: Planes, ident: int | None, zona: str | None = None) -> dict[str, dict[str, Any]]:
-    """`{session id: its event}` of the plan in course, every day of it (unit 054, R5); with its hour (076) in `zona`."""
+NO_HECHA = "No hecha"  # unit 159 (R-483): before the title of a past session not done, after its icon
+
+
+def _previstas(planes: Planes, ident: int | None, zona: str | None = None,
+               marcadas: set[str] | None = None) -> dict[str, dict[str, Any]]:
+    """`{session id: its event}` of the plan in course, every day of it (unit 054, R5); with its hour (076) in `zona`.
+    Unit 159: the ids of the sessions marked «no hecha» are added to `marcadas`."""
     if ident is None:
         return {}
     with planes._connect() as conn:  # the same SQLite of `Planes`, as the cards of the 041 do
-        filas = conn.execute("SELECT orden, fecha, titulo, bloques, hora, deporte FROM plan_sesion WHERE plan_id = ? "
-                             "ORDER BY fecha, orden", (ident,)).fetchall()
+        filas = conn.execute("SELECT orden, fecha, titulo, bloques, hora, deporte, no_hecha FROM plan_sesion "
+                             "WHERE plan_id = ? ORDER BY fecha, orden", (ident,)).fetchall()
+    if marcadas is not None:
+        marcadas.update(f"{ident}-{f['orden']}" for f in filas if f["no_hecha"])
     return {f"{ident}-{f['orden']}": cuerpo_del_evento(f"{ident}-{f['orden']}", {
         "fecha": f["fecha"], "titulo": f["titulo"], "bloques": json.loads(f["bloques"]), "hora": f["hora"],
         "deporte": f["deporte"]}, zona)
         for f in filas}
+
+
+def _no_hechas(deseadas: dict[str, dict], marcadas: set[str], hoy: date, con_store: bool) -> None:
+    """Unit 159 (R-483): «🏃 No hecha · …» on each wanted session of a day that is over that is marked or, with the
+    trainings read (`con_store`, from `DESDE_HECHOS`), has none of its sport that day."""
+    for sesion, cuerpo in deseadas.items():
+        dia = _dia(cuerpo)
+        if dia >= hoy or not (sesion in marcadas or (con_store and dia >= DESDE_HECHOS)):
+            continue
+        icono, _, titulo = cuerpo["summary"].partition(" ")
+        cuerpo["summary"] = f"{icono} {NO_HECHA} · {titulo}"
 
 
 # -- unit 054: the trainings done ---------------------------------------------------------------------------------------
@@ -369,10 +393,13 @@ def sincronizar(planes: Planes, calendario: Calendario, hoy: date, store: DataSt
         raise ErrorCalendario(SIN_CONECTAR)
     ident = planes.en_curso(hoy)
     zona = zona or zona_local()
-    deseadas = _previstas(planes, ident, zona)
+    marcadas: set[str] = set()
+    deseadas = _previstas(planes, ident, zona, marcadas)
     hechos = _hechos(store, hoy, zona, _carreras(planes, ident)) if store is not None else None
-    if hechos:
-        deseadas = _sin_las_entrenadas(deseadas, hechos)
+    if hechos:  # unit 159: a session marked «no hecha» stays even with a training of its sport that day
+        deseadas = {**_sin_las_entrenadas(deseadas, hechos),
+                    **{s: c for s, c in deseadas.items() if s in marcadas and _dia(c) < hoy}}
+    _no_hechas(deseadas, marcadas, hoy, store is not None)
     calendario.asegurar()  # «TriData» is still there (the athlete may have deleted it: then a new one)
     por_sesion: dict[str, list[dict]] = {}
     por_actividad: dict[str, list[dict]] = {}

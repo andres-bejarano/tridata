@@ -8,7 +8,7 @@ before and the after; nothing is written until the athlete confirms it. Confirmi
 if the session was changed by hand in between, the card is redone and nothing is applied (G-41).
 
 The blocks travel flat in `texto` (bug 036): «título | bloque | bloque…». A day that is over is not changed (it is
-history: what was done comes from Garmin). Nothing here logs a text of the plan.
+history: what was done comes from Garmin; since unit 159 it can only be removed or marked «no hecha»). Nothing here logs a text of the plan.
 
 Unit 042 (REC-26, R-157..R-161): `mandar_a_garmin`, «Voy a mandar a tu Garmin: Series 4×12' (mié 28/10)» with its
 blocks as the watch will follow them (`plan.reloj.lineas`, with the margin of pace) and its day, from a conversation
@@ -55,6 +55,11 @@ sent, as the web does), `plan_anadir_fase`, `plan_cambiar_fase` and `plan_quitar
 its card; confirming sends it to the watch first (`reloj.mandar`, the one sent before replaced) and only then saves it
 in the plan (the one of before, replaced in its row): if Garmin fails, nothing is saved.
 
+Unit 159 (REC-82, R-481, R-207 v67, C-604, C-605): `plan_quitar_sesion` also takes a session of a day that is over
+(confirming it lowers the planned time of its week by what it lasted, `Planes.quitar_sesion_pasada`, and the «Hecho»
+says so), and `plan_no_hecha` marks one «no hecha» with its note, «Voy a marcar como no hecha: lun 24/11 · Rodaje ·
+resfriado» (only a day that is over). Changing or adding a session on a day that is over is still `YA_PASO`.
+
 Unit 132 (REC-69, R-409, C-517): `evento_anadir`, `evento_cambiar` and `evento_quitar`, the athlete's own events of a
 day (`plan.eventos`: the trip to a race), «Voy a añadir un evento: vie 30/10 · 15:45–16:55 · Vuelo» with its note and
 race; the start in `hora`, the end in `campo` (both «HH:MM»; neither, all day), «título | nota | carrera» in `texto`
@@ -72,7 +77,7 @@ from typing import Any
 
 from ..nutricion.asistente import Accion, Contexto, NoValida, Peticion, TarjetaMal, campo, fecha_de, no, tarjeta
 from ..nutricion.recetas import normalizar
-from . import ABIERTA, con_hora, eventos, hora_de, orden_nuevo_de_sesion, texto_sesion, titulo_incidencia
+from . import ABIERTA, NO_HECHA_SOLO_PASADO, con_hora, eventos, hora_de, orden_nuevo_de_sesion, texto_sesion, titulo_incidencia
 from .estrategia_reloj import COMO, EstrategiaMal, pasos
 from .reloj import GarminNoLlega, NoTraducible, a_garmin, lineas, mandar, quitar
 
@@ -239,7 +244,7 @@ def _rehacer_sesion(que: str) -> Any:
             if que == "cambiar" and hora is None:  # unit 076: not said, the one it had stays
                 hora = sesion.get("hora")
         dia = fecha_de(parametros["fecha"])
-        if dia < peticion.fecha:
+        if dia < peticion.fecha and que != "quitar":  # unit 159 (R-207 v67): a past session can be removed
             return no(YA_PASO)
         titulo = parametros.get("nuevo_titulo") or parametros.get("titulo") or ""
         bloques = list(parametros.get("bloques") or [])
@@ -275,14 +280,75 @@ def _aplicar_sesion(que: str) -> Any:
             if sesion is None or (sesion["plan_id"], sesion["fecha"], sesion["titulo"]) != clave[1:]:
                 raise TarjetaMal(NO_ESTA.lower())
             aviso = _quitar_del_reloj(planes, sesion)  # unit 114 (R-206): as Fitness › Plan, Garmin first
-            planes.quitar_sesion_si(*clave)
             hecho = f"el {dia} ya no tienes «{parametros['titulo']}» en el plan"
+            if fecha_de(fecha) < ctx.hoy():  # unit 159 (R-480): a past one lowers the planned time of its week
+                try:
+                    bajado = planes.quitar_sesion_pasada(clave[0], ctx.hoy(), solo_si=clave[1:])["previsto_bajado_s"]
+                except LookupError:
+                    raise TarjetaMal(NO_ESTA.lower()) from None
+                hecho += (f"; lo previsto de su semana baja {_minutos(bajado)}" if bajado is not None
+                          else "; lo previsto de su semana no cambia: no sé cuánto duraba")
+            else:
+                planes.quitar_sesion_si(*clave)
             return f"{hecho}. {aviso}" if aviso else hecho
         if not planes.reescribir_sesion(clave[0], parametros["bloques"], titulo=parametros["nuevo_titulo"],
                                         hora=parametros.get("hora"), solo_si=clave[1:]):
             raise TarjetaMal(NO_ESTA.lower())
         return f"el {dia} tienes en el plan «{parametros['nuevo_titulo']}»"
     return aplicar
+
+
+def _minutos(segundos: int) -> str:
+    """«1 h 30′», «45′»: how long a session lasted, in the «Hecho» of a past one removed (unit 159)."""
+    minutos = round(segundos / 60)
+    return f"{minutos // 60} h {minutos % 60:02d}′" if minutos >= 60 else f"{minutos}′"
+
+
+# -- unit 159 (R-479, R-481, C-605): plan_no_hecha -------------------------------------------------------------------
+
+def _proponer_no_hecha(cambio: Any, ctx: Contexto, peticion: Peticion) -> dict:
+    plan = _plan(ctx, peticion, cambio)
+    if isinstance(plan, str):
+        return no(plan)
+    if cambio.dia is None:
+        return no("No sé qué día del plan es")
+    elegida = _la_sesion(cambio, ctx, plan, cambio.dia)
+    if isinstance(elegida, str):
+        return no(elegida)
+    nota = " ".join(cambio.texto.split()) if isinstance(cambio.texto, str) else ""
+    return _rehacer_no_hecha({"plan_id": plan["id"], "fecha": cambio.dia.isoformat(), "titulo": elegida[0]["titulo"],
+                              "sesion": elegida[1], "nota": nota or None}, {}, ctx, peticion)
+
+
+def _rehacer_no_hecha(parametros: dict, valores: dict, ctx: Contexto, peticion: Peticion) -> dict:
+    plan = ctx.planes.leer(parametros["plan_id"]) if ctx.planes is not None else None
+    if plan is None:
+        return no(SIN_PLAN)
+    sesion = _sesion_de(parametros, ctx)
+    if isinstance(sesion, str):
+        return no(sesion)
+    parametros = {**parametros, "fecha": sesion["fecha"], "titulo": sesion["titulo"], "sesion": sesion["id"]}
+    dia = fecha_de(parametros["fecha"])
+    if dia >= peticion.fecha:
+        return no(f"{NO_HECHA_SOLO_PASADO}: la del {dia_corto(dia)} aún puede hacerse")
+    nota = parametros.get("nota")
+    texto = f"Voy a marcar como no hecha: {dia_corto(dia)} · {sesion['titulo']}" + (f" · {nota}" if nota else "")
+    return tarjeta(accion="plan_no_hecha", parametros=parametros, peticion=peticion, texto=texto,
+                   antes=_sesion_texto(sesion["titulo"], sesion["bloques"]), dia=dia,
+                   donde=f"en tu plan {plan['nombre']}, en Fitness › Plan", lineas=[])
+
+
+def _aplicar_no_hecha(parametros: dict, ctx: Contexto) -> str:
+    if ctx.planes is None:
+        raise TarjetaMal("no hay planes")
+    clave = (int(parametros["sesion"]), parametros["plan_id"], parametros["fecha"], parametros["titulo"])
+    try:
+        hecho = ctx.planes.marcar_no_hecha(clave[0], parametros.get("nota"), ctx.hoy(), solo_si=clave[1:])
+    except (LookupError, ValueError):
+        hecho = False
+    if not hecho:
+        raise TarjetaMal(NO_ESTA.lower())
+    return f"el {dia_corto(fecha_de(parametros['fecha']))} «{parametros['titulo']}» queda como no hecha"
 
 
 def _sabe_guiarla(parametros: dict) -> bool:
@@ -1238,9 +1304,13 @@ ACCIONES = [
            f"{_SESION}; {_HORA}; {_PLAN}. Si el «Hecho» termina con «{OFRECER_RELOJ}», ofrécele mandarla a su reloj y, "
            "si dice que sí, prepárala con mandar_a_garmin.", _proponer_sesion("anadir"), _rehacer_sesion("anadir"),
            _aplicar_sesion("anadir")),
-    Accion("plan_quitar_sesion", "quitar una sesión prevista de un plan. dia: el día de la sesión; "
+    Accion("plan_quitar_sesion", "quitar una sesión prevista de un plan, también de un día pasado que ya no era el plan "
+           "(entonces lo previsto de su semana baja en lo que dura). dia: el día de la sesión; "
            f"{_OBJETO}; {_PLAN}.",
            _proponer_sesion("quitar"), _rehacer_sesion("quitar"), _aplicar_sesion("quitar")),
+    Accion("plan_no_hecha", "marcar como no hecha una sesión de un día que ya pasó (se queda en el plan y en lo previsto, "
+           f"tachada). dia: el día de la sesión; {_OBJETO}; texto: por qué no la hizo, en sus palabras, o null; "
+           f"{_PLAN}.", _proponer_no_hecha, _rehacer_no_hecha, _aplicar_no_hecha),
     Accion("plan_objetivo_carrera", "cambiar el objetivo de una carrera de un plan (p. ej. un tiempo). objeto: "
            f"el nombre de la carrera; texto: el objetivo nuevo; {_PLAN}.",
            _proponer_objetivo, _rehacer_objetivo, _aplicar_objetivo),

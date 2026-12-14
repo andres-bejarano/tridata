@@ -225,7 +225,7 @@ def test_la_semana_abierta_se_lee_sin_null(servidor, planes, abrir, capturar, os
     expect(dias).to_have_count(7)
     expect(dias.nth(0).locator(".fecha-dia")).to_have_text("Lun19")
     lunes, martes, miercoles, jueves = dias.nth(0), dias.nth(1), dias.nth(2), dias.nth(3)
-    expect(lunes.locator(".estado-dia")).to_have_text("✗ no hecho")
+    expect(lunes.locator(".estado-dia")).to_have_text("✗ no hecha")  # unit 159: the chip of its session
     expect(martes.locator("button.hecha")).to_contain_text("Series de prueba")
     expect(martes.locator(".bloques")).to_contain_text("4×1000 a 3:55 (2' rec)")
     # today: the repetitions grouped and the strip, one stretch per block, by zone
@@ -258,7 +258,8 @@ def test_la_semana_abierta_se_lee_sin_null(servidor, planes, abrir, capturar, os
     menu.get_by_role("button", name="Mover").click()
     expect(miercoles.locator(".form-mover-sesion")).to_be_visible()
     lunes.get_by_role("button", name="Acciones del lunes").click()
-    expect(lunes.locator(".menu-acciones .item-menu")).to_have_text(["Mover"])
+    # unit 159 (R-207 v67): a day that is over also offers «No la hice» and «Quitar»; never «Editar» nor «Borrar»
+    expect(lunes.locator(".menu-acciones .item-menu")).to_have_text(["Mover", "No la hice", "Quitar"])
     lunes.locator(".menu-acciones").get_by_role("button", name="Mover").click()
     expect(lunes.locator(".form-mover-sesion")).to_be_visible()
     texto = semana.text_content()

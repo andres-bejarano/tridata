@@ -71,7 +71,9 @@ def test_una_bici_sin_la_palabra_va_con_su_icono_y_no_la_esconde_una_carrera(tmp
     h.conectar()
     h.pasada()
     # a run was done that day, but the session is a ride (or a swim): it stays, with its own icon
-    assert sorted(e["summary"] for e in h.google.de(h.cal())) == sorted([f"{icono} Z2 60'", "🏃 60' · 12,0 km"])
+    # (unit 159, R-483: a past day without a training of its sport, «No hecha» after the icon)
+    assert sorted(e["summary"] for e in h.google.de(h.cal())) == sorted([f"{icono} No hecha · Z2 60'",
+                                                                          "🏃 60' · 12,0 km"])
 
 
 def test_sin_deporte_guardado_la_carrera_hecha_la_sigue_escondiendo(tmp_path):  # R1: as today

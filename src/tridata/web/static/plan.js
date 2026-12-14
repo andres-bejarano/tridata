@@ -776,11 +776,13 @@ function leyendaZonas() {
 }
 
 function lineaHecha(a) {
+  // unit 159 (R-478): done in Garmin without a session of its sport that day
+  const fuera = a.fuera_del_plan ? el("small", { className: "estado-dia fuera-del-plan", textContent: "fuera del plan" }) : null;
   const datos = [a.distancia_m ? (a.distancia_m >= 1000 ? km(a.distancia_m / 1000) : `${enteras.format(a.distancia_m)} m`) : null,
     a.segundos ? hm(a.segundos) : null, a.ritmo_s_km ? mmss(a.ritmo_s_km) : null,
     a.pulso_medio ? `FC ${enteras.format(Math.round(a.pulso_medio))}` : null].filter(Boolean);
   const boton = el("button", { type: "button", className: "hecha", ariaExpanded: "false" },
-    el("span", { textContent: `✓ ${[a.nombre, ...datos].join(" · ")}` }), el("span", { className: "chev", textContent: "›" }));
+    el("span", { textContent: `✓ ${[a.nombre, ...datos].join(" · ")}` }), fuera, el("span", { className: "chev", textContent: "›" }));
   const detalle = el("div", { className: "detalle-sesion", hidden: true });
   boton.addEventListener("click", () => alternarDetalle(a.actividad_id, boton, detalle));
   return [boton, detalle];
@@ -801,18 +803,30 @@ function bloques(s, lect) {
     ...partes.map((p) => el("li", {}, p.grupo ? el("strong", { textContent: p.texto }) : p.texto)));
 }
 
+// unit 159 (R-478, R-479): «✓ hecha» / «✗ no hecha[ · nota]» of a session of a day that is over (or today, done)
+function chipSesion(s) {
+  if (s.estado === "hecha") return el("span", { className: "estado-dia hecho chip-sesion", textContent: "✓ hecha" });
+  if (s.estado !== "no_hecha") return null;
+  return el("span", { className: "estado-dia no_hecho chip-sesion", textContent: `✗ no hecha${s.nota ? ` · ${s.nota}` : ""}` });
+}
+
+// the title of a session, struck through when the athlete said «No la hice» (unit 159)
+const tituloSesion = (s) => (s.marcada ? el("s", { textContent: conHora(s) }) : conHora(s));
+
 function filaDia(d) {
   const dia = fecha(d.fecha);
   const nombre = DIAS[dia.getUTCDay()];
   const varias = d.sesiones.length > 1; // unit 048: one row per session, each with its blocks and its watch
-  const titulo = varias ? `${d.sesiones.length} sesiones` : (d.sesiones[0] ? conHora(d.sesiones[0]) : "Descanso");
+  const titulo = varias ? `${d.sesiones.length} sesiones` : (d.sesiones[0] ? tituloSesion(d.sesiones[0]) : "Descanso");
   const reloj = d.reloj ?? [];
   const lecturas = d.lectura ?? [];
   const cuerpo = el("div", { className: "cuerpo-dia" },
     el("strong", { className: "titulo-dia" }, el("span", { className: "solo-lector", textContent: `${nombre} ${diaMes(d.fecha)} · ` }), titulo));
   const debajo = el("div", { className: "debajo-dia" }); // the forms, the width of the card
   const items = [];
-  const estado = d.sesiones.length && !d.actividades.length
+  // unit 159: the chips of each session take the place of the one of the day when they say something
+  const porSesion = d.sesiones.some((s) => s.estado === "hecha" || s.estado === "no_hecha");
+  const estado = d.sesiones.length && !d.actividades.length && !porSesion
     ? { no_hecho: "✗ no hecho", hoy: "hoy: aún nada en Garmin" }[d.estado] : null;
   const chipEstado = estado ? el("span", { className: `estado-dia ${d.estado}`, textContent: estado }) : null;
   if (varias) {
@@ -821,10 +835,10 @@ function filaDia(d) {
       const acciones = reloj[i] ? accionesSesion(d, s, reloj[i]) : null;
       const relojCaja = reloj[i] ? filaReloj(d, reloj[i]) : null;
       fila.append(...[
-        el("div", { className: "cab-sesion" }, el("span", { className: "titulo-sesion", textContent: conHora(s) }),
+        el("div", { className: "cab-sesion" }, el("span", { className: "titulo-sesion" }, tituloSesion(s)),
           acciones ? menuAcciones(`Acciones de ${s.titulo}`, acciones.items(relojCaja)) : null),
         tira(lecturas[i]), bloques(s, lecturas[i]),
-        relojCaja ? el("div", { className: "estados-dia" }, relojCaja) : null,
+        relojCaja || chipSesion(s) ? el("div", { className: "estados-dia" }, ...[chipSesion(s), relojCaja].filter(Boolean)) : null,
         acciones?.caja].filter(Boolean));
       return fila;
     })));
@@ -833,7 +847,8 @@ function filaDia(d) {
     const s = d.sesiones[0];
     const relojCaja = reloj[0] ? filaReloj(d, reloj[0]) : null;
     cuerpo.append(...[tira(lecturas[0]), bloques(s, lecturas[0])].filter(Boolean));
-    if (chipEstado || relojCaja) cuerpo.append(el("div", { className: "estados-dia" }, ...[chipEstado, relojCaja].filter(Boolean)));
+    const chip = chipSesion(s);
+    if (chip || chipEstado || relojCaja) cuerpo.append(el("div", { className: "estados-dia" }, ...[chip, chipEstado, relojCaja].filter(Boolean)));
     if (reloj[0]) {
       const acciones = accionesSesion(d, s, reloj[0]);
       items.push(...acciones.items(relojCaja));
@@ -878,7 +893,8 @@ async function enSemana(ruta, cuerpo, error, boton, n = undefined) {
   pintarPlan(datos);
   const destino = n === undefined ? semanaVista : n;
   if (destino === null) { volverAlPlan(); } else { await abrirSemana(destino); }
-  if (datos.aviso) aviso(datos.aviso);
+  const dicho = [datos.aviso, datos.previsto].filter(Boolean).join(" · "); // unit 159: `previsto` of «Quitar»
+  if (dicho) aviso(dicho);
 }
 
 // unit 076: «20:00 · Rodaje» when the session has its hour; the title alone without one
@@ -980,8 +996,8 @@ function filaEvento(d, e) {
   return { fila, formulario };
 }
 
-// «Mover», «Editar», «Mandar al Garmin» and «Borrar» of a session (a day that is over: only «Mover», to today or a day
-// to come): {items(relojCaja) of «⋯», caja with their forms and error}. No empty child: never a «null» (R-406).
+// «Mover», «Editar», «Mandar al Garmin» and «Borrar» of a session (a day that is over: «Mover», to today or a day to
+// come, and, unit 159, «No la hice» / «Deshacer no hecha» and «Quitar»): {items(relojCaja) of «⋯», caja with their forms and error}. No empty child: never a «null» (R-406).
 function accionesSesion(d, s, r) {
   const error = cajaError();
   const viene = diaQueViene(d);
@@ -1012,15 +1028,37 @@ function accionesSesion(d, s, r) {
       enSemana("/api/plan/sesion/borrar", { sesion: r.id }, error, null);
     }
   };
+  // unit 159 (R-479, R-480): a session of a day that is over can be marked «no hecha» (with a note) or removed
+  let formNoHecha = null;
+  if (!viene) {
+    const [nota, lNota] = campo("Nota (opcional)", { type: "text", name: "sesion-nota", placeholder: "resfriado" });
+    const guardarNo = el("button", { type: "submit", className: "principal", textContent: "No la hice" });
+    formNoHecha = el("form", { className: "cerrar-incid form-no-hecha", hidden: true },
+      el("strong", { textContent: `«${s.titulo}»: no la hice` }), lNota, guardarNo);
+    formNoHecha.addEventListener("submit", (evento) => {
+      evento.preventDefault();
+      enSemana("/api/plan/sesion/no_hecha", { sesion: r.id, nota: nota.value }, error, guardarNo);
+    });
+  }
+  const deshacer = () => enSemana("/api/plan/sesion/no_hecha", { sesion: r.id, deshacer: true }, error, null);
+  const quitarPasada = () => {
+    const garmin = r.estado ? " También se quita de tu Garmin." : "";
+    if (window.confirm(`¿Quitar «${s.titulo}» del ${DIAS[fecha(d.fecha).getUTCDay()]} ${diaMes(d.fecha)}? Deja de contar en lo previsto de la semana.${garmin}`)) {
+      enSemana("/api/plan/sesion/quitar_pasada", { sesion: r.id }, error, null);
+    }
+  };
   const alGarmin = r.estado !== "al_dia" && (d.estado === "hoy" || d.estado === "pendiente");
   const items = (relojCaja) => [
-    { texto: "Mover", clase: "mover-sesion", alHacer: () => alternar(formMover, formCambiar) },
+    { texto: "Mover", clase: "mover-sesion", alHacer: () => alternar(formMover, formCambiar, formNoHecha) },
     viene ? { texto: "Editar", clase: "cambiar-sesion", alHacer: () => alternar(formCambiar, formMover) } : null,
     alGarmin && relojCaja ? { texto: "Mandar al Garmin", clase: "mandar-sesion",
       alHacer: () => pedirTarjeta(r.id, relojCaja, relojCaja.querySelector(".mandar-garmin")) } : null,
     viene ? { texto: "Borrar", clase: "borrar-sesion", peligro: true, alHacer: borrar } : null,
+    !viene && !s.marcada ? { texto: "No la hice", clase: "no-hecha-sesion", alHacer: () => alternar(formNoHecha, formMover) } : null,
+    !viene && s.marcada ? { texto: "Deshacer no hecha", clase: "deshacer-no-hecha", alHacer: deshacer } : null,
+    !viene ? { texto: "Quitar", clase: "quitar-sesion", peligro: true, alHacer: quitarPasada } : null,
   ];
-  const caja = el("div", { className: "acciones-sesion" }, ...[formCambiar, formMover, error].filter(Boolean));
+  const caja = el("div", { className: "acciones-sesion" }, ...[formCambiar, formMover, formNoHecha, error].filter(Boolean));
   return { items, caja };
 }
 

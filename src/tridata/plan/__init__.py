@@ -81,6 +81,13 @@ week of before), set when the plan is saved (`crear`), when a week is added (`an
 `comprobar_semanas` is the same rule over the weeks of a plan proposed whole (none ends before it starts, none overlaps
 another), and `carreras_el_dia` finds a race of a proposal already in a plan the same day.
 
+Unit 159 (REC-82, R-479, R-480, R-207 v67): a session of a day that is over can be marked «no hecha»
+(`marcar_no_hecha`, with an optional note, in `plan_sesion.no_hecha` and `nota_no_hecha`; `deshacer_no_hecha` clears
+them) or removed (`quitar_sesion_pasada`: its row deleted and the planned time of its week lowered, in one
+transaction, by what its blocks last, `plan.reloj.duracion`). Its blocks, title and hour are still not changed and no
+session is added to a day that is over. `sesiones_entre` gives the sessions of some days with their mark, read by
+`plan.estado_sesiones` (G-91).
+
 Unit 119 (R2, R5, REC-60): a new session never takes the `orden` of a deleted one (`orden_nuevo_de_sesion`, with
 `plan.sesion_siguiente` kept by a trigger on every delete), so it never inherits the event of Google Calendar of the
 deleted one; the time by hand of a race is `h:mm:ss` or `mm:ss`; and `editar_carrera` changes the same race of
@@ -207,6 +214,8 @@ _HORA = (("hora", "TEXT"),)
 # unit 113: the sport of a session (`carrera|bici|natacion|fuerza|otro`, NULL: from its title) and the day its workout
 # was last read from Garmin (a paired workout is read at most once a day)
 _DEPORTE = (("deporte", "TEXT"), ("garmin_revisado", "TEXT"))
+# unit 159 (R-479): a past session the athlete marked «no hecha» (0/1, NULL: not marked) and its note
+_NO_HECHA = (("no_hecha", "INTEGER"), ("nota_no_hecha", "TEXT"))
 _COLUMNAS_GARMIN = {"titulo", "bloques", "fecha", "garmin_workout_id", "garmin_schedule_id", "garmin_actualizado",
                     "garmin_texto", "deporte", "garmin_revisado"}
 # unit 044: the columns of a live incident, added to an older base without them
@@ -239,6 +248,8 @@ APARTADOS_NUEVO = ({"titulo": "Objetivos", "parte": "objetivos"}, {"titulo": "Pr
 _TABLAS_DEL_PLAN = ("plan_carrera", "plan_semana", "plan_sesion", "plan_nutricion", "plan_incidencia", "plan_nota",
                     "plan_nota_dia", "plan_fase")
 ABIERTA, CERRADA = "abierta", "cerrada"
+NO_HECHA_SOLO_PASADO = "Solo se marca «no hecha» una sesión de un día que ya pasó"  # unit 159 (R-479)
+YA_PASO_NO = "Solo se quita así una sesión de un día que ya pasó"  # unit 159 (R-480): today or to come, «Borrar»
 CONSERVA = object()  # unit 076: `cambiar_sesion` without an hour keeps the one the session had
 # unit 119 (R5): the time by hand of a race, «3:12:40» or «42:10» (minutes and seconds under 60)
 _TIEMPO = re.compile(r"(?:\d+:[0-5]\d|[0-5]?\d):[0-5]\d")
@@ -311,7 +322,7 @@ class Planes:
             for tabla, columnas in (("plan_sesion", _RELOJ), ("plan_incidencia", _VIVA), ("plan_carrera", _ESTRATEGIA),
                                     ("plan_carrera", _RESULTADO), ("plan_sesion", _DESDE_GARMIN),
                                     ("plan_sesion", _EN_GARMIN), ("plan_sesion", _HORA), ("plan_sesion", _DEPORTE),
-                                    ("plan_semana", _KM), ("plan", _SIGUIENTE)):
+                                    ("plan_semana", _KM), ("plan", _SIGUIENTE), ("plan_sesion", _NO_HECHA)):
                 tiene = {f["name"] for f in conn.execute(f"PRAGMA table_info({tabla})")}
                 for columna, tipo in columnas:
                     if columna not in tiene:
@@ -829,6 +840,76 @@ class Planes:
             fila = self._fila_sesion(conn, ident)
             _no_pasado(fila["fecha"], hoy)
             conn.execute("DELETE FROM plan_sesion WHERE id = ?", (ident,))
+
+    # -- unit 159 (R-479, R-480): a past session «no hecha» or removed -------------------------------------------------
+
+    def sesiones_entre(self, plan_id: int, desde: date, hasta: date) -> list[dict[str, Any]]:
+        """`[{id, fecha, titulo, deporte, no_hecha, nota}]` of the sessions of a plan from `desde` to `hasta`, in its
+        order (`deporte` as saved, None without one; `no_hecha` whether the athlete marked it, with its `nota`)."""
+        with self._connect() as conn:
+            filas = conn.execute("SELECT id, fecha, titulo, deporte, no_hecha, nota_no_hecha FROM plan_sesion "
+                                 "WHERE plan_id = ? AND fecha BETWEEN ? AND ? ORDER BY orden",
+                                 (plan_id, desde.isoformat(), hasta.isoformat())).fetchall()
+        return [{"id": f["id"], "fecha": f["fecha"], "titulo": f["titulo"], "deporte": f["deporte"],
+                 "no_hecha": bool(f["no_hecha"]), "nota": f["nota_no_hecha"] if f["no_hecha"] else None}
+                for f in filas]
+
+    @staticmethod
+    def _pasada(conn: sqlite3.Connection, ident: int, hoy: date, mensaje: str,
+                solo_si: tuple[int, str, str] | None) -> sqlite3.Row | None:
+        """The row of a session of a day that is over; ValueError(`mensaje`) for today or a day to come, LookupError
+        without it, None if it is not the one of `solo_si` (plan_id, fecha, titulo) any more."""
+        fila = Planes._fila_sesion(conn, ident)
+        if date.fromisoformat(fila["fecha"]) >= hoy:
+            raise ValueError(mensaje)
+        if solo_si is not None and (fila["plan_id"], fila["fecha"], fila["titulo"]) != tuple(solo_si):
+            return None
+        return fila
+
+    def marcar_no_hecha(self, ident: int, nota: str | None, hoy: date, *,
+                        solo_si: tuple[int, str, str] | None = None) -> bool:
+        """That past session «no hecha» (R-479), with its note (empty: none); the planned time does not change.
+        ValueError for today or a day to come, LookupError without it; whether it was written (with `solo_si`, only if
+        it is still that session)."""
+        limpia = " ".join(str(nota).split()) if nota else ""
+        with self._connect() as conn:
+            if self._pasada(conn, ident, hoy, NO_HECHA_SOLO_PASADO, solo_si) is None:
+                return False
+            conn.execute("UPDATE plan_sesion SET no_hecha = 1, nota_no_hecha = ? WHERE id = ?", (limpia or None, ident))
+        return True
+
+    def deshacer_no_hecha(self, ident: int, hoy: date, *, solo_si: tuple[int, str, str] | None = None) -> bool:
+        """That past session no longer marked: what Garmin says again. The same errors as `marcar_no_hecha`."""
+        with self._connect() as conn:
+            if self._pasada(conn, ident, hoy, NO_HECHA_SOLO_PASADO, solo_si) is None:
+                return False
+            conn.execute("UPDATE plan_sesion SET no_hecha = 0, nota_no_hecha = NULL WHERE id = ?", (ident,))
+        return True
+
+    def quitar_sesion_pasada(self, ident: int, hoy: date, *,
+                             solo_si: tuple[int, str, str] | None = None) -> dict[str, int | None]:
+        """That past session out of the plan and, in the same transaction, the planned time of the week with its day
+        lowered by what its blocks last, never under 0 (R-480, C-602). `{previsto_bajado_s}`: the seconds lowered, None
+        when it was not known how long it lasted or the week has no planned time (it is removed anyway). Garmin is not
+        touched here (the caller removes it first, as `borrar_sesion`). ValueError for today or a day to come,
+        LookupError without it or (with `solo_si`) when it is not that session any more."""
+        from . import reloj
+
+        with self._connect() as conn:
+            fila = self._pasada(conn, ident, hoy, YA_PASO_NO, solo_si)
+            if fila is None:
+                raise LookupError(ident)
+            segundos = reloj.duracion(json.loads(fila["bloques"]))
+            semana = conn.execute("SELECT rowid, previsto_s FROM plan_semana WHERE plan_id = ? AND desde <= ? "
+                                  "AND hasta >= ? ORDER BY orden LIMIT 1",
+                                  (fila["plan_id"], fila["fecha"], fila["fecha"])).fetchone()
+            bajado = None
+            if segundos and semana is not None and semana["previsto_s"] is not None:
+                bajado = min(int(segundos), int(semana["previsto_s"]))
+                conn.execute("UPDATE plan_semana SET previsto_s = MAX(0, previsto_s - ?) WHERE rowid = ?",
+                             (int(segundos), semana["rowid"]))
+            conn.execute("DELETE FROM plan_sesion WHERE id = ?", (ident,))
+        return {"previsto_bajado_s": bajado}
 
     # -- unit 138 (R5): what a confirmed card of the coach writes (`plan/acciones.py`), only through here ------------
     # The card checked it when it was made (the day, the title, the session still being the one shown), so these write

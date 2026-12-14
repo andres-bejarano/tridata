@@ -94,7 +94,8 @@ def test_la_semana_trae_la_lectura_de_cada_sesion_sin_tocar_las_sesiones(tmp_pat
                                    objetivos=ObjetivosDia(db), store=store, actualizar_garmin=MagicMock(),
                                    ahora=lambda: AHORA))
     jueves = next(d for d in cliente.get("/api/plan/semana/1").json()["dias"] if d["fecha"] == "2026-10-22")
-    assert jueves["sesiones"][0] == {"titulo": "Series 3×8'", "bloques": series, "clave": True}  # as before
+    assert jueves["sesiones"][0] == {"titulo": "Series 3×8'", "bloques": series, "clave": True,  # as before,
+                                     "estado": "pendiente", "marcada": False, "nota": None}  # + its state (unit 159)
     assert len(jueves["lectura"]) == 2
     assert " · ".join(p["texto"] for p in jueves["lectura"][0]["partes"]) == (
         "20′ suave · 3 × 8′ a 4:00 (2′ rec) · 20′ suave")

@@ -53,6 +53,11 @@
 Every Garmin datum carries its state, as in `hoy.py` (G-47, never an invented 0): `ok`, `no_ha_llegado` (not given
 yet) or `incompleto` (given half-done: a resting HR of a day whose totals Garmin cached before finishing it, or a
 night of sleep without its score yet).
+- Unit 157 (REC-80, R-467..R-469, G-88): the commutes by bike (`movimiento`) count nowhere as training — not in the
+  weeks (hours, km, load, zones, climb, total), the load and its days, nor the last activity. `actividades_semana` puts
+  them at the end with `desplazamiento: true`, without counting them as sessions; `detalle_actividad` carries `clase`
+  (`{clase, origen, decidido_en, corregible}`, None when it is not a bike), for «Fue entrenamiento» / «Fue
+  desplazamiento».
 """
 from __future__ import annotations
 
@@ -64,6 +69,7 @@ from typing import Any
 
 from .hoy import INCOMPLETO, NO_HA_LLEGADO, OK, _deporte, _hrv, _por_dia, dia_a_medias
 from .metrics import compute_pmc, daily_tss, hr_bounds, pmc_hasta, trimp_for_activity
+from .movimiento import clasificar, de_entreno, es_desplazamiento
 from .nutricion.ajustes import DESDE_SIEMPRE, HistorialFC, PulsoVigente
 from .storage import DataStore
 from .sync import ALL_SPORT_TYPES, CYCLING_TYPES, DETALLE_TYPES, GYM_TYPES, RUNNING_TYPES, SWIMMING_TYPES
@@ -204,7 +210,7 @@ def carga(store: DataStore, historial: HistorialFC | None, hoy: date,
     and `fc`; `estados` (the five bands) and `inicio` (the first day of the history, None without one)."""
     comprobar_dias(dias)
     limites = historial.limites if historial is not None else None
-    actividades = store.get_activities_with_laps(ALL_SPORT_TYPES)
+    actividades = de_entreno(store, store.get_activities_with_laps(ALL_SPORT_TYPES))  # unit 157 (R-469)
     serie = pmc_hasta(compute_pmc(daily_tss(actividades, limites)), hoy)
     puntos = [{"fecha": p["date"].isoformat(), "tss": _r1(p["tss"]), "ctl": _r1(p["ctl"]), "atl": _r1(p["atl"]),
                "tsb": _r1(p["tsb"])} for p in serie]
@@ -240,7 +246,7 @@ def _resumen(store: DataStore, historial: HistorialFC | None, a: dict) -> dict[s
 
 def ultima_actividad(store: DataStore, historial: HistorialFC | None, hoy: date) -> dict[str, Any] | None:
     """The newest activity up to `hoy` (one of tomorrow is not the last one), or None if there is none."""
-    actividades = store.activities_between(DESDE_SIEMPRE, hoy)
+    actividades = de_entreno(store, store.activities_between(DESDE_SIEMPRE, hoy))  # unit 157 (R-469)
     return _resumen(store, historial, actividades[-1]) if actividades else None
 
 
@@ -321,7 +327,8 @@ def detalle_actividad(store: DataStore, historial: HistorialFC | None, actividad
     actividad = {**_resumen(store, historial, a), **_cadencia_y_desnivel(a, a.get("activity_type")),
                  "fuente": a.get("fuente") or "garmin"}  # unit 110 (R7, C-420): «de Strava» for the imported
     detalle = store.leer_detalle(actividad_id)
-    return {"actividad": actividad, "vueltas": vueltas, "clima": store.get_weather(actividad_id),
+    clase = clasificar(store, [a]).get(str(a["activity_id"]))  # unit 157 (R-468)
+    return {"actividad": actividad, "clase": clase, "vueltas": vueltas, "clima": store.get_weather(actividad_id),
             "zonas": zonas is not None, "pulso": texto_pulso(pulso),
             "curva": _curva(detalle, vueltas, zonas),
             "zonas_deporte": _zonas_deporte(a.get("activity_type"), zonas, estimadas),
@@ -538,7 +545,8 @@ def semanas(store: DataStore | None, historial: HistorialFC | None, hoy: date, n
     sin_pedir: Callable[[dict], bool] = lambda _a: False  # noqa: E731
     if store is not None:
         hasta = min(hoy, ultimo + timedelta(days=6))
-        actividades, vueltas_de = store.activities_between(primer_lunes, hasta), store.get_laps
+        # unit 157 (R-467): the commutes by bike are not training
+        actividades, vueltas_de = de_entreno(store, store.activities_between(primer_lunes, hasta)), store.get_laps
         detalle_de = store.leer_detalle
         sin_pedir = lambda a: (a.get("activity_type") in DETALLE_TYPES  # noqa: E731
                                and store.estado_detalle(a["activity_id"]) is None)
@@ -845,7 +853,9 @@ def actividades_semana(store: DataStore | None, historial: HistorialFC | None, l
     primer_lunes = lunes - timedelta(weeks=SEMANAS_MEDIA)
     todas = [] if store is None else store.activities_between(primer_lunes, min(hoy, lunes + timedelta(days=6)))
     delas = [a for a in todas if deporte == TODOS or deporte_semana(a) == deporte]
-    grupos = por_semana(delas, primer_lunes, SEMANAS_MEDIA + 1, lambda _a: deporte)
+    clases = clasificar(store, delas)  # unit 157 (R-468): the commutes are not sessions, and go at the end
+    entrenos = [a for a in delas if not es_desplazamiento(clases, a)]
+    grupos = por_semana(entrenos, primer_lunes, SEMANAS_MEDIA + 1, lambda _a: deporte)
     sesiones = {lun.isoformat(): len(g.get(deporte, [])) for lun, g in grupos.items()}
 
     primera = store.primera_fecha_actividad() if store is not None else None
@@ -861,9 +871,11 @@ def actividades_semana(store: DataStore | None, historial: HistorialFC | None, l
 
     de_esta = [a for a in delas if a["activity_date"] >= lunes.isoformat()]
     de_esta.sort(key=lambda a: (a["activity_date"], a.get("start_time_local") or "", a["activity_id"]), reverse=True)
+    de_esta.sort(key=lambda a: es_desplazamiento(clases, a))  # stable: the commutes at the end, newest first
     contenidos = _contenidos(store, historial, de_esta) if store is not None else {}
     return {"lunes": esta["lunes"], "domingo": esta["domingo"], "en_curso": esta["en_curso"], "deporte": deporte,
-            "actividades": [{**_resumen(store, historial, a), **contenidos[a["activity_id"]]} for a in de_esta]
+            "actividades": [{**_resumen(store, historial, a), **contenidos[a["activity_id"]],
+                             **({"desplazamiento": True} if es_desplazamiento(clases, a) else {})} for a in de_esta]
             if store is not None else [],
             "totales": _cifras(esta, deporte, sesiones[esta["lunes"]]), "media": media,
             "semanas_media": len(con_historia)}

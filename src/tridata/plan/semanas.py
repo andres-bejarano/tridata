@@ -19,6 +19,9 @@ get there do not count. What was written by hand (`resultado`, or the «✅ …�
 
 Unit 067 (R-204, S-70): a week inside a phase of the plan carries its name (`fase`), and the plan its phases
 (`fases`: `{id, nombre, desde_n, hasta_n}`); a week in no phase, and a plan without phases, as before.
+
+Unit 157 (R-467): what was done leaves out the commutes by bike (`movimiento.de_entreno`): a day with only a commute
+is not done.
 """
 from __future__ import annotations
 
@@ -29,6 +32,7 @@ import re
 
 from ..calendario.sincronizar import _DEPORTES, _plano
 from ..hoy import _deporte
+from ..movimiento import de_entreno
 from ..storage import DataStore
 from ..sync import CYCLING_TYPES, GYM_TYPES, RUNNING_TYPES, SWIMMING_TYPES
 from . import HECHA
@@ -46,7 +50,8 @@ def _segundos(a: dict) -> tuple[float, bool]:
 
 def _actividades(store: DataStore | None, desde: date, hasta: date) -> list[dict]:
     # bug 149 (R4): the result of a triathlon takes the multisport parent, also when its legs are saved
-    return store.activities_between(desde, hasta, con_padres=True) if store is not None else []
+    # unit 157 (R-467): without the commutes by bike (the bike of a triathlon is always training)
+    return de_entreno(store, store.activities_between(desde, hasta, con_padres=True)) if store is not None else []
 
 
 def hecho(store: DataStore | None, desde: date, hasta: date, hoy: date,

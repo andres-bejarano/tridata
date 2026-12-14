@@ -29,9 +29,14 @@
 // `lectura` of Fitness › Plan, «~56′» and «⌚ en tu Garmin») until Garmin brings an activity of today; then «Entreno de
 // hoy · hecho», each activity with sport, distance, pace, HR and kcal (`entreno_hecho`) and under them «Previsto» and
 // «Hecho» side by side. Without a session foreseen (or a rest day), the card is as before.
+// Unit 157 (REC-79, R-461, R-463): under the training, «Movimiento del día: 7.900 pasos + bici 25 min · 476 kcal»
+// (`movimiento` of /api/hoy, the kcal of the line of Nutrición › Día; without Garmin's steps «aún no ha llegado»,
+// never 0) and each commute by bike with «Desplazamiento» and «Fue entrenamiento»; a ride outdoors of the training has
+// «Fue desplazamiento». The node is created here (index.html untouched); the button is fitness.js's `botonClaseBici`
+// and POST /api/actividad/ID/clase repaints Hoy.
 
 import { formatoFecha, formatoNumero } from "./formato.js";
-import { lineaZapatilla, preguntaZapatilla } from "./fitness.js";
+import { botonClaseBici, lineaZapatilla, preguntaZapatilla } from "./fitness.js";
 
 const $ = (id) => document.getElementById(id);
 const enteras = formatoNumero({ maximumFractionDigits: 0, useGrouping: "always" });
@@ -86,6 +91,7 @@ function pintarHoy(h) {
   pintarComida(h.comida, h.comida_frase);
   if (h.macros) pintarMacros(h.macros, h.grasa_objetivo_g);
   pintarEntreno(h.entreno_hecho ?? h.entreno, h.entreno_previsto ?? []);
+  pintarMovimiento(h.movimiento ?? null);
   pintarComoLlegas(h.como_llegas);
   pintarSemana(h.semana);
   pintarCarrera(h.proxima_carrera);
@@ -302,7 +308,40 @@ function filaHecha(a, completa) {
   const detalle = [a.deporte, ...extra,
     a.kcal === null || a.kcal === undefined ? null : kcal(a.kcal)].filter(Boolean).join(" · ");
   fila.append(nodo("strong", "", `${a.nombre} · ${a.minutos} min`), nodo("span", "", detalle));
+  if (a.corregible && a.clase === "entreno") fila.append(botonClaseBici(a, cambiarClase, { etiqueta: false })); // unit 157 (R-463)
   return fila;
+}
+
+// Unit 157 (R-463): Andrés' word for a ride, then Hoy again
+async function cambiarClase(actividad, clase) {
+  const { ok, datos } = await api(`/api/actividad/${encodeURIComponent(actividad)}/clase`, { clase });
+  if (!ok) return datos.error ?? "No se ha podido guardar.";
+  await cargarHoy();
+  return null;
+}
+
+// Unit 157 (R-461): «Movimiento del día», inside the card of the training, with each commute and its button
+function pintarMovimiento(m) {
+  let caja = $("hoy-movimiento");
+  if (!caja) {
+    caja = nodo("div", "movimiento-hoy");
+    caja.id = "hoy-movimiento";
+    $("hoy-actividades").after(caja);
+  }
+  if (!m) { caja.replaceChildren(); caja.hidden = true; return; }
+  const linea = nodo("p", "linea-movimiento");
+  linea.append(nodo("strong", "", "Movimiento del día: "), m.texto);
+  if (m.kcal !== null && m.kcal !== undefined) linea.append(` · ${kcal(m.kcal)}`);
+  const filas = m.desplazamientos.map((d) => {
+    const fila = nodo("div", "actividad-hoy desplazamiento-hoy");
+    fila.dataset.actividad = d.actividad_id;
+    fila.append(nodo("strong", "", `Bici · ${d.minutos} min`),
+      nodo("span", "", ["Desplazamiento", d.kcal === null || d.kcal === undefined ? null : kcal(d.kcal)].filter(Boolean).join(" · ")),
+      botonClaseBici({ actividad_id: d.actividad_id, clase: "desplazamiento" }, cambiarClase, { etiqueta: false }));
+    return fila;
+  });
+  caja.replaceChildren(linea, ...filas);
+  caja.hidden = false;
 }
 
 // «Previsto  Series 3×5′ a 4:05 · ~56′» and «Hecho  8,4 km · 42′», side by side to compare

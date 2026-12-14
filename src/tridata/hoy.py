@@ -17,6 +17,10 @@ running in km, bike in hours, gym in sessions, `plan/semanas.py::hecho`) with ho
 in course foresaw that week (by the sport saved in each session or, without one, by its title, as Google Calendar
 reads it; a «Descanso» is not a session); `proxima_carrera`, the first race of the plan in course from today on, with
 the days left and its objective; and `peso`, the last weight with the change of its 7-day mean against 14 days before.
+
+Unit 157 (REC-79, R-461, R-469): the training of today and the load leave out the commutes by bike
+(`movimiento.de_entreno`); each ride outdoors of the training carries its `clase` and whether Andrés may change it
+(`corregible`), for «Fue desplazamiento».
 """
 from __future__ import annotations
 
@@ -26,6 +30,7 @@ from typing import TYPE_CHECKING, Any
 
 from .exporters import MarkdownExporter
 from .metrics import LimitesDelDia, compute_pmc, daily_tss, pmc_hasta
+from .movimiento import clasificar, de_entreno
 from .storage import DataStore
 from .sync import ALL_SPORT_TYPES, CYCLING_TYPES, GYM_TYPES, RUNNING_TYPES, SWIMMING_TYPES, _cuando
 from .zapatillas import Zapatillas, aviso_hoy, contar_sin_cortar
@@ -85,7 +90,8 @@ def _frescura(store: DataStore, dia: date, limites: LimitesDelDia | None = None)
     """TSB of `dia` with `metrics.compute_pmc` over the whole history (the EMAs need it), carried over the rest days
     up to `dia` (`metrics.pmc_hasta`, the same as Fitness and the MCP). Unit 031: each day with the HR in force that
     day (`limites`, from Ajustes)."""
-    serie = pmc_hasta(compute_pmc(daily_tss(store.get_activities_with_laps(ALL_SPORT_TYPES), limites)), dia)
+    actividades = de_entreno(store, store.get_activities_with_laps(ALL_SPORT_TYPES))  # unit 157 (R-469)
+    serie = pmc_hasta(compute_pmc(daily_tss(actividades, limites)), dia)
     if not serie:
         return {"estado": NO_HA_LLEGADO, "valor": None}
     return {"estado": OK, "valor": round(serie[-1]["tsb"], 1)}
@@ -111,12 +117,27 @@ def _deporte(tipo: str | None) -> str:
     return (tipo or "entreno").replace("_", " ").capitalize()
 
 
+def entrenos_del_dia(store: DataStore, dia: date) -> tuple[list[dict], dict[str, dict[str, Any]]]:
+    """Unit 157: the activities of `dia` that are training (the commutes out) and the class of its bikes."""
+    actividades = store.activities_between(dia, dia)
+    clases = clasificar(store, actividades)
+    return de_entreno(store, actividades, clases), clases
+
+
 def entreno(store: DataStore, dia: date) -> list[dict[str, Any]]:
-    """The activities of `dia`, oldest first: sport, minutes and kcal (None when Garmin gave none, never 0)."""
-    return [{"actividad_id": a.get("activity_id"), "nombre": a.get("name") or _deporte(a.get("activity_type")),
-             "deporte": _deporte(a.get("activity_type")),
-             "minutos": round(float(a.get("duration_seconds") or 0) / 60), "kcal": a.get("calories") or None}
-            for a in store.activities_between(dia, dia)]
+    """The activities of `dia` that are training, oldest first: sport, minutes and kcal (None when Garmin gave none,
+    never 0). Unit 157: a bike with its `clase` and `corregible` (none for the other sports)."""
+    actividades, clases = entrenos_del_dia(store, dia)
+    salida = []
+    for a in actividades:
+        fila = {"actividad_id": a.get("activity_id"), "nombre": a.get("name") or _deporte(a.get("activity_type")),
+                "deporte": _deporte(a.get("activity_type")),
+                "minutos": round(float(a.get("duration_seconds") or 0) / 60), "kcal": a.get("calories") or None}
+        clase = clases.get(str(a.get("activity_id")))
+        if clase is not None:
+            fila.update(clase=clase["clase"], corregible=clase["corregible"])
+        salida.append(fila)
+    return salida
 
 
 def texto_sync(ok_en: str | None, ahora: datetime) -> str:

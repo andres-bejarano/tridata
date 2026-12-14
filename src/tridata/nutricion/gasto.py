@@ -13,6 +13,12 @@ close of the day, unit 007 of the roadmap).
 
 Unit 047: the planned training may be several (a list); every one adds. The breakdown keeps `previsto` (the
 first or None) and `previsto_kcal` (the sum) as before, and adds `previstos` (the list).
+
+Unit 157 (R-462, S-130): with `clases` (`movimiento.clasificar` of the activities of the day) each activity done
+carries its `clase` (None when it is not a bike) and the breakdown says where the expenditure comes from: basal +
+movement of the day (`movimiento_kcal` = `pasos_kcal` + the commutes by bike, `desplazamientos`) + training
+(`entreno_kcal`). The kcal of a commute are the ones Garmin gives for it: they only change box, so the total,
+`entreno_hecho` and `entreno_hecho_kcal` (what `margen.py` and `gasto_hecho` read) do not change.
 """
 from __future__ import annotations
 
@@ -68,6 +74,7 @@ def nombres_juntos(nombres: list[str]) -> str:
 def estimar_gasto(
     config: ConfigGasto, stats: Mapping[str, Any] | None, actividades: Iterable[Mapping[str, Any]],
     previsto: Mapping[str, Any] | Iterable[Mapping[str, Any]] | None = None, *, cuando: str = "de hoy",
+    clases: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict:
     """Expenditure of the day with its breakdown and warnings.
 
@@ -98,10 +105,14 @@ def estimar_gasto(
         nombre = a.get("name") or a.get("activity_type") or "actividad"
         if sin_kcal:
             avisos.append(f"«{nombre}» no trae kcal en Garmin: suma 0.")
+        clase = (clases or {}).get(str(a.get("activity_id"))) or {}
         hechos.append({"actividad_id": a.get("activity_id"), "nombre": nombre, "tipo": a.get("activity_type"),
                        "minutos": _minutos(a), "kcal": 0.0 if sin_kcal else round(float(a["calories"]), 1),
-                       "sin_kcal": sin_kcal})
+                       "sin_kcal": sin_kcal, "clase": clase.get("clase"), "origen": clase.get("origen")})
     hecho_kcal = round(sum(float(h["kcal"]) for h in hechos), 1)
+    desplazamientos = [{"actividad_id": h["actividad_id"], "nombre": h["nombre"], "minutos": round(h["minutos"]),
+                        "kcal": h["kcal"], "origen": h["origen"]} for h in hechos if h["clase"] == "desplazamiento"]
+    desplazamientos_kcal = round(sum(float(x["kcal"]) for x in desplazamientos), 1)
     previsto_kcal = round(sum(float(p["kcal"]) for p in previstos), 1)
     pasos_kcal = round(pasos * config.kcal_por_paso, 1)
 
@@ -130,6 +141,10 @@ def estimar_gasto(
             "pasos_kcal": pasos_kcal,
             "entreno_hecho": hechos,
             "entreno_hecho_kcal": hecho_kcal,
+            "desplazamientos": desplazamientos,  # unit 157 (R-462)
+            "desplazamientos_kcal": desplazamientos_kcal,
+            "movimiento_kcal": round(pasos_kcal + desplazamientos_kcal, 1),
+            "entreno_kcal": round(hecho_kcal - desplazamientos_kcal, 1),
             "previsto": previstos[0] if previstos else None,
             "previstos": previstos,
             "previsto_kcal": previsto_kcal,

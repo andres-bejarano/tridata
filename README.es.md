@@ -94,7 +94,7 @@ IA que admita servidores MCP locales puede leer tus entrenos, tu comida y tu rec
 
 | Programa | ¿MCP local? | Cómo se conecta TriData | Fuente |
 |---|---|---|---|
-| **Claude Code** | ✅ | `claude mcp add --scope user tridata -- /ruta/a/tridata/.venv/bin/tridata-mcp` | [Claude Code · MCP](https://code.claude.com/docs/en/mcp) |
+| **Claude Code** | ✅ | `claude mcp add --scope project tridata -- /ruta/a/tridata/.venv/bin/tridata-mcp` (en la carpeta del proyecto de tu coach) | [Claude Code · MCP](https://code.claude.com/docs/en/mcp) |
 | **Claude Desktop** | ✅ | En `claude_desktop_config.json`, dentro de `mcpServers`: `"tridata": {"command": "/ruta/a/tridata/.venv/bin/tridata-mcp"}` | [Connect to local MCP servers](https://modelcontextprotocol.io/docs/develop/connect-local-servers) |
 | **ChatGPT** | ⚠️ No directamente | Se conecta a servidores **remotos** por URL; para uno de tu PC, OpenAI ofrece **Secure MCP Tunnel** (un `tunnel-client` que puede lanzar un comando stdio), según los permisos de tu cuenta. | [Developer mode](https://developers.openai.com/api/docs/guides/developer-mode) · [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) |
 | **Gemini CLI** | ✅ | `gemini mcp add tridata /ruta/a/tridata/.venv/bin/tridata-mcp` | [Gemini CLI · MCP servers](https://geminicli.com/docs/tools/mcp-server/) |

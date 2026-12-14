@@ -412,11 +412,13 @@ export function botonClaseBici(a, cambiar, { etiqueta = true } = {}) {
     const fallo = await cambiar(a.actividad_id, otra);
     if (fallo) { error.textContent = fallo; error.hidden = false; boton.disabled = false; }
   });
-  const caja = el("div", { className: "linea-zapatilla clase-bici" },
+  // not `.linea-zapatilla` (that is a shoe's line, R7 of unit 103); same layout, inline: estilos.css is not this unit's
+  const caja = el("div", { className: "clase-bici" },
     el("div", { className: "cab-linea-zapatilla" },
       etiqueta ? el("p", { className: "etiqueta-clase", textContent: desplazamiento ? "Desplazamiento" : "Entreno de bici" }) : null,
       boton),
     error);
+  caja.style.cssText = "display: grid; gap: 6px; margin-bottom: 10px;";
   caja.dataset.actividad = a.actividad_id;
   return caja;
 }

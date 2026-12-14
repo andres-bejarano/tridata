@@ -16,6 +16,7 @@ from starlette.testclient import TestClient
 from tridata import fitness, umbral
 from tridata.garmin_client import ActividadGarmin, GarminClient
 from tridata.models import Activity, ActivityLap
+from tridata.movimiento import ENTRENO, ClasesBici
 from tridata.nutricion import DESDE_SIEMPRE, Ajustes, ObjetivosDia, RegistroComidas
 from tridata.storage import DataStore
 from tridata.sync import SyncService
@@ -175,8 +176,9 @@ def test_curva_de_bici_con_las_bandas_de_bici(ajustes, store):  # R4 · C-321
     assert curva["zonas_s"]["z4"] == 1200 and curva["zonas_s"]["z3"] == 0
 
 
-def test_tus_semanas_cuentan_la_bici_con_sus_zonas(ajustes, store):  # R4 · C-321
+def test_tus_semanas_cuentan_la_bici_con_sus_zonas(ajustes, store, db):  # R4 · C-321
     _salida_en_bici(store)
+    ClasesBici(db).guardar("bici-1", ENTRENO, datetime(2026, 12, 14, 9))  # 157: 20′ outdoors, said training
     semana = fitness.semanas(store, ajustes.historial_fc(), HOY, 1)[0]
     assert semana["deportes"]["bici"]["zonas"]["z4"] == 1200
     assert semana["deportes"]["bici"]["zonas"]["z3"] == 0

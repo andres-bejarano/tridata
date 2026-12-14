@@ -8,7 +8,19 @@ cd "$(dirname "$0")" || exit 1
 # TRIDATA (el servicio la rellena al instalarse; vacía cuenta como no dada), después de
 # .venv/bin/tridata de esta carpeta y después del PATH. Los tests cambian todo esto (un
 # `tridata` falso, log y exports en una carpeta temporal) para ejecutar el script de verdad.
+#
+# Unidad 156 (R-461): DATOS_DIR separa el código de los datos de la persona. El servicio corre el script del
+# checkout de código y deja el log, las exportaciones y el diario de déficit (deficit/, que va en la copia) en
+# DATOS_DIR. LOG y EXPORTS_DIR, si se dan, mandan sobre DATOS_DIR; sin nada, todo en la carpeta del script.
+# (Se lee con «-» y sin «:»: vacía cuenta como no dada, igual que TRIDATA.)
 RAIZ="$(pwd -P)"
+DATOS_DIR="${DATOS_DIR-}"
+if [ -n "$DATOS_DIR" ]; then
+    LOG="${LOG:-$DATOS_DIR/sync.log}"
+    EXPORTS_DIR="${EXPORTS_DIR:-$DATOS_DIR/exports}"
+else
+    DATOS_DIR="$RAIZ"
+fi
 LOG="${LOG:-$RAIZ/sync.log}"
 EXPORTS_DIR="${EXPORTS_DIR:-$RAIZ/exports}"
 TRIDATA="${TRIDATA:-}"
@@ -156,7 +168,7 @@ if [ "$FORZAR" = false ] && [ "$routine_state" = "copia" ]; then
     echo "backup: ya hecha hoy" >> "$LOG"
 else
     BACKUP_EXTRAS=()
-    for f in deficit/deficit.md deficit/grafica_peso_deficit.html; do
+    for f in "$DATOS_DIR/deficit/deficit.md" "$DATOS_DIR/deficit/grafica_peso_deficit.html"; do
         [ -f "$f" ] && BACKUP_EXTRAS+=(--extra "$f")
     done
     if "$TRIDATA" backup "${BACKUP_EXTRAS[@]}" >> "$LOG" 2>&1; then

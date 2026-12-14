@@ -88,6 +88,9 @@ HORAS_AVISO = 26  # one day plus the margin of the routine: older than this, tod
 REINTENTO_HASTA = 14  # the routine tries again every hour until 14:00 (the timer says 08..14)
 DIAS_ATRAS_PLAN = 3  # unit 061: the scheduled workouts of Garmin are read from 3 days ago to the end of the plan
 ESPERA_429 = 30  # unit 113 (R-185): seconds waited after a 429 on the detail of a workout, before trying once more
+HORAS_GARMIN_CAMBIA = 48  # unit 156 (R-460): a failure this long after the last good sync may be Garmin changing
+FRASE_GARMIN_CAMBIA = ("Lleva más de 2 días fallando: puede que Garmin haya cambiado algo y haya que actualizar "
+                       "TriData (pídeselo a tu IA: «Si Garmin cambia», en AGENTS.md).")
 MAX_DIAS_ATRAS = 45  # «Actualizar Garmin» brings at most these days, the same window as `tridata sync`
 MOTIVOS = {"sesion": "Garmin no dejó iniciar sesión", "limite": "Garmin estaba limitando las peticiones",
            "conexion": "se cortó la conexión"}
@@ -112,12 +115,13 @@ def aviso_sync(estado: Mapping[str, str | None] | None, ahora: datetime) -> dict
     """Pure (R-91): whether today's screen warns that Garmin is not synced, and what it says.
 
     It warns when the last good sync is older than `HORAS_AVISO`, or when the last attempt failed after it.
-    Without any record there is no warning. The second sentence says when the routine tries again.
+    Without any record there is no warning. The last sentence says when the routine tries again. Unit 156: the block
+    always carries `garmin_cambia`, True when a failure came more than `HORAS_GARMIN_CAMBIA` after the last good one.
     """
     estado = dict(estado or {})
     ok_en, fallo_en, motivo = estado.get("ok_en"), estado.get("fallo_en"), estado.get("fallo_motivo")
     bloque: dict[str, Any] = {"ok_en": ok_en, "fallo_en": fallo_en, "fallo_motivo": motivo, "aviso": False,
-                              "texto": None}
+                              "texto": None, "garmin_cambia": False}
     ok = datetime.fromisoformat(ok_en) if ok_en else None
     fallo = datetime.fromisoformat(fallo_en) if fallo_en else None
     if ok is None and fallo is None:
@@ -128,12 +132,16 @@ def aviso_sync(estado: Mapping[str, str | None] | None, ahora: datetime) -> dict
         return bloque
     reintento = (f"Se vuelve a intentar sola cada hora hasta las {REINTENTO_HASTA}:00." if ahora.hour < REINTENTO_HASTA
                  else "Se vuelve a intentar mañana a las 08:00.")
+    # Unit 156 (R-460): a failure written down more than 48 h after the last good one (so it has been failing for
+    # two days, not a PC that was off) adds that Garmin may have changed something.
+    cambia = ok is not None and fallo is not None and fallido and fallo - ok > timedelta(hours=HORAS_GARMIN_CAMBIA)
     if ok is not None:
-        texto = f"Garmin no se ha sincronizado desde {_cuando(ok, ahora)}. {reintento}"
+        medio = f" {FRASE_GARMIN_CAMBIA}" if cambia else ""
+        texto = f"Garmin no se ha sincronizado desde {_cuando(ok, ahora)}.{medio} {reintento}"
     elif fallo is not None:
         porque = MOTIVOS.get(motivo or "", "falló")
         texto = f"Garmin no se ha sincronizado: el último intento, {_cuando(fallo, ahora)}, {porque}. {reintento}"
-    return {**bloque, "aviso": True, "texto": texto}
+    return {**bloque, "aviso": True, "texto": texto, "garmin_cambia": cambia}
 
 
 def desde_para_actualizar(estado: Mapping[str, str | None] | None, hoy: date) -> date:

@@ -203,7 +203,7 @@ def _estado(ok_en=None, fallo_en=None, motivo=None):
 def test_aviso_sync(estado, ahora, aviso, texto):  # R2 · R-91
     r = aviso_sync(estado, ahora)
     assert (r["aviso"], r["texto"]) == (aviso, texto)
-    assert set(r) == {"ok_en", "fallo_en", "fallo_motivo", "aviso", "texto"}
+    assert set(r) == {"ok_en", "fallo_en", "fallo_motivo", "aviso", "texto", "garmin_cambia"}
 
 
 def test_aviso_a_las_26_horas():  # R2: one day plus the routine's margin
@@ -234,7 +234,7 @@ def test_garmin_sync_en_el_dia_de_hoy(tmp_path):  # R2 · R-91
     cliente, store, _ = _web(tmp_path)
     antes = cliente.get("/api/dia").json()
     assert antes["garmin_sync"] == {"ok_en": None, "fallo_en": None, "fallo_motivo": None, "aviso": False,
-                                    "texto": None}
+                                    "texto": None, "garmin_cambia": False}
     store.marcar_sync_ok(datetime(2026, 10, 20, 8, 1))
     store.marcar_sync_fallo(datetime(2026, 10, 21, 8, 3), "sesion")
     hoy = cliente.get("/api/dia").json()

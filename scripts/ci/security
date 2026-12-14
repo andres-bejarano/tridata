@@ -53,6 +53,11 @@ gitleaks dir --redact --verbose --no-banner "$nuevos"
 # Unit 139: tridata itself is not on PyPI, so pip-audit lists it in its "Skip Reason" table on every pass
 #   («Dependency not found on PyPI…: tridata», or «marked as editable»). Only that row is dropped (and the table's
 #   header when it was the only row); any other skipped package, vulnerability or warning is printed as it comes.
+# Unit 156 (S10): the daily routine (the one that logs into Garmin with the password) must run with this same
+#   environment, the one pip-audit checks below; otherwise its dependencies go unaudited. Red if not; one line and on
+#   if this machine has no routine service (GitHub Actions).
+echo "== entorno de la rutina"
+python scripts/ci/entorno_rutina.py
 echo "== pip-audit"
 python -m pip_audit --skip-editable --ignore-vuln PYSEC-2026-3467 --ignore-vuln PYSEC-2026-3447 \
   --ignore-vuln CVE-2026-114603 --ignore-vuln CVE-2026-126360 \

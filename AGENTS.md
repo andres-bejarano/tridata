@@ -45,12 +45,17 @@ PR, al entrar en `master` y cada lunes). Dependabot propone las actualizaciones.
 
 ## Qué necesita esta máquina
 
-- Python 3.11 del entorno conda `~/anaconda3/envs/tridata` **solo como base del venv**. Ese
-  entorno corre la rutina diaria de las 08:00 (`daily_update.sh`, timer `tridata-sync`) y el
-  MCP: no se instala nada en él. `python3` del sistema es 3.8 y no sirve.
+- Python 3.11 del entorno conda `~/anaconda3/envs/tridata` **solo como base del venv**: no corre
+  nada ni se instala nada en él. `python3` del sistema es 3.8 y no sirve.
 - El venv `~/.venvs/tridata-dev` con el extra `dev` (pytest, ruff, mypy, pip-audit, mcp, starlette).
   Instalado en editable, apunta al checkout desde el que se instaló: si ese worktree se
-  borra, se reinstala con `~/.venvs/tridata-dev/bin/python -m pip install -e ".[dev]"`.
+  borra, se reinstala con `~/.venvs/tridata-dev/bin/python -m pip install -e ".[dev]"`. Es el
+  **único entorno que corre TriData** en esta máquina: la web (`tridata-web.service`), el MCP
+  (`tridata-mcp`) y la rutina diaria de las 08:00 (unidad 156: `tridata-sync.service` + timer
+  `tridata-sync`, que corre el `daily_update.sh` de `main/` con `TRIDATA=` el `tridata` de este
+  venv y `DATOS_DIR=` la carpeta donde siguen `sync.log`, `exports/` y `deficit/`).
+  `scripts/ci/security` sale en rojo si el servicio de la rutina apunta a otro entorno
+  (`scripts/ci/entorno_rutina.py`): ese no lo audita nadie.
 - `gitleaks` 8.30.1 en `~/.local/bin` (que está en el `PATH`). Sin él, `scripts/ci/security`
   sale en rojo y dice qué instalar.
 - **Google Calendar (opcional)**: las sesiones del plan y los entrenos hechos van al calendario
@@ -72,6 +77,35 @@ PR, al entrar en `master` y cada lunes). Dependabot propone las actualizaciones.
      navegador de esa máquina. El permiso se guarda en `~/.tridata/google-token.json` (600).
   «Desconectar» en Ajustes retira el permiso en Google y lo borra del PC; el calendario «TriData»
   se queda en Google y al volver a conectar se reutiliza. Los tests doblan Google siempre.
+
+## Si Garmin cambia
+
+Garmin Connect no tiene API pública: TriData entra con `garminconnect` y `garth`, que imitan la
+app de Garmin. Si Garmin cambia algo, el `tridata sync` de la rutina empieza a fallar; pasados
+2 días (más de 48 h entre el último sync bueno y el fallo), el aviso de Hoy y `sync.log`
+(«AVISO: más de 2 días sin sincronizar con Garmin») mandan aquí. Las dos librerías van con
+versión fija (`==` en `pyproject.toml`) y solo se suben a propósito.
+
+**Receta** (en una rama, nunca directo en `main/`):
+
+1. Mirar si `garminconnect` o `garth` publicaron arreglo (PyPI y sus issues en GitHub; el PR de
+   Dependabot suele llegar antes). Sin versión nueva, saltar al plan B.
+2. Subir el pin en `pyproject.toml` en una rama de unidad e instalarla en el venv del worktree.
+3. `scripts/ci/full-suite` y `scripts/ci/security` en verde (si la versión nueva trae avisos de
+   pip-audit, se leen; un `--ignore-vuln` solo con su motivo).
+4. Fusionar y reinstalar en el venv que corre todo:
+   `~/.venvs/tridata-dev/bin/python -m pip install -e ".[dev]"` desde `main/`.
+5. `tridata sync` a mano (con el venv activo) y ver «Sync complete.».
+6. En la app, «Actualizar Garmin» trae los días que faltan (hasta 45 hacia atrás).
+
+**Plan B** (Garmin sin arreglo pronto): hoy TriData **NO importa** la exportación de Garmin Connect
+(los ficheros FIT). Lo que sí hay es `tridata importar-strava`, que importa el zip de exportación de
+Strava (GPX/TCX) si el reloj sube también a Strava. Subir FIT/GPX a mano es la petición
+P-20261203-911be41c, sin construir. Mientras tanto, comidas, peso y plan se siguen apuntando.
+
+**Bloqueo conocido**: `garth` 0.8.0 exige `logfire < 5`, y eso deja `opentelemetry-api` en una
+versión con dos avisos ignorados en `scripts/ci/security` (P-20261113-c5045f83). No hay arreglo
+mientras `garth` no lo permita: subir `garth` puede destrabarlo, pero no se promete.
 
 ## Estructura
 

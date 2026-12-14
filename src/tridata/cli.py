@@ -91,7 +91,7 @@ from .nutricion.ajustes import historial_fc_de
 from .storage import DEFAULT_DB_PATH, DataStore
 from .sync import (
     ALL_SPORT_TYPES, CYCLING_TYPES, GYM_TYPES, RUNNING_TYPES, SWIMMING_TYPES, SyncEnMarcha, SyncService, carpeta_datos,
-    cerrojo_sync, desde_para_actualizar,
+    aviso_sync, cerrojo_sync, desde_para_actualizar,
 )
 
 DEFAULT_BACKUP_DIR = DEFAULT_DB_PATH.parent / "backups"
@@ -111,6 +111,8 @@ EXPORTERS = {
 LARGO_LOG = 200
 CODIGO_LIMITE = 75  # `tridata sync` exits with this on a 429: daily_update.sh then waits longer (G-45)
 CODIGO_EN_MARCHA = 76  # unit 030 (G-48): another sync (the app's button) holds the lock; daily_update.sh retries
+AVISO_GARMIN_CAMBIA = ("AVISO: más de 2 días sin sincronizar con Garmin: puede que Garmin haya cambiado algo y haya "
+                       "que actualizar TriData; receta «Si Garmin cambia» (AGENTS.md).")  # unit 156 (R4)
 EN_MARCHA_LOG = "sync: ya hay una sincronización con Garmin en marcha (el botón de la app); no se lanza otra"
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
 
@@ -478,6 +480,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"sync FAILED: {motivo} ({type(exc).__name__}: {limpiar_para_log(str(exc))})", file=sys.stderr)
             if normal:
                 store.marcar_sync_fallo(_ahora(), motivo)
+                if aviso_sync(store.estado_sync(), _ahora())["garmin_cambia"]:  # unit 156 (R4): also in sync.log
+                    print(AVISO_GARMIN_CAMBIA, file=sys.stderr)
             return codigo
         if normal:
             store.marcar_sync_ok(_ahora())

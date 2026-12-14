@@ -11,8 +11,14 @@ requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "Andrés Bejarano" }]
 dependencies = [
-    "garminconnect>=0.2.8",
-    "garth>=0.4.46",
+    # Unit 156: the two libraries that talk to Garmin are pinned and only go up on purpose (Dependabot proposes;
+    # the recipe «Si Garmin cambia» in AGENTS.md says how to test the bump before taking it).
+    "garminconnect==0.3.2",
+    "garth==0.8.0",
+    # Unit 156 (S10, PYSEC-2026-4320): floors so that no install brings back the certifi with the compromised root
+    # nor the urllib3 before it.
+    "certifi>=2026.10.18",
+    "urllib3>=2.8.0",
     "python-dotenv>=1.0.0",
     # Google Calendar (unit 043): the sessions of the plan in the calendar «TriData», permission
     # `calendar.app.created` only. Pinned; Dependabot proposes the updates.

@@ -41,6 +41,9 @@ ANCHO, ALTO = 390, 844
 # unit 137: Playwright waits 5 s by default; with the machine busy (other suites running) that gave false reds.
 # 15 s for every action of a page and every `expect`, set in `abrir()`.
 TOPE_MS = 15_000
+# unit 153 (R5): the language of every E2E browser, in ONE place; the app shows Spanish and the tests read Spanish.
+# Every `new_context(` of tests/e2e/ declares it (tests/test_formato_153.py guards it).
+LOCALE_E2E = "es-ES"
 AJUSTES_DE_PRUEBA = {"basal_kcal": 1600, "kcal_por_paso": 0.04, "pasos_por_defecto": 10000, "objetivo_pct": -10}
 
 # `scripts/ci/full-suite` runs with a throwaway HOME: the browsers stay in the real user's cache.
@@ -194,7 +197,7 @@ def navegador():
 
 @pytest.fixture
 def abrir(navegador):
-    """`abrir(servidor, ruta="/#dia", oscuro=False)` -> a page of a new phone (390 × 844, touch, es-ES).
+    """`abrir(servidor, ruta="/#dia", oscuro=False)` -> a page of a new phone (390 × 844, touch, `LOCALE_E2E`).
 
     The page fails the test if it throws a JavaScript error. Unit 018: on "/" it waits until the first day is
     painted (`body[data-dia]`) (unit 029: also on "/#dia"), unless `esperar=False`; `antes(pagina)` runs before the page is loaded (e.g. a
@@ -213,7 +216,7 @@ def abrir(navegador):
                service_worker: bool = False, esperar: bool = True, antes=None):
         contexto = navegador.new_context(
             viewport={"width": ANCHO, "height": ALTO}, device_scale_factor=2, has_touch=True, is_mobile=True,
-            locale="es-ES", timezone_id="Europe/Madrid",
+            locale=LOCALE_E2E, timezone_id="Europe/Madrid",
             color_scheme="dark" if oscuro or telefono_oscuro else "light",
             permissions=["microphone"], service_workers="allow" if service_worker else "block",
         )

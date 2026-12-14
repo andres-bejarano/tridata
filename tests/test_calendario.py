@@ -578,7 +578,8 @@ def test_el_mismo_dia_y_deporte_solo_queda_el_hecho(h):  # R6, changed by the 05
     with h.store._connect() as conn:
         conn.execute("DELETE FROM activities")
     assert h.pasada() == {"creados": 1, "cambiados": 0, "borrados": 1}
-    assert [e["summary"] for e in h.google.de(h.cal())] == ["🏃 Series 4×12' a 4:00"]
+    # unit 159 (R-483): a past day without a training of its sport, «No hecha» after the icon
+    assert [e["summary"] for e in h.google.de(h.cal())] == ["🏃 No hecha · Series 4×12' a 4:00"]
 
 
 def test_la_sesion_de_un_deporte_que_ese_dia_no_se_hizo_se_queda(h):  # 056 R3
@@ -589,7 +590,7 @@ def test_la_sesion_de_un_deporte_que_ese_dia_no_se_hizo_se_queda(h):  # 056 R3
     h.conectar()
     h.pasada()
     assert sorted(e["summary"] for e in h.google.de(h.cal())) == [
-        "🏃 50' · 10,0 km", "🏃 Series 4×12' a 4:00", "🏊 30' · 1500 m"]
+        "🏃 50' · 10,0 km", "🏃 No hecha · Series 4×12' a 4:00", "🏊 30' · 1500 m"]  # unit 159 (R-483): past
 
 
 # -- R8: Google fails half way through the first pass ------------------------------------------------------------------
@@ -713,7 +714,8 @@ def test_un_paseo_no_va_al_calendario_ni_esconde_la_carrera_prevista(h):  # 057 
     h.conectar()
     h.pasada()
     assert h.hechos() == {}
-    assert [e["summary"] for e in h.google.de(h.cal())] == ["🏃 Series 4×12' a 4:00"]
+    # unit 159 (R-483): a past day without a run, «No hecha» after the icon
+    assert [e["summary"] for e in h.google.de(h.cal())] == ["🏃 No hecha · Series 4×12' a 4:00"]
 
 
 # -- unit 061: what changes in Garmin reaches the plan IN PLACE, and the calendar changes its event ---------------------

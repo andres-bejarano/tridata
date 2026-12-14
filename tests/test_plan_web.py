@@ -24,6 +24,7 @@ from tridata.storage import DataStore
 from tridata.web import crear_app
 
 HOY = date(2026, 10, 21)
+_PENDIENTE_159 = {"estado": "pendiente", "marcada": False, "nota": None}  # unit 159 (G-91): each session's state
 AHORA = datetime(2026, 10, 21, 10)
 
 
@@ -377,7 +378,8 @@ def test_sesiones_a_mano_desde_la_web(web):  # R1, R2, R3, R4 · C-247..C-250
     assert r.status_code == 200, r.text
     assert r.json()["plan"]["id"] == medio  # answered like GET /api/plan, with that plan
     dia = _dia(web, medio, 1, "2026-10-23")
-    assert dia["sesiones"] == [{"titulo": "Rodaje", "bloques": ["45' a 5:30"], "clave": False}]
+    assert dia["sesiones"] == [{"titulo": "Rodaje", "bloques": ["45' a 5:30"], "clave": False,
+                                **_PENDIENTE_159}]
     (reloj,) = dia["reloj"]
     sesion = reloj["id"]
 
@@ -458,7 +460,8 @@ def test_la_hora_de_una_sesion_se_pone_se_cambia_y_se_quita_desde_la_web(web):  
               hora="07:00")
     assert r.status_code == 200, r.text
     dia = _dia(web, medio, 1, "2026-10-22")
-    assert dia["sesiones"] == [{"titulo": "Rodaje", "bloques": ["45' a 5:30"], "clave": False, "hora": "07:00"}]
+    assert dia["sesiones"] == [{"titulo": "Rodaje", "bloques": ["45' a 5:30"], "clave": False, "hora": "07:00",
+                                **_PENDIENTE_159}]
     sesion = dia["reloj"][0]["id"]
     r = _post(web, "/api/plan/sesion/mover", sesion=sesion, fecha="2026-10-24")  # to Saturday: it keeps its hour
     assert r.status_code == 200, r.text
@@ -471,7 +474,7 @@ def test_la_hora_de_una_sesion_se_pone_se_cambia_y_se_quita_desde_la_web(web):  
     r = _post(web, "/api/plan/sesion/cambiar", sesion=sesion, titulo="Rodaje", bloques=["50' a 5:30"], hora="")
     assert r.status_code == 200, r.text
     assert _dia(web, medio, 1, "2026-10-24")["sesiones"] == [
-        {"titulo": "Rodaje", "bloques": ["50' a 5:30"], "clave": False}]  # without it: as before
+        {"titulo": "Rodaje", "bloques": ["50' a 5:30"], "clave": False, **_PENDIENTE_159}]  # without it: as before
 
 
 @pytest.mark.parametrize("mala", ["25:00", "a las tantas"])

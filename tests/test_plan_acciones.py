@@ -192,7 +192,7 @@ def test_el_entrenador_propone_y_el_plan_cambia_solo_al_confirmar(tmp_path):  # 
     assert [s["titulo"] for s in miercoles()] == ["Series de prueba 3×2000"]  # not confirmed: the same plan
     confirmar(tarjeta, web.asistente)  # unit 080: confirmed as the coach does it (`desde_pc.hacer_desde_pc`)
     assert miercoles() == [{"titulo": "Series 3×1000", "bloques": ["20' a 5:30", "3×1000 a 4:05 (2' rec)", "15' suave"],
-                            "clave": True}]
+                            "clave": True, "estado": "pendiente", "marcada": False, "nota": None}]  # unit 159 (G-91)
 
 
 # -- unit 042 · R1-R6 (R-157..R-161, C-199..C-203): the card «Voy a mandar a tu Garmin» ---------------------------

@@ -63,7 +63,7 @@ def test_anadir_cambiar_y_quitar_un_evento_desde_la_semana(servidor, planes, abr
     capturar(p, f"132-menu-dia{sufijo}")
     viernes.get_by_role("button", name="Acciones del viernes").click()
     dias.nth(0).get_by_role("button", name="Acciones del lunes").click()
-    expect(dias.nth(0).locator(".menu-acciones .item-menu")).to_have_text(["Mover"])
+    expect(dias.nth(0).locator(".menu-acciones .item-menu")).to_have_text(["Mover", "No la hice", "Quitar"])  # + 159
     dias.nth(0).get_by_role("button", name="Acciones del lunes").click()
 
     # R5: an end before the start is not saved and says why

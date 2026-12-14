@@ -56,7 +56,7 @@ def test_piscina_y_fuerza_no_encienden_el_aviso(base):  # R1 · R-253, C-317
     store, ajustes = base
     _actividad(store, "carrera", LUNES, "running", 600, avg_hr=110)  # laps say Z1, detail says Z5
     store.guardar_detalle("carrera", _detalle(600, 175.0))
-    _actividad(store, "bici", LUNES + timedelta(days=1), "cycling", 300, avg_hr=110)
+    _actividad(store, "bici", LUNES + timedelta(days=1), "indoor_cycling", 300, avg_hr=110)  # 157: rodillo, entreno
     store.guardar_detalle("bici", _detalle(300, 140.0))  # Z2
     _actividad(store, "piscina", LUNES + timedelta(days=2), "lap_swimming", 900, avg_hr=150)  # Z3 by laps
     _actividad(store, "fuerza", LUNES + timedelta(days=3), "strength_training", 1200, avg_hr=110)  # Z1 by laps
@@ -69,7 +69,7 @@ def test_piscina_y_fuerza_no_encienden_el_aviso(base):  # R1 · R-253, C-317
 def test_bici_sin_pedir_enciende_el_aviso_hasta_que_llega_su_detalle(base):  # R2 · R-253, C-319
     store, ajustes = base
     _actividad(store, "piscina", LUNES, "lap_swimming", 900, avg_hr=150)
-    _actividad(store, "bici", LUNES + timedelta(days=1), "cycling", 600, avg_hr=150)  # never asked
+    _actividad(store, "bici", LUNES + timedelta(days=1), "indoor_cycling", 600, avg_hr=150)  # never asked (157: rodillo)
     assert store.estado_detalle("bici") is None
     antes = _semana(store, ajustes)
     assert antes["aproximado"] is True

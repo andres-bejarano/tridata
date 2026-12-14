@@ -64,6 +64,10 @@
 // either chart, or ← → on it, chooses it: below, its load and its activities (named by content, unit 123, each with
 // its load) or «Día de descanso»; tapping one opens its analysis (unit 124, `abrirActividad`). With less history than
 // the period the charts start where it does and say «desde el …»; a day of the first 42 says that the form is low.
+// Unit 157 (REC-80, R-468): in the list of a week a commute by bike (a ride outdoors under 45 min, `desplazamiento`
+// of the server) goes at the end, dimmed (`.suave`) and with «Desplazamiento»; the detail of a ride outdoors carries
+// «Fue entrenamiento» (or «Fue desplazamiento»): POST /api/actividad/ID/clase, then Fitness and the week again. The
+// piece of the button (`botonClaseBici`) is shared with Hoy, as `lineaZapatilla`.
 
 import { formatoFecha, formatoNumero, sinMiles, sinPunto } from "./formato.js";
 import { CAPAS_ZONA, conSignoForma, delDeporte, graficaFormaFatiga, graficaFrescura, graficaPulso, graficaSemanas,
@@ -392,6 +396,40 @@ export function lineaZapatilla(l, elegir) {
     opciones, error);
   linea.dataset.carrera = l.activity_id;
   return linea;
+}
+
+// Unit 157 (R-463, R-468): «Desplazamiento · Fue entrenamiento» or «Entreno de bici · Fue desplazamiento» of one ride
+// outdoors. `cambiar(actividad, clase)` saves it and returns an error text, or null (the caller repaints). Shared with Hoy
+// (`etiqueta` false: only the button, its row already says what it is).
+export function botonClaseBici(a, cambiar, { etiqueta = true } = {}) {
+  const desplazamiento = a.clase === "desplazamiento";
+  const otra = desplazamiento ? "entreno" : "desplazamiento";
+  const error = el("p", { className: "aviso", role: "alert", hidden: true });
+  const boton = el("button", { type: "button", className: "boton-clase-bici",
+    textContent: desplazamiento ? "Fue entrenamiento" : "Fue desplazamiento" });
+  boton.addEventListener("click", async () => {
+    boton.disabled = true;
+    const fallo = await cambiar(a.actividad_id, otra);
+    if (fallo) { error.textContent = fallo; error.hidden = false; boton.disabled = false; }
+  });
+  // not `.linea-zapatilla` (that is a shoe's line, R7 of unit 103); same layout, inline: estilos.css is not this unit's
+  const caja = el("div", { className: "clase-bici" },
+    el("div", { className: "cab-linea-zapatilla" },
+      etiqueta ? el("p", { className: "etiqueta-clase", textContent: desplazamiento ? "Desplazamiento" : "Entreno de bici" }) : null,
+      boton),
+    error);
+  caja.style.cssText = "display: grid; gap: 6px; margin-bottom: 10px;";
+  caja.dataset.actividad = a.actividad_id;
+  return caja;
+}
+
+async function cambiarClase(actividad, clase) {
+  const { ok, datos } = await api(`/api/actividad/${encodeURIComponent(actividad)}/clase`, { clase });
+  if (!ok) return datos.error ?? "No se ha podido guardar.";
+  await cargarFitness();
+  if (semanaElegida && !$("fitness-semana").hidden) await cargarSemana();
+  else if (enTuForma()) await cargarTuForma();
+  return null;
 }
 
 // unit 103 (R-294): the shoe of a run, chosen by Andrés; the answer repaints the shoes, or the reason is returned
@@ -1045,16 +1083,20 @@ function duracionCorta(segundos) {
 }
 
 function filaActividad(a) {
+  const apagada = a.desplazamiento ? "suave " : ""; // unit 157 (R-468): a commute, dimmed and said
   const boton = el("button", { type: "button", className: "actividad-semana", ariaExpanded: "false" },
     el("span", { className: "icono-actividad", textContent: ICONOS[a.deporte] ?? "⏱️", ariaHidden: "true" }),
     el("span", { className: "texto-actividad-semana" },
-      el("strong", { textContent: a.nombre_contenido }),
-      el("span", { className: "suave linea-actividad", textContent: [diaCorto(a.fecha), a.linea].filter(Boolean).join(" · ") })),
-    el("span", { className: "num duracion-actividad", textContent: a.duracion_s ? duracionCorta(a.duracion_s) : "" }),
+      el("strong", { className: apagada.trim(), textContent: a.nombre_contenido }),
+      el("span", { className: "suave linea-actividad",
+        textContent: [diaCorto(a.fecha), a.desplazamiento ? "Desplazamiento" : null, a.linea].filter(Boolean).join(" · ") })),
+    el("span", { className: `${apagada}num duracion-actividad`, textContent: a.duracion_s ? duracionCorta(a.duracion_s) : "" }),
     el("span", { className: "chev", textContent: "›", ariaHidden: "true" }));
   boton.dataset.id = a.actividad_id;
   boton.setAttribute("aria-controls", "fitness-sesion");
-  return el("li", {}, boton);
+  const li = el("li", {}, boton);
+  if (a.desplazamiento) li.classList.add("desplazamiento");
+  return li;
 }
 
 function cerrarSesion() {
@@ -1300,6 +1342,8 @@ async function abrirActividad(id, caja, sigue) {
   if (!ok) { caja.replaceChildren(el("p", { className: "aviso", textContent: datos.error ?? "No he podido cargarla." })); return; }
   pintarDetalle(datos, caja);
   if (zapatilla.ok) caja.prepend(lineaDeCarrera(zapatilla.datos, caja, sigue));
+  // unit 157 (R-468): a ride outdoors, «Fue entrenamiento» / «Fue desplazamiento»
+  if (datos.clase?.corregible) caja.prepend(botonClaseBici({ actividad_id: id, clase: datos.clase.clase }, cambiarClase));
 }
 
 // The line of the detail: choosing repaints it (and the shoes above), in its place

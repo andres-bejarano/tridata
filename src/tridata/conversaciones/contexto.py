@@ -65,6 +65,11 @@ yet run its `anteriores`: the activities of earlier years whose name shares a wo
 race (`_PALABRAS_GENERICAS` left out) and whose date falls within `DIAS_EDICION` of the same day of the year, with its
 id, so the coach opens its laps with `get_activity`.
 
+Unit 157 (R-466, partial: the context · R-467, R-469): the trainings of each day leave out the commutes by bike
+(`movimiento`); a day with any carries `movimiento` (its steps and each commute with its id, minutes, kcal, class and
+who decided it); every bike carries its `clase` and `decidido_por` (regla, plan, andres or siempre); the load is
+computed without the commutes. The instructions say in one sentence what a commute is and how to ask for the change.
+
 None of it carries the hour: with the same data it is the same text byte to byte. It changes only when a datum
 changes (a food, a weight, a sync) or the day does. Read only: nothing here writes.
 """
@@ -83,6 +88,7 @@ from ..calendario import DESDE_HECHOS
 from ..fitness import texto_pulso
 from ..hoy import _deporte
 from ..metrics import compute_pmc, daily_tss, pmc_hasta
+from ..movimiento import DESPLAZAMIENTO, clasificar, de_entreno
 from ..nutricion.ajustes import DESDE_SIEMPRE, Ajustes
 from ..nutricion.asistente import texto_acciones
 from ..nutricion.dia import plan_del_dia
@@ -173,6 +179,11 @@ que lo diga): pregúntaselo y, con su «sí», apúntalo con accion carrera; \
 "eventos", sus eventos propios de hoy a catorce días (el viaje a una carrera: buses, embarque, vuelos), cada uno con \
 su id, su día, su título, sus horas (sin horas, de todo el día), su nota y su carrera; se apuntan, cambian y quitan \
 con evento_anadir, evento_cambiar y evento_quitar, y la app los pone en su calendario «TriData»; \
+"movimiento" (en los días que lo tienen), su movimiento del día aparte del entreno: sus pasos y sus \
+desplazamientos en bici (una salida en bici al aire libre de menos de cuarenta y cinco minutos, como ir al gimnasio, no es entreno: \
+no está en sus entrenos ni en su carga); cada bici lleva su "clase" (entreno o desplazamiento) y "decidido_por" \
+(regla, plan, andres o siempre); si Andrés dice que una fue entrenamiento o desplazamiento, prepáralo con \
+preparar_cambio y la acción bici_clase y, con su «sí», hazlo con hacer_cambio; \
 "google_calendar", si su Google Calendar está conectado y qué lleva su calendario «TriData». Tú no puedes poner ni \
 quitar nada allí: lo pone la app sola. Si te pregunta si algo está en el calendario, contesta con lo que dice \
 "google_calendar" y nunca que «debería aparecer»; si algo falta, puede tocar «Sincronizar ahora» en Ajustes › \
@@ -581,16 +592,26 @@ def montar(*, registro: RegistroComidas, pesos: RegistroPeso, ajustes: Ajustes, 
     noches: dict[str, dict] = {}
     hrv: dict[str, dict] = {}
     entrenos: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    desplazamientos: dict[str, list[dict[str, Any]]] = defaultdict(list)  # unit 157 (R-466)
     carga: dict[str, dict[str, Any]] = {}
     if store is not None:
         datos = store.export_all()
         stats = {s["stat_date"]: s for s in datos["daily_stats"] if s.get("stat_date")}
         noches = {s["sleep_date"]: s for s in datos["sleep"] if s.get("sleep_date")}
         hrv = {h["hrv_date"]: h for h in datos["hrv"] if h.get("hrv_date")}
-        for a in store.activities_between(DESDE_SIEMPRE, hoy):
-            entrenos[a["activity_date"]].append(_entreno(store, a))
-        serie = pmc_hasta(compute_pmc(daily_tss(store.get_activities_with_laps(ALL_SPORT_TYPES), historial.limites)),
-                          hoy)
+        todas = store.activities_between(DESDE_SIEMPRE, hoy)
+        clases = clasificar(store, todas, planes)  # unit 157 (R-466): read only, nothing created
+        for a in todas:
+            fila = _entreno(store, a)
+            clase = clases.get(str(a["activity_id"]))
+            if clase is not None:
+                fila.update(clase=clase["clase"], decidido_por=clase["origen"])
+            if clase is not None and clase["clase"] == DESPLAZAMIENTO:
+                desplazamientos[a["activity_date"]].append(fila)
+            else:
+                entrenos[a["activity_date"]].append(fila)
+        con_vueltas = de_entreno(store, store.get_activities_with_laps(ALL_SPORT_TYPES), planes=planes)
+        serie = pmc_hasta(compute_pmc(daily_tss(con_vueltas, historial.limites)), hoy)
         carga = {p["date"].isoformat(): {"tss": _r(p["tss"]), "ctl": _r(p["ctl"]), "atl": _r(p["atl"]),
                                          "tsb": _r(p["tsb"])} for p in serie}
 
@@ -608,6 +629,9 @@ def montar(*, registro: RegistroComidas, pesos: RegistroPeso, ajustes: Ajustes, 
             "pasos": s.get("steps"), "kcal_garmin": s.get("total_calories"), "pulso_reposo": s.get("resting_hr"),
             "sueno_h": _r(sueno / 3600, 2) if sueno else None, "sueno_puntos": n.get("sleep_score"),
             "hrv": _r(h.get("last_night_avg"), 0), "entrenos": entrenos.get(dia, []), "carga": carga.get(dia),
+            # unit 157 (R-466): the steps and the commutes by bike, apart from the training
+            "movimiento": ({"pasos": s.get("steps"), "desplazamientos": desplazamientos[dia]}
+                           if desplazamientos.get(dia) else None),
             "macros": macros_de.get(dia),  # unit 099 (R-279)
         }
 

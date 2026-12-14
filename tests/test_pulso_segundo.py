@@ -388,7 +388,7 @@ def test_zonas_de_semanas_mixtas_y_aproximado(tmp_path):  # R7 · R-253, C-317, 
     _actividad(store, "d1", lunes, "running", 1200, avg_hr=128)
     store.save_activity_laps([ActivityLap("d1", 1, duration_seconds=1200, avg_hr=128)])  # by laps: all Z2
     store.guardar_detalle("d1", _detalle(1200, _pulso_por_tramos))
-    _actividad(store, "d2", lunes + timedelta(days=2), "road_biking", 600, avg_hr=170)
+    _actividad(store, "d2", lunes + timedelta(days=2), "indoor_cycling", 600, avg_hr=170)  # 157: rodillo, entreno
     store.guardar_detalle("d2", _detalle(600, lambda i: 175.0))  # all Z5
     _actividad(store, "v1", lunes + timedelta(days=4), "running", 900, avg_hr=150)
     store.save_activity_laps([ActivityLap("v1", 1, duration_seconds=900, avg_hr=150)])  # Z3 by laps

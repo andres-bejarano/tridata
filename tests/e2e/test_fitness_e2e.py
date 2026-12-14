@@ -231,7 +231,7 @@ SIN_BICI = LUNES - timedelta(weeks=2)  # 5-11/10: only a run, the bike at zero
 
 def _sembrar_deportes(servidor) -> None:
     """In course (19-25/10): 15 km of bike and a strength session. 12-18/10: a 10 km run (20 min Z2 + 10 Z4 by laps),
-    30 km of bike (30 min Z5 by laps) and the conftest swim (no HR). 5-11/10: an 8 km run, no bike."""
+    30 km of bike (45 min Z5 by laps; unit 157: under 45′ it would be a commute) and the conftest swim (no HR). 5-11/10: an 8 km run, no bike."""
     store = servidor.store
     store.save_activities([
         Activity(activity_id="bici-curso", activity_date=HOY - timedelta(days=1), activity_type="cycling",
@@ -241,13 +241,13 @@ def _sembrar_deportes(servidor) -> None:
         Activity(activity_id="carrera-previa", activity_date=PREVIA + timedelta(days=1), activity_type="running",
                  name="Carrera de prueba", duration_seconds=1800, distance_meters=10000, avg_hr=140),
         Activity(activity_id="bici-previa", activity_date=PREVIA + timedelta(days=3), activity_type="cycling",
-                 name="Bici larga de prueba", duration_seconds=1800, distance_meters=30000, avg_hr=172),
+                 name="Bici larga de prueba", duration_seconds=2700, distance_meters=30000, avg_hr=172),  # 157: ≥ 45′
         Activity(activity_id="carrera-sin-bici", activity_date=SIN_BICI + timedelta(days=2), activity_type="running",
                  name="Rodaje de prueba", duration_seconds=2400, distance_meters=8000, avg_hr=135),
     ])
     store.save_activity_laps([ActivityLap(activity_id="carrera-previa", lap_index=i, duration_seconds=s, avg_hr=h)
                               for i, (s, h) in enumerate(((1200, 130), (600, 160)))]
-                             + [ActivityLap(activity_id="bici-previa", lap_index=0, duration_seconds=1800, avg_hr=175)])
+                             + [ActivityLap(activity_id="bici-previa", lap_index=0, duration_seconds=2700, avg_hr=175)])
 
 
 def _semana(p, lunes: date):
@@ -297,7 +297,7 @@ def test_semanas_de_un_deporte(servidor, abrir, ir_a, capturar, oscuro):  # E2E-
     # changing the measure or the range keeps the sport
     medida.get_by_role("button", name="Horas").click()
     expect(deporte.locator('button[aria-pressed="true"]')).to_have_text("Bici")
-    expect(valor(previa)).to_have_attribute("data-valor", "0.5")
+    expect(valor(previa)).to_have_attribute("data-valor", "0.75")  # unit 157: the ride lasts 45′ (training)
     expect(valor(en_curso)).to_have_attribute("data-valor", "0.75")
     p.locator("#fitness-rango").get_by_role("button", name="3 meses").click()
     expect(grafica.locator("svg .semana")).to_have_count(13)

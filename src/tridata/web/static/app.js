@@ -779,6 +779,12 @@ function pintarDesglose(dia) {
   if (!d) { $("desglose").replaceChildren(); pintarComo(dia); return; }
   const deBasal = dia.peso && dia.peso.basal && dia.peso.basal.origen === "peso" ? "Basal (con tu peso)" : "Basal";
   const lineas = [linea(deBasal, kcalEnteras(d.basal_kcal))];
+  // unit 157 (R-462): «Movimiento del día» (the steps and the commutes by bike) and then the training; a breakdown
+  // without the new fields (from before) as it was
+  const conMovimiento = d.movimiento_kcal !== undefined && d.movimiento_kcal !== null;
+  // the two parts are said in a row of their own, not a `.linea`: the lines still add up to the total
+  const parte = (texto, valor) => el("p", { className: "suave parte-desglose", textContent: `${texto} · ${kcalEnteras(valor)} kcal` });
+  if (conMovimiento) lineas.push(parte("Movimiento del día", d.movimiento_kcal));
   if (d.pasos_hechos === null) {
     lineas.push(linea(`Pasos supuestos · ${enteras.format(g.pasos)}`, kcalEnteras(d.pasos_kcal)));
   } else {
@@ -786,7 +792,11 @@ function pintarDesglose(dia) {
     lineas.push(linea(`Pasos hechos · ${enteras.format(d.pasos_hechos)}`, kcalEnteras(hechos)));
     if (d.pasos_supuestos > 0) lineas.push(linea(`Pasos supuestos · ${enteras.format(d.pasos_supuestos)}`, kcalEnteras(d.pasos_kcal - hechos)));
   }
-  for (const h of d.entreno_hecho) lineas.push(linea(`Entreno hecho · ${h.nombre} (${numero.format(h.minutos)} min)${h.sin_kcal ? " · sin kcal" : ""}`, kcalEnteras(h.kcal)));
+  const desplazamientos = d.desplazamientos ?? [];
+  for (const x of desplazamientos) lineas.push(linea(`Movimiento del día · bici ${numero.format(x.minutos)} min (desplazamiento)`, kcalEnteras(x.kcal)));
+  const deEntreno = d.entreno_hecho.filter((h) => h.clase !== "desplazamiento");
+  if (conMovimiento && deEntreno.length) lineas.push(parte("Entreno", d.entreno_kcal));
+  for (const h of deEntreno) lineas.push(linea(`Entreno hecho · ${h.nombre} (${numero.format(h.minutos)} min)${h.sin_kcal ? " · sin kcal" : ""}`, kcalEnteras(h.kcal)));
   for (const p of previstosDe(dia)) lineas.push(linea(`Entreno previsto · ${p.nombre ?? "entreno"} (${numero.format(p.minutos)} min)`, kcalEnteras(p.kcal)));
   if (g.origen === "garmin") { // unit 014: the day closed with Garmin counts the real one
     const estimado = linea("Estimado", kcalEnteras(g.estimado_kcal));

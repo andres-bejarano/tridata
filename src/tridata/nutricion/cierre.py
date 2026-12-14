@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from ..exporters import MarkdownExporter
+from ..movimiento import clasificar
 from ..storage import DEFAULT_DB_PATH
 from .ajustes import Ajustes, AjustesDelDia
 from .gasto import estimar_gasto
@@ -153,7 +154,9 @@ def gasto_estimado_del_dia(dia: date, ajustes: Ajustes, pesos: RegistroPeso, obj
     previstos = None
     if objetivo_dia:  # unit 047: every planned training (a day simulated with only `previsto` too)
         previstos = objetivo_dia["previstos"] if "previstos" in objetivo_dia else objetivo_dia.get("previsto")
-    return estimar_gasto(config_del_dia(config, basal, objetivo_dia), stats, actividades, previstos, cuando=cuando)
+    clases = clasificar(store, actividades) if store is not None else None  # unit 157 (R-462): the commutes
+    return estimar_gasto(config_del_dia(config, basal, objetivo_dia), stats, actividades, previstos, cuando=cuando,
+                         clases=clases)
 
 
 # -- pure rules -------------------------------------------------------------------------------------

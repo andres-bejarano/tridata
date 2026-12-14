@@ -61,6 +61,9 @@
                                   (not a rest day) with `lectura` of `web/plan.py` (`partes`, `tira`), `minutos` and
                                   `en_garmin`; [] without any. `entreno_hecho`, `entreno` plus `km`, `ritmo` and
                                   `pulso` (None when Garmin gave none, never 0)
+                                  Unit 157 (R-461): `entreno` and `entreno_hecho` without the commutes by bike, and
+                                  `movimiento` (`movimiento.del_dia`: Garmin's steps and the commutes, with the kcal
+                                  of the line «Movimiento del día» of Nutrición › Día)
                                   Unit 030 (G-48): «Actualizar Garmin» also takes the routine's lock (`sync.lock`
                                   next to the database): with `tridata sync` running it is the same 409 «en_marcha»,
                                   and it brings at least yesterday and today
@@ -250,7 +253,7 @@ from ..nutricion.recetas import ErrorDatos, _numero
 from ..nutricion.suplementacion import Suplementacion
 from ..fitness import (DIAS_POR_DEFECTO, RANGOS_DIAS, TODOS, actividades_semana, comprobar_semana, datos_periodo,
                        detalle_actividad, fitness, otro_periodo, periodo, semanas_periodo, texto_pulso)
-from ..hoy import (_deporte_sesion, como_llegas, entreno, frase_kcal, peso as peso_hoy, proxima_carrera, semana as semana_hoy,
+from ..hoy import (_deporte_sesion, como_llegas, entreno, entrenos_del_dia, frase_kcal, peso as peso_hoy, proxima_carrera, semana as semana_hoy,
                    texto_sync, zapatillas as zapatillas_hoy)
 from ..umbral import DEPORTES as DEPORTES_ZONAS, Propuestas, para_ver
 from ..storage import DataStore
@@ -267,6 +270,8 @@ from .origen import Origen
 from ..strava import Strava
 from ..zapatillas import Zapatillas
 from .zapatillas import rutas as rutas_zapatillas
+from .movimiento import rutas as rutas_movimiento  # unit 157: «Fue entrenamiento» / «Fue desplazamiento»
+from ..movimiento import del_dia as movimiento_del_dia
 from .escritorio import rutas as rutas_escritorio  # unit 140: TriData on the computer
 
 log = logging.getLogger(__name__)
@@ -374,7 +379,7 @@ def _ritmo(a: dict) -> str | None:
 
 def _hecho(store: DataStore, dia: date) -> list[dict]:
     """Unit 131 (R-400, C-504): `hoy.entreno` of `dia` plus `km`, `ritmo` and `pulso` (None when Garmin gave none)."""
-    actividades = store.activities_between(dia, dia)
+    actividades, _ = entrenos_del_dia(store, dia)  # unit 157: the same list as `entreno` (zip strict)
     return [{**e, "km": round(float(a["distance_meters"]) / 1000, 1) if a.get("distance_meters") else None,
              "ritmo": _ritmo(a), "pulso": round(float(a["avg_hr"])) if a.get("avg_hr") else None}
             for e, a in zip(entreno(store, dia), actividades, strict=True)]
@@ -1187,6 +1192,9 @@ def crear_app(
                 # unit 131 (R-400): what the plan foresees today and, once Garmin brings it, what was done
                 "entreno_previsto": _previsto(planes, dia_hoy),
                 "entreno_hecho": _hecho(store, dia_hoy) if store is not None else [],
+                # unit 157 (R-461): the steps and the commutes by bike, with the kcal of Nutrición › Día
+                "movimiento": movimiento_del_dia(resumen["gasto"].get("desglose"),
+                                                 (resumen["gasto"].get("desglose") or {}).get("pasos_garmin")),
                 # unit 031 (R8): the TSB with the HR of each day in Ajustes, the same as Fitness
                 "como_llegas": (como_llegas(store, dia_hoy, limites=ajustes.historial_fc().limites)
                                 if store is not None else sin_garmin),
@@ -1330,6 +1338,7 @@ def crear_app(
         *rutas_plan(planes, store, ajustes, asistente, hoy, ahora),
         *rutas_calendario(sincronizacion),
         *rutas_zapatillas(zapatillas, strava, hoy, ahora),
+        *rutas_movimiento(store, ahora),
         *rutas_escritorio(store, ajustes, hoy),
         Mount("/static", StaticFiles(directory=ESTATICOS), name="static"),
     ])

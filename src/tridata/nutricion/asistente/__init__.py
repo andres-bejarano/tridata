@@ -240,11 +240,12 @@ def nombres_apuntados(registro: RegistroComidas) -> Callable[[date], list[str]]:
 # -- the catalogue -------------------------------------------------------------------------------------------------
 
 def catalogo() -> dict[str, Accion]:
+    from ...movimiento import acciones as movimiento  # unit 157 (R-463): bici_clase
     from ...plan import acciones as plan  # unit 041
     from . import ajustes, dia, fuera, recetas  # the families import the helpers above
 
     acciones: dict[str, Accion] = {}
-    for familia in (dia, recetas, ajustes, plan, fuera):
+    for familia in (dia, recetas, ajustes, plan, movimiento, fuera):
         for accion in familia.ACCIONES:
             acciones[accion.id] = accion
     return acciones

@@ -4,9 +4,10 @@
 // opens that session in Sesiones) and the best paces (or HRs) sustained against the period compared. Drawn in our own
 // SVG with the helpers of `escritorio-grafica.js`; the page (`escritorio.html`) is the 140's. Read only.
 
+import { mesesCortos } from "./formato.js";
 import { coma, el, mmss } from "./escritorio-grafica.js";
 
-const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const MESES = mesesCortos(); // «sep»
 const PERIODO = { 3: "3 meses", 6: "6 meses", 12: "1 año" };
 const AHORA = { 3: "Últimos 3 meses", 6: "Últimos 6 meses", 12: "Último año" };
 const DURACION = ["1′", "5′", "10′", "20′", "60′", "2 h"];

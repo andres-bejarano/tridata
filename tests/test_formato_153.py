@@ -29,7 +29,7 @@ NOMBRES = ["enero", "febrero", "marzo", "abril", "junio", "julio", "agosto", "se
            "diciembre", "ene", "feb", "abr", "ago", "sep", "sept", "dic",
            "domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado",
            "dom", "lun", "mié", "jue", "vie", "sáb"]
-NOMBRE = re.compile(r"""["'](%s)["']""" % "|".join(NOMBRES), re.IGNORECASE)
+NOMBRE = re.compile(r"""["'](""" + "|".join(NOMBRES) + r""")["']""", re.IGNORECASE)
 
 
 def _infractores(ruta: Path) -> list[str]:

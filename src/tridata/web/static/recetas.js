@@ -27,12 +27,13 @@
 // provisional) and «definitiva» / «provisional»; an open recipe takes the whole row with a head of its own (initials,
 // name, kcal/100 g and the weight of the batch) and everything it had: portions, grams, «Apuntar en hoy», editing.
 
+import { formatoFecha, formatoNumero, sinMiles } from "./formato.js";
 import { buscador, cuenta, fracciones, ponerGuardado, textoReceta, unidadPropia } from "./buscador.js";
 
-const numero = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1, useGrouping: "always" });
-const enteras = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 0, useGrouping: "always" });
+const numero = formatoNumero({ maximumFractionDigits: 1, useGrouping: "always" });
+const enteras = formatoNumero({ maximumFractionDigits: 0, useGrouping: "always" });
 const kcalEnteras = (n) => enteras.format(Math.round(n) === 0 ? 0 : n); // unit 016 (R8): only shown
-const fechaCorta = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short", year: "numeric" });
+const fechaCorta = formatoFecha({ day: "numeric", month: "short", year: "numeric" });
 const SIN_PC = "No hay conexión con el PC: no se ha guardado nada.";
 
 let seccion = null;
@@ -359,7 +360,7 @@ async function enviar(ruta, cuerpo, texto) {
 }
 
 const alias = (texto) => texto.split(",").map((a) => a.trim()).filter(Boolean);
-const sinPuntos = (n) => (n === null || n === undefined ? "" : numero.format(n).replace(/\./g, ""));
+const sinPuntos = (n) => (n === null || n === undefined ? "" : sinMiles(numero.format(n)));
 const ORIGEN_MACROS = { estimado: "estimado", etiqueta: "de etiqueta" };
 
 // Unit 098 (R-273): P · H · G of an ingredient on the base of its kcal, with where they come from.
@@ -380,7 +381,7 @@ function macrosFijo(f, por) {
 
 function fichaFijo(f) {
   const nombre = campo("Nombre", f ? f.nombre : "");
-  const kcal = campo("kcal", f ? numero.format(f.kcal).replace(/\./g, "") : "", "text", numerico);
+  const kcal = campo("kcal", f ? sinMiles(numero.format(f.kcal)) : "", "text", numerico);
   const por = seleccion("Por", [["100g", "por 100 g"], ["unidad", "por unidad"]], f ? f.por : "100g");
   const alias_ = campo("Alias (separa con comas)", f ? f.alias.join(", ") : "");
   const nota = campo("Nota", f ? f.nota : "", "text", { placeholder: "p. ej. «no la fruta»" });

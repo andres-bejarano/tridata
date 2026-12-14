@@ -12,8 +12,10 @@
 // «Receta · variante», right after its recipe (never in the lines of a recipe: those are only ingredients); chosen,
 // it goes by grams only and is logged with `guardado: {tipo: "variante", id}`.
 
-const numero = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1, useGrouping: "always" });
-const enteras = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 0, useGrouping: "always" });
+import { formatoNumero, valorCampo } from "./formato.js";
+
+const numero = formatoNumero({ maximumFractionDigits: 1, useGrouping: "always" });
+const enteras = formatoNumero({ maximumFractionDigits: 0, useGrouping: "always" });
 export const kcalEnteras = (n) => enteras.format(Math.round(n) === 0 ? 0 : n);
 const redondear = (n) => Math.round(n * 10) / 10;
 
@@ -325,7 +327,7 @@ export function cajaElegida({ tipo, cosa, cantidad = null, unidad = null, alCamb
   }
   // what came (a repaint, or the quantity of the card when it fits)
   if (estado.unidad === "receta" && fr) fr.marcar(estado.cantidad);
-  else if (estado.cantidad !== null && entrada && estado.unidad === unidadCantidad) entrada.value = String(estado.cantidad).replace(".", ",");
+  else if (estado.cantidad !== null && entrada && estado.unidad === unidadCantidad) entrada.value = valorCampo(estado.cantidad);
   else { estado.cantidad = null; estado.unidad = null; }
   const c = leer();
   kcal.textContent = c.kcal === null ? "— kcal" : `${kcalEnteras(c.kcal)} kcal${c.provisional ? " · provisional" : ""}`;

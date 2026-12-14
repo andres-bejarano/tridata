@@ -13,15 +13,16 @@
 // week, bar or row, marks it and opens it below: its total, mean, weight, day by day and «Comparar» with another week)
 // and «Tu evolución» as it was, under «Tus semanas». The bars are drawn here in SVG (`barras`); grafica.js is untouched.
 
+import { diasCortos, formatoFecha, letrasDia, formatoNumero, sinPunto } from "./formato.js";
 import { graficaPesoDeficit, leyendaPesoDeficit } from "./grafica.js";
 import { cargarPeso } from "./peso.js";
 
-const enteras = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 0, useGrouping: "always" });
-const unDecimal = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
-const kilos = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const nombreDia = new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric" });
-const mesLargo = new Intl.DateTimeFormat("es-ES", { month: "long" });
-const mesCorto = new Intl.DateTimeFormat("es-ES", { month: "short" });
+const enteras = formatoNumero({ maximumFractionDigits: 0, useGrouping: "always" });
+const unDecimal = formatoNumero({ maximumFractionDigits: 1 });
+const kilos = formatoNumero({ minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const nombreDia = formatoFecha({ weekday: "long", day: "numeric" });
+const mesLargo = formatoFecha({ month: "long" });
+const mesCorto = formatoFecha({ month: "short" });
 const RANGOS = [["4s", "4 semanas"], ["3m", "3 meses"], ["todo", "Todo"]];
 const VISTAS = [["peso", "Peso"], ["dos", "Las dos"], ["deficit", "Déficit"]];
 const EJES = [["kcal", "Déficit en kcal"], ["pct", "Déficit en %"]];
@@ -45,8 +46,8 @@ let diasDeSemana = new Map(); // unit 129: /api/balance/semana of each week open
 let turnoAbierta = 0;
 const SEMANAS_EN_TABLA = 5;
 const SEMANAS_EN_GRAFICA = 13;
-const DIA_CORTO = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
-const LETRA_DIA = ["L", "M", "X", "J", "V", "S", "D"];
+const DIA_CORTO = diasCortos({ mayuscula: true, lunes: true }); // «Lun»…«Dom»
+const LETRA_DIA = letrasDia(); // «L M X J V S D»
 const SVG = "http://www.w3.org/2000/svg";
 
 // A remembered choice, only if it is one of `opciones`; without storage (private mode, blocked) the default.
@@ -78,7 +79,7 @@ const kcalSigno = (n) => `${signo(n)}${enteras.format(Math.abs(Math.round(n)))}`
 const pctSigno = (n) => (n === null || n === undefined ? "—"
   : `${n > 0 ? "+" : n < 0 ? "−" : ""}${unDecimal.format(Math.abs(n))} %`);
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
-const mes = (iso, fmt) => fmt.format(comoFecha(iso)).replace(".", "");
+const mes = (iso, fmt) => sinPunto(fmt.format(comoFecha(iso)));
 
 // «del 19 al 25 de octubre» / «del 28 de septiembre al 4 de octubre»; short: «del 12 al 18 oct».
 export function delAl(desde, hasta, corto = false) {
@@ -379,7 +380,7 @@ function reparto(s) {
 
 // -- the chart and its ranges ----------------------------------------------------------------------
 
-const fechaLarga = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "long" });
+const fechaLarga = formatoFecha({ day: "numeric", month: "long" });
 
 // Unit 018: «Desde», «Hasta» (type=date, between `min` and `max`) and «Ver». «Ver» with
 // the start after the end only says so: nothing is asked and the chart stays. `alVer(desde, hasta)` asks.

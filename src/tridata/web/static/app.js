@@ -56,6 +56,7 @@
 // right under it, marked «copia» for a few seconds; it adds up and is dragged or moved like any other. Under it only on
 // this screen: after a reload it goes in the order it was logged, as any food.
 
+import { formatoFecha, formatoNumero } from "./formato.js";
 import { pintarBalance } from "./balance.js";
 import { buscador, cajaElegida, cargarGuardado, leerOrigen, textoReceta } from "./buscador.js";
 import { pintarRecetas } from "./recetas.js";
@@ -65,19 +66,19 @@ import { cargarPlan, iniciarPlan } from "./plan.js";
 import { pintarSuplementacion } from "./suplementacion.js";
 
 const $ = (id) => document.getElementById(id);
-// kcal with a thousands point always («1.040»): es-ES does not group 4 digits by default
-const numero = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1, useGrouping: "always" });
+// kcal with a thousands point always («1.040»): Spanish does not group 4 digits by default
+const numero = formatoNumero({ maximumFractionDigits: 1, useGrouping: "always" });
 // unit 016 (R8): kcal are shown whole («1.790», «17»); only shown: what is saved and the inputs stay exact
-const enteras = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 0, useGrouping: "always" });
+const enteras = formatoNumero({ maximumFractionDigits: 0, useGrouping: "always" });
 const kcalEnteras = (n) => enteras.format(Math.round(n) === 0 ? 0 : n); // never «−0»
-const porPaso = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 3 }); // 0,04 kcal/paso must not read 0
-const fechaLarga = new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "long" });
+const porPaso = formatoNumero({ maximumFractionDigits: 3 }); // 0,04 kcal/paso must not read 0
+const fechaLarga = formatoFecha({ weekday: "long", day: "numeric", month: "long" });
 const signo = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + numero.format(Math.abs(n));
 const etiquetaNivel = (n) => (n === 0 ? "Mantenimiento" : `${signo(n)} %`);
 const conSignoKcal = (n) => (Math.round(n) < 0 ? `−${kcalEnteras(-n)}` : kcalEnteras(Math.max(n, 0)));
 // unit 122: −2 → «−2», −16.66 → «−16,7» (the % of the balance, as the server words it)
 const pctConSigno = (p) => (p === null || p === undefined ? "—"
-  : (p > 0 ? "+" : p < 0 ? "−" : "") + new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 }).format(Math.abs(p)));
+  : (p > 0 ? "+" : p < 0 ? "−" : "") + formatoNumero({ maximumFractionDigits: 1 }).format(Math.abs(p)));
 const signoKcal = (n) => (Math.round(n) > 0 ? "+" : Math.round(n) < 0 ? "−" : "") + kcalEnteras(Math.abs(n));
 const MINUTO_MS = 60_000; // unit 016 (R3): how often the day is asked again while it is in sight
 // unit 080: four tabs (Hoy · Nutrición · Fitness · Ajustes, the last one its own page); Nutrición has three parts,

@@ -9,6 +9,8 @@
 // 20 minutes or less of a reduced series, ask the API for that stretch at 1 point per second (`pedirSerie`). The reps
 // of the session (`datos.repeticiones`) are named under the strips and what the plan asked goes in dotted boxes.
 
+import { coma } from "./formato.js";
+
 const NS = "http://www.w3.org/2000/svg";
 export const IZQ = 56;
 export const DER = 34;
@@ -32,7 +34,7 @@ export function el(nombre, atributos = {}, padre = null) {
   return e;
 }
 
-export const coma = (x, d = 1) => x.toFixed(d).replace(".", ",");
+export { coma }; // unit 153: it lives in formato.js; escritorio.js and escritorio-tendencias.js take it from here
 
 export function mmss(segundos) {
   const s = Math.round(segundos);

@@ -21,14 +21,15 @@
 // last weight from /api/peso, the next race with the days left), the theme switch first and each group with a coloured
 // icon. Every setting of before is still here and works the same.
 
+import { formatoFecha, formatoNumero, sinPunto } from "./formato.js";
 import { avisoPropuesta } from "./fitness.js";
 
 const $ = (id) => document.getElementById(id);
-const numero = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2, useGrouping: "always" });
-const diaMes = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "long" });
-const diaMesAno = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "long", year: "numeric" });
-const kilos = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
-const diaMesCorto = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short" });
+const numero = formatoNumero({ maximumFractionDigits: 2, useGrouping: "always" });
+const diaMes = formatoFecha({ day: "numeric", month: "long" });
+const diaMesAno = formatoFecha({ day: "numeric", month: "long", year: "numeric" });
+const kilos = formatoNumero({ minimumFractionDigits: 1, maximumFractionDigits: 2 });
+const diaMesCorto = formatoFecha({ day: "numeric", month: "short" });
 const SIEMPRE = "0001-01-01";
 
 // One row per setting. `peso` is the weight goal (kg + target date).
@@ -96,7 +97,7 @@ const fecha = (iso) => {
 };
 // «28 feb», and the year only when it is not this one («28 feb 2027»): it fits in a row
 const fechaCorta = (iso) => {
-  const corta = diaMesCorto.format(new Date(`${iso}T12:00:00`)).replace(".", "");
+  const corta = sinPunto(diaMesCorto.format(new Date(`${iso}T12:00:00`)));
   return iso.slice(0, 4) === hoyISO.slice(0, 4) ? corta : `${corta} ${iso.slice(0, 4)}`;
 };
 const desdeTexto = (iso) => (iso === SIEMPRE ? "desde siempre" : `desde el ${fecha(iso)}`);
@@ -456,7 +457,7 @@ function planDeHoy(plan) {
 }
 
 // Unit 122 (R-382): «38 años · 1,78 m · 71,4 kg» and «Maratón de Valencia en 4 días» (what is known of it).
-const metros = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const metros = formatoNumero({ minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function pintarCabecera() {
   const edad = vista.vigentes.edad?.valor;
   const altura = vista.vigentes.altura_cm?.valor;
@@ -548,7 +549,7 @@ async function cargarStrava() {
 
 // -- unit 043: Ajustes › Google Calendar (R1, R4, R6); unit 062: «Desconectar» ---------------------------------
 
-const hora = new Intl.DateTimeFormat("es-ES", { hour: "2-digit", minute: "2-digit" });
+const hora = formatoFecha({ hour: "2-digit", minute: "2-digit" });
 let calendarioOcupado = ""; // the text of the button while a request is on its way
 
 function actualizado(iso) {
@@ -619,7 +620,7 @@ async function cargarCalendario() {
 
 // -- unit 080 (R-224 · C-278, C-279): «Lo que ha hecho el coach», only to look at ----------------------------------
 
-const cuando = new Intl.DateTimeFormat("es-ES", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const cuando = formatoFecha({ weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const PAPEL = { entrenador: "Entrenador", nutricionista: "Nutricionista", fisio: "Fisio", asistente: "Asistente" };
 
 function filaCoach(c) {

@@ -65,16 +65,17 @@
 // its load) or «Día de descanso»; tapping one opens its analysis (unit 124, `abrirActividad`). With less history than
 // the period the charts start where it does and say «desde el …»; a day of the first 42 says that the form is low.
 
+import { formatoFecha, formatoNumero, sinMiles, sinPunto } from "./formato.js";
 import { CAPAS_ZONA, conSignoForma, delDeporte, graficaFormaFatiga, graficaFrescura, graficaPulso, graficaSemanas,
   leyendaSemanas, marcarDia, valorSemana, zonasSemana } from "./grafica.js";
 
 const $ = (id) => document.getElementById(id);
-const enteras = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 0, useGrouping: "always" });
-const unDecimal = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const dosDecimales = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const hastaUnDecimal = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
-const diaMesCorto = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short" });
-const diaSemanaCorto = new Intl.DateTimeFormat("es-ES", { weekday: "short", day: "numeric" });
+const enteras = formatoNumero({ maximumFractionDigits: 0, useGrouping: "always" });
+const unDecimal = formatoNumero({ minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const dosDecimales = formatoNumero({ minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const hastaUnDecimal = formatoNumero({ maximumFractionDigits: 1 });
+const diaMesCorto = formatoFecha({ day: "numeric", month: "short" });
+const diaSemanaCorto = formatoFecha({ weekday: "short", day: "numeric" });
 const ICONOS = { Carrera: "🏃", Bici: "🚴", Natación: "🏊", Fuerza: "🏋️" };
 
 let api = null; // app.js's `api` (it keeps the «sin conexión» notice)
@@ -530,7 +531,7 @@ function confirmarRetirar(z) {
 // R-288: the cap, a whole number from 50 to 3000; R-291: the km he says, «dicho por ti» (the server checks both)
 function formZapatilla(z, que) {
   const campo = el("input", { type: "text", inputMode: que === "km" ? "decimal" : "numeric", autocomplete: "off",
-    id: `zapatilla-${que}-${z.id}`, value: que === "km" ? unDecimal.format(z.km).replace(/\./g, "") : String(z.tope) });
+    id: `zapatilla-${que}-${z.id}`, value: que === "km" ? sinMiles(unDecimal.format(z.km)) : String(z.tope) });
   const etiqueta = el("label", { htmlFor: campo.id, textContent: que === "km" ? "Km que lleva" : "Tope en km" });
   const error = el("p", { className: "aviso", role: "alert", hidden: true });
   const guardar = el("button", { type: "submit", className: "principal", textContent: "Guardar" });
@@ -699,7 +700,7 @@ function pintarCifrasPeriodo() {
 
 // -- unit 108: the week marked in large, the comparison of two periods (R-312..R-316) -------------------------------
 
-const diaMesSinPunto = (iso) => diaMesCorto.format(new Date(`${iso}T12:00:00`)).replace(".", "");
+const diaMesSinPunto = (iso) => sinPunto(diaMesCorto.format(new Date(`${iso}T12:00:00`)));
 
 // «9 nov – 15 nov 2026» (with both years when the week goes from one to the other)
 function rangoSemana(lunes, domingo) {
@@ -1000,7 +1001,7 @@ async function cargarSemana() {
   pintarSemana(datos);
 }
 
-const fechaCorta = (iso) => diaMesCorto.format(new Date(`${iso}T12:00:00`)).replace(".", "");
+const fechaCorta = (iso) => sinPunto(diaMesCorto.format(new Date(`${iso}T12:00:00`)));
 const tituloSemana = (lunes, domingo, enCurso) => `Semana del ${fechaCorta(lunes)} al ${fechaCorta(domingo)}${enCurso ? " · en curso" : ""}`;
 
 function textoMedia(n) {
@@ -1108,9 +1109,9 @@ function pintarCarga(c) {
 
 // -- unit 125 (REC-65, R-391..R-394): the screen of Tu forma (`#fitness/forma`) ---------------------------------------
 
-const diaForma = new Intl.DateTimeFormat("es-ES", { weekday: "short", day: "numeric", month: "short" });
+const diaForma = formatoFecha({ weekday: "short", day: "numeric", month: "short" });
 const fechaForma = (iso) => diaForma.format(new Date(`${iso}T12:00:00`)).replace(/[.,]/g, "");
-const diaMesForma = (iso) => diaMesCorto.format(new Date(`${iso}T12:00:00`)).replace(".", "");
+const diaMesForma = (iso) => sinPunto(diaMesCorto.format(new Date(`${iso}T12:00:00`)));
 const PRIMEROS_DIAS = 42; // R5: the form is low while its 42-day mean fills
 
 function iniciarTuForma() {
@@ -1365,7 +1366,7 @@ function zonasSesion(zonasS) {
 // R-250, R-251: the curve over the laps; tapping a lap (or Enter / Space on it) highlights its segment, again unmarks it.
 // Unit 124 (R-387, R-388): with the analysis, a switch Tiempo/Km (only with GPS) over the curve and, above it, the
 // reading of the point under the finger: the time or the km, the HR, the pace (km/h on a ride) and the zone.
-const diaLargo = new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "short" });
+const diaLargo = formatoFecha({ weekday: "long", day: "numeric", month: "short" });
 
 function textoRitmo(valor, unidad) {
   if (valor === null || valor === undefined || !unidad) return "—";

@@ -15,12 +15,14 @@
 // cosas») and the caffeine; a tap on the title unfolds it (and folds it again). «Añadir» is always at hand, and opening
 // a new dose unfolds it. Another day comes folded again.
 
+import { formatoNumero } from "./formato.js";
+
 const FORMAS = [["expreso", "Expreso"], ["doble", "Doble"], ["ingles", "Inglés"], ["italiana", "Italiana"],
   ["soluble", "Soluble"]];
 const QUES = [["cafe", "Café"], ["b12", "B12"], ["gel", "Gel con cafeína"], ["sal", "Pastilla de sal"]];
 const TIPOS = [["gel", "Gel"], ["sal", "Pastilla de sal"]];
-const mgTexto = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 0 });
-const numTexto = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
+const mgTexto = formatoNumero({ maximumFractionDigits: 0 });
+const numTexto = formatoNumero({ maximumFractionDigits: 1 });
 let abierta = null; // { clave: "toma:N" | "nueva:AAAA-MM-DD", nodo } kept between repaints (what is typed stays)
 let productos = []; // the saved gels and salts (unit 109), from the day or from /api/producto
 let desplegada = null; // unit 122: the day (AAAA-MM-DD) whose block is unfolded on this screen, or null

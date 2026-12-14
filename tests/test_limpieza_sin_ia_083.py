@@ -48,6 +48,7 @@ HERRAMIENTAS = {
     "preparar_zapatilla", "apuntar_zapatilla",  # unit 102
     "guardar_producto_suplemento",  # unit 109
     "get_plan",  # unit 115
+    "preparar_fuerza", "apuntar_fuerza", "get_fuerza",  # unit 158a
 }
 
 # -- R1 (portante): nothing that stays needs the paid AI -------------------------------------------------------------

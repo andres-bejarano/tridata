@@ -141,6 +141,12 @@ metrics, sleep, HRV, training load) of one triathlete.
   get_analiticas_pendientes / preparar_transcripcion /
   guardar_transcripcion, get_recetas, get_rutas / get_perfil_ruta. Same
   rule: what saves is shown first and done only with their «sí».
+- What the athlete did in the gym is NOT in get_contexto: read it with
+  get_fuerza (what is written down, the sessions of strength of Garmin
+  of the last 7 days still «sin apuntar» —ask them what they did—, the
+  names of exercise used, or the last times of one exercise). To write
+  it down: preparar_fuerza, show it, and only with their «sí»
+  apuntar_fuerza.
 """
 
 
@@ -590,6 +596,7 @@ def _tools_del_equipo(server: MCPServer, equipo: Equipo) -> None:
         return apuntar_peso_desde_pc(equipo, papel, kg, dia, nota)
 
     _tools_081(server, equipo, papeles, registro)
+    _tools_158(server, equipo, papeles, registro)
 
 
 def _tools_081(server: MCPServer, equipo: Equipo, papeles: str, registro: str) -> None:
@@ -808,6 +815,54 @@ def _tools_081(server: MCPServer, equipo: Equipo, papeles: str, registro: str) -
         "the athlete for a GPX (if Garmin is limiting the requests, it says to wait: no GPX then). Read-only."))
     def get_perfil_ruta_tool(garmin: int | None = None, actividad: str | None = None, gpx: str | None = None) -> str:
         return perfil_ruta_desde_pc(equipo, garmin, actividad, gpx)
+
+
+def _tools_158(server: MCPServer, equipo: Equipo, papeles: str, registro: str) -> None:
+    """Unit 158a (REC-81, R-473..R-477): what was done in the gym, written down by the team with the athlete's «sí»."""
+    from .conversaciones.fuerza_pc import apuntar_fuerza_desde_pc, fuerza_desde_pc, preparar_fuerza_desde_pc
+
+    lee = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+    guarda = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False,
+                             open_world_hint=False)
+    forma = (
+        "dia: the day of the session, YYYY-MM-DD (today or before, never a future day). ejercicios: one per exercise, "
+        "in the order done (at most 30): {nombre (as the athlete says it; if it is the same as one already used but "
+        "for case, accents or spaces, the one used is kept), and either equal series (series: 4, reps: 8, kg: 60) or "
+        "distinct ones (series: [{reps: 10, kg: 40}, {reps: 8, kg: 45}]); peso_corporal: true instead of kg; "
+        "no_hecho: true (without series) for one not done; nota (optional, short)}. Series 1 to 20, reps 1 to 100, kg "
+        "0 to 400 (decimals allowed). An empty list removes what was written down of that session. actividad "
+        "(optional): the id of the session of strength of Garmin of that day (from get_fuerza or list_activities); "
+        "without it, the only one of that day, or «sin actividad de Garmin» until one arrives; with two that day it "
+        "says which there are: ask the athlete which one.")
+
+    @server.tool(name="preparar_fuerza", annotations=lee, structured_output=False, description=(
+        "Say what writing down what the athlete did in a session of strength (the gym) would save: the rows as "
+        "they would stay (e.g. «Sentadilla 4 × 8 · 60 kg»), the session of Garmin they go to, what there was "
+        "of that session (it is replaced whole) and the names unified, with its fingerprint (`Huella`). It saves "
+        "NOTHING. Show the athlete the result and ask; only after their «sí» call apuntar_fuerza with the same dia, "
+        f"ejercicios, actividad and that huella.\n{forma}"))
+    def preparar_fuerza_tool(dia: str, ejercicios: list[dict[str, Any]], actividad: str | None = None) -> str:
+        return preparar_fuerza_desde_pc(equipo, dia, ejercicios, actividad)
+
+    @server.tool(name="apuntar_fuerza", annotations=guarda, structured_output=False, description=(
+        "Save what preparar_fuerza already showed and the athlete answered «sí» to: what they did in a session of "
+        "strength, replacing what there was of that session (an empty list removes it). NEVER call it without their "
+        "«sí». If anything changed since it was prepared nothing is saved and the new version comes back: show it to "
+        f"them again.\n{papeles} {forma} The same given to preparar_fuerza. huella: the `Huella` it returned. texto "
+        f"(optional): a short line for the athlete, in Spanish.\n{registro}"))
+    def apuntar_fuerza_tool(papel: str, dia: str, ejercicios: list[dict[str, Any]], huella: str, texto: str = "",
+                            actividad: str | None = None) -> str:
+        return apuntar_fuerza_desde_pc(equipo, papel, dia, ejercicios, huella, texto, actividad)
+
+    @server.tool(name="get_fuerza", annotations=lee, structured_output=False, description=(
+        "What the athlete did in the gym, written down (it is not in get_contexto). Without arguments: the records of "
+        "the last 14 days (each with its date and weekday, its session of Garmin or «sin actividad de Garmin», who "
+        "wrote it down and each exercise), the sessions of strength of Garmin of the last 7 days still without a "
+        "record («sin apuntar»: ask the athlete what they did) and the names of exercise already used (write them "
+        "so). desde / hasta (YYYY-MM-DD): the records between those dates. ejercicio: its last times (up to 10), "
+        "newest first, with date, series, reps and kg. Read-only."))
+    def get_fuerza_tool(ejercicio: str | None = None, desde: str | None = None, hasta: str | None = None) -> str:
+        return fuerza_desde_pc(equipo, ejercicio, desde, hasta)
 
 
 def main() -> None:

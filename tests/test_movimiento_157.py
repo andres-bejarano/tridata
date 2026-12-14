@@ -1,8 +1,8 @@
 """Unit 157 (REC-79 of `ver-dia-movil`, REC-80 of `ver-fitness`, G-88): the movement of the day.
 
-Plans v67: R-460..R-469 · C-580..C-590. R1..R11 of the unit. A ride outdoors under 45 minutes is a commute
+Plans v67: R-460..R-469 · C-580..C-590. R1..R11 of the unit. A ride outdoors under 50 minutes is a commute
 (`desplazamiento`): it goes to «Movimiento del día» with the steps and counts as training nowhere (Hoy, Fitness, the
-plan, the load, the context of the team); from 45 minutes on, the trainer, the virtual rides, the bike leg of a
+plan, the load, the context of the team); from 50 minutes on, the trainer, the virtual rides, the bike leg of a
 triathlon and a short ride on a day of bike (or a race) of the plan are training. Andrés changes it ride by ride (in the
 app or with the team and his «sí») and his word stays after a sync. The total of the expenditure never moves.
 
@@ -93,19 +93,35 @@ def test_regla_de_la_clase(tmp_path):  # R1 · R-460, R-464, G-88 · C-580, C-58
     tramo = HijaMultideporte(activity_id="tramo", activity_date=dia, activity_type="cycling", name="tramo bici",
                              duration_seconds=1800, parent_activity_id="padre")
     lista = [_act("b25", dia, "cycling", 25 * 60, 160), _act("b4459", dia, "road_biking", 44 * 60 + 59),
-             _act("b45", dia, "gravel_cycling", 45 * 60), _act("b105", dia, "mountain_biking", 65 * 60),
+             _act("b45", dia, "gravel_cycling", 45 * 60), _act("b4959", dia, "cycling", 49 * 60 + 59),
+             _act("b50", dia, "road_biking", 50 * 60), _act("b105", dia, "mountain_biking", 65 * 60),
              _act("rodillo", dia, "indoor_cycling", 1800), _act("virtual", dia, "virtual_ride", 1800), tramo,
              _act("carrera", dia, "running", 1200)]
     e.store.save_activities(lista)
     clases = _clasificar()(e.store, e.store.activities_between(dia, dia))
     assert {k: (v["clase"], v["origen"]) for k, v in clases.items()} == {
-        "b25": ("desplazamiento", "regla"), "b4459": ("desplazamiento", "regla"), "b45": ("entreno", "regla"),
+        "b25": ("desplazamiento", "regla"), "b4459": ("desplazamiento", "regla"), "b45": ("desplazamiento", "regla"),
+        "b4959": ("desplazamiento", "regla"), "b50": ("entreno", "regla"),
         "b105": ("entreno", "regla"), "rodillo": ("entreno", "siempre"), "virtual": ("entreno", "siempre"),
         "tramo": ("entreno", "siempre")}
     assert "carrera" not in clases  # only the bikes have a class
     assert clases["rodillo"]["corregible"] is False and clases["tramo"]["corregible"] is False
     assert clases["b25"]["corregible"] is True
 
+
+
+def test_un_solo_corte_de_50_minutos():  # unit 161 · R1 · R2: the same cut as Calendar and the plan (056, 159)
+    import tridata.movimiento as movimiento
+    from tridata.calendario.sincronizar import MINIMO_BICI_S
+    from tridata.conversaciones import contexto
+    from tridata.movimiento.acciones import ACCIONES
+    assert movimiento.UMBRAL_S == MINIMO_BICI_S == 50 * 60
+    textos = [movimiento.TEXTO_ORIGEN[movimiento.REGLA], ACCIONES[0].linea_para_claude, contexto.__doc__ or "",
+              open(contexto.__file__, encoding="utf-8").read()]
+    assert movimiento.TEXTO_ORIGEN[movimiento.REGLA] == "por la regla de los 50 min"
+    assert "cincuenta minutos" in ACCIONES[0].linea_para_claude
+    assert "de menos de cincuenta minutos" in textos[3]
+    assert not any("cuarenta y cinco" in t or "45 min" in t for t in textos)
 
 def test_bici_del_dia_de_una_carrera_del_plan_es_entreno(tmp_path):  # R1 · R-464
     e = Entorno(tmp_path)

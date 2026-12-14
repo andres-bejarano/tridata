@@ -47,7 +47,7 @@ def _zip_semana(tmp_path):
              archivo="activities/22.gpx"),
         fila(23, "10 may 2025, 6:00:30", "Ya en Garmin", "Carrera", segundos=1800, metros=5000,
              archivo="activities/23.gpx"),
-        fila(24, "10 may 2025, 6:00:30", "Bici a la misma hora", "Bicicleta", segundos=2700, metros=15000),  # 157: 45′, training
+        fila(24, "10 may 2025, 6:00:30", "Bici a la misma hora", "Bicicleta", segundos=3000, metros=15000),  # 157/161: 50′, training
     ], {"activities/21.gpx": gpx(datetime(2025, 5, 6, 17, tzinfo=UTC), 10000, 3000, pulso=lambda i: 130 + i % 20),
         "activities/22.gpx": gpx(datetime(2025, 5, 8, 17, tzinfo=UTC), 5000, 1500),
         "activities/23.gpx": gpx(datetime(2025, 5, 10, 6, tzinfo=UTC), 5000, 1800)})

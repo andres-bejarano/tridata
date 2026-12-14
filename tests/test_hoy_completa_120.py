@@ -159,15 +159,15 @@ def test_proxima_carrera_del_plan_en_curso(tmp_path):  # R6 · C-474
             {"nombre": "San Silvestre", "fecha": "2026-12-31", "objetivo": ""}], [])
     c = e.hoy_api()["proxima_carrera"]
     assert c == {"nombre": "Maratón de Valencia", "fecha": "2026-12-06", "dias": 4, "objetivo": "2:59",
-                 "texto": "4 días · Maratón de Valencia · objetivo 2:59"}
+                 "texto": "Maratón de Valencia · en 4 días"}  # unit 160 (R-496): one line, no objective
 
 
 def test_proxima_carrera_hoy_y_sin_objetivo(tmp_path):  # R6 · R-374
     e = Entorno(tmp_path, hoy=date(2026, 12, 6))
     e.plan([{"nombre": "Maratón de Valencia", "fecha": "2026-12-06", "objetivo": "", "principal": True}], [])
-    assert e.hoy_api()["proxima_carrera"]["texto"] == "Hoy · Maratón de Valencia"
+    assert e.hoy_api()["proxima_carrera"]["texto"] == "Maratón de Valencia · hoy"  # unit 160 (R-496)
     e.hoy = date(2026, 12, 5)
-    assert e.hoy_api()["proxima_carrera"]["texto"] == "1 día · Maratón de Valencia"
+    assert e.hoy_api()["proxima_carrera"]["texto"] == "Maratón de Valencia · mañana"
 
 
 def test_sin_plan_o_sin_carreras_por_delante_no_hay_tarjeta(tmp_path):  # R6 · R-374
@@ -187,8 +187,8 @@ def test_peso_con_su_tendencia_de_14_dias(tmp_path):  # R6 · C-475
     p = e.hoy_api()["peso"]
     assert p["kg"] == 71.4 and p["dia"] == HOY.isoformat()
     assert p["cambio_kg"] == -0.6
-    assert p["texto"] == "−0,6 kg en 14 días"
-    assert len(p["serie"]) == 15 and p["serie"][0] == 72.0 and p["serie"][-1] == 71.4  # the 7-day mean, day by day
+    assert p["texto"] == "−0,6 en 14 días"  # unit 160 (R-497): the line says the kg before it
+    assert "serie" not in p  # unit 160 (R-497): no chart
 
 
 def test_peso_sin_nada_con_que_comparar(tmp_path):  # R6 · R-375
@@ -203,4 +203,4 @@ def test_peso_que_sube(tmp_path):  # R6 · R-375: «+», never a «−» for a g
     e = Entorno(tmp_path)
     e.pesos.apuntar(HOY - timedelta(days=14), 70.0, hoy=HOY)
     e.pesos.apuntar(HOY, 70.3, hoy=HOY)
-    assert e.hoy_api()["peso"]["texto"] == "+0,3 kg en 14 días"
+    assert e.hoy_api()["peso"]["texto"] == "+0,3 en 14 días"  # unit 160 (R-497)

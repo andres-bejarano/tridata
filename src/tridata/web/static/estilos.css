@@ -676,13 +676,29 @@ button.anadir-linea { margin-top: 0; }
 .valor-deporte { text-align: right; font-size: .88rem; color: var(--suave); white-space: nowrap; }
 .valor-deporte small { font-size: inherit; }
 #hoy-semana-sesiones { font-size: .85rem; margin: 0; }
-/* the next race and the weight, side by side (one alone takes the whole row) */
-.pareja-hoy { display: flex; gap: 12px; }
-.pareja-hoy > .dato-hoy { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.cifra-hoy { font-family: var(--letra-cifra); font-size: 2.1rem; font-weight: 700; line-height: 1; }
-.dato-hoy .suave { margin: 0; font-size: .85rem; overflow-wrap: anywhere; }
-.linea-peso-hoy { width: 100%; max-width: 140px; height: 22px; }
-.linea-peso-hoy polyline { fill: none; stroke: var(--acento); stroke-width: 2; vector-effect: non-scaling-stroke; }
+/* unit 160 (R-496, R-497): the next race and the weight, one line each (label · text · ›), no big figure nor chart */
+.lineas-hoy { display: grid; grid-template-columns: minmax(0, 1fr); }
+#hoy .linea-hoy { display: flex; align-items: center; gap: 10px; padding: 12px 16px; min-height: 48px; }
+#hoy .linea-hoy h2 { font-size: .8rem; margin: 0; font-weight: 600; color: var(--suave); text-transform: uppercase;
+  letter-spacing: .08em; white-space: nowrap; }
+.texto-linea-hoy { flex: 1 1 auto; min-width: 0; display: flex; justify-content: flex-end; font-weight: 600; font-size: .95rem; }
+/* always one line: a long name is cut with «…», the days (or the change of the weight) never */
+.texto-linea-hoy .nombre-linea { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.texto-linea-hoy .resto-linea { flex: none; white-space: pre; }
+.linea-hoy .chev, .dia-semana-plan .chev { color: var(--suave); font-size: 1.1rem; }
+/* unit 160 (R-489..R-493, R12): «Semana del plan», a row per day: letter · its short names · › */
+.dias-semana-plan { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; }
+.dia-semana-plan { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 8px; border-radius: 12px;
+  color: var(--texto); text-decoration: none; }
+.dia-semana-plan.hoy { background: var(--pista); box-shadow: inset 3px 0 0 var(--acento); }
+.dia-semana-plan .letra-dia { width: 22px; flex: none; font-weight: 700; color: var(--suave); text-align: center; }
+.dia-semana-plan.hoy .letra-dia { color: var(--texto); }
+.dia-semana-plan .numero-dia { width: 22px; flex: none; font-size: .85rem; color: var(--suave); text-align: right; }
+.sesiones-semana-plan { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: .95rem; }
+.sesion-semana-plan { white-space: nowrap; }
+.sesion-semana-plan .marca { color: var(--bien); font-weight: 700; }
+.sesion-semana-plan.no_hecha { text-decoration: line-through; text-decoration-thickness: 2px; color: var(--suave); }
+.sesion-semana-plan.vacia { color: var(--suave); }
 .macros-semanas { margin-top: 8px; border-top: 1px solid var(--borde); padding-top: 8px; display: grid; gap: 8px; }
 .macro-semana { display: grid; gap: 2px; font-size: .92rem; }
 .macro-semana strong { font-size: .95rem; }

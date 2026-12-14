@@ -282,12 +282,11 @@ def test_hoy_completa(servidor, abrir, capturar, tema):  # R3, R4, R5, R6, R7 ·
 
     # R6 · C-474, C-475: the next race and the weight with its trend
     expect(p.locator("#hoy-carrera")).to_be_visible()
-    expect(p.locator("#hoy-carrera")).to_contain_text("4 días")
-    expect(p.locator("#hoy-carrera")).to_contain_text("Maratón de Valencia · objetivo 2:59")
-    expect(p.locator("#hoy-peso")).to_contain_text("71,4 kg")
-    expect(p.locator("#hoy-peso")).to_contain_text("−0,6 kg en 14 días")
-    expect(p.locator("#hoy-peso svg")).to_be_visible()  # the line of its 7-day mean
-    assert len(p.locator("#hoy-peso svg polyline").get_attribute("points").split()) == 15
+    # unit 160 (R-496, R-497): one line each, without the big figure, the objective nor the chart
+    expect(p.locator("#hoy-carrera")).to_contain_text("Maratón de Valencia · en 4 días")
+    expect(p.locator("#hoy-carrera")).not_to_contain_text("objetivo")
+    expect(p.locator("#hoy-peso")).to_contain_text("71,4 kg · −0,6 en 14 días")
+    expect(p.locator("#hoy-peso svg")).to_have_count(0)
 
     expect(p.locator("section#hoy .tarjeta-hoy")).to_have_count(3)  # the three of always, still navigating
     _sin_scroll(p, f"hoy-{tema}")

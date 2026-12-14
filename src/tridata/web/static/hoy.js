@@ -34,6 +34,12 @@
 // never 0) and each commute by bike with «Desplazamiento» and «Fue entrenamiento»; a ride outdoors of the training has
 // «Fue desplazamiento». The node is created here (index.html untouched); the button is fitness.js's `botonClaseBici`
 // and POST /api/actividad/ID/clase repaints Hoy.
+// Unit 160 (REC-84, REC-85; R-489..R-498): under the training, «Semana del plan» (`semana_plan` of /api/hoy): a row
+// per day L..D with the short name of each session (G-92, computed by the server), today marked, «—» a day without
+// anything and, on the past days, «✓» on the done and struck through the not done (the state of Fitness › Plan, G-91).
+// Each row is a link to `#fitness/plan/AAAA-MM-DD` (plan.js opens that week with that day in sight). Without a plan in
+// course the card is hidden. The next race and the weight are one line each («Maratón de Valencia · en 23 días»,
+// «78,4 kg · −0,6 en 14 días»), without a big figure nor a chart, still taking to their place.
 
 import { formatoFecha, formatoNumero } from "./formato.js";
 import { botonClaseBici, lineaZapatilla, preguntaZapatilla } from "./fitness.js";
@@ -91,6 +97,7 @@ function pintarHoy(h) {
   pintarComida(h.comida, h.comida_frase);
   if (h.macros) pintarMacros(h.macros, h.grasa_objetivo_g);
   pintarEntreno(h.entreno_hecho ?? h.entreno, h.entreno_previsto ?? []);
+  pintarSemanaPlan(h.semana_plan ?? null);
   pintarMovimiento(h.movimiento ?? null);
   pintarComoLlegas(h.como_llegas);
   pintarSemana(h.semana);
@@ -486,27 +493,52 @@ function pintarSemana(s) {
   }));
 }
 
+// unit 160 (R-496, R-497): «nombre» and « · lo demás» in two pieces, so a long name is cut and the rest never
+function pintarLinea(id, principal, resto) {
+  $(id).replaceChildren(nodo("span", "nombre-linea", principal), nodo("span", "resto-linea", ` · ${resto}`));
+}
+
 function pintarCarrera(c) {
   $("hoy-carrera").hidden = !c;
   if (!c) return;
-  $("hoy-carrera-dias").textContent = c.dias === 0 ? "Hoy" : c.dias === 1 ? "1 día" : `${c.dias} días`;
-  $("hoy-carrera-texto").textContent = [c.nombre, c.objetivo ? `objetivo ${c.objetivo}` : null].filter(Boolean).join(" · ");
+  const corte = c.texto.lastIndexOf(" · ");
+  pintarLinea("hoy-carrera-texto", c.texto.slice(0, corte), c.texto.slice(corte + 3));
 }
 
 function pintarPeso(p) {
   $("hoy-peso").hidden = !p;
   if (!p) return;
-  $("hoy-peso-kg").textContent = `${decimal.format(p.kg)} kg`;
   const dia = p.dia === undefined || p.dia === null ? "" : fechaCorta.format(new Date(`${p.dia}T12:00:00`));
-  $("hoy-peso-texto").textContent = p.texto ?? `último, ${dia}`;
-  const linea = $("hoy-peso-linea"); // an SVG: `hidden` is its attribute (SVG elements have no `.hidden`)
-  const conLinea = Boolean(p.serie && p.serie.length > 1);
-  linea.toggleAttribute("hidden", !conLinea);
-  if (!conLinea) return;
-  const min = Math.min(...p.serie), max = Math.max(...p.serie), alto = max - min || 1;
-  const paso = 120 / (p.serie.length - 1);
-  linea.querySelector("polyline").setAttribute("points",
-    p.serie.map((kg, i) => `${(i * paso).toFixed(1)},${(3 + ((max - kg) / alto) * 16).toFixed(1)}`).join(" "));
+  pintarLinea("hoy-peso-texto", `${decimal.format(p.kg)} kg`, p.texto ?? `último, ${dia}`);
+}
+
+// -- unit 160: «Semana del plan» -----------------------------------------------------------------------------------
+
+function sesionSemana(s) {
+  const nodoSesion = nodo(s.estado === "no_hecha" ? "s" : "span", `sesion-semana-plan${s.estado ? ` ${s.estado}` : ""}`, s.nombre);
+  if (s.estado === "hecha") nodoSesion.append(" ", nodo("span", "marca", "✓"));
+  if (s.estado) nodoSesion.title = s.estado === "hecha" ? "hecha" : "no hecha";
+  return nodoSesion;
+}
+
+function pintarSemanaPlan(semana) {
+  const tarjeta = $("hoy-semana-plan");
+  tarjeta.hidden = !semana;
+  if (!semana) { $("hoy-semana-plan-dias").replaceChildren(); return; }
+  $("hoy-semana-plan-dias").replaceChildren(...semana.dias.map((d) => {
+    const enlace = nodo("a", `dia-semana-plan${d.hoy ? " hoy" : ""}${d.pasado ? " pasado" : ""}`);
+    enlace.href = `#fitness/plan/${d.fecha}`;
+    enlace.dataset.fecha = d.fecha;
+    if (d.hoy) enlace.setAttribute("aria-current", "date");
+    const sesiones = nodo("span", "sesiones-semana-plan");
+    sesiones.append(...(d.sesiones.length ? d.sesiones.map(sesionSemana) : [nodo("span", "sesion-semana-plan vacia", "—")]));
+    const chev = nodo("span", "chev", "›");
+    chev.setAttribute("aria-hidden", "true");
+    enlace.append(nodo("span", "letra-dia", d.letra), nodo("span", "numero-dia", String(Number(d.fecha.slice(8)))), sesiones, chev);
+    const fila = nodo("li");
+    fila.append(enlace);
+    return fila;
+  }));
 }
 
 // The routine's words for the failure (R-101); «already running» and the rest say what the server says.

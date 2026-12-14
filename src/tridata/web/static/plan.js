@@ -127,7 +127,13 @@ function ver(cual) {
   window.scrollTo(0, 0);
 }
 
+// Unit 160 (R-493, C-619): `#fitness/plan/AAAA-MM-DD` (a day of «Semana del plan» of Hoy) opens the week of the plan in
+// course that holds that day, with that day in sight; without a week that holds it, the plan as always.
+const diaPedido = () => /^#fitness\/plan\/(\d{4}-\d{2}-\d{2})$/.exec(location.hash)?.[1] ?? null;
+
 export async function cargarPlan() {
+  const dia = diaPedido();
+  if (dia) planVisto = null; // the plan in course, the one Hoy shows
   const mia = ++peticion;
   const { ok, datos } = await api(planVisto ? `/api/plan?id=${planVisto}` : "/api/plan");
   if (mia !== peticion) return;
@@ -139,6 +145,16 @@ export async function cargarPlan() {
   aviso("");
   pintarPlan(datos);
   ver("vista");
+  if (dia) await abrirDia(datos, dia);
+}
+
+async function abrirDia(datos, dia) {
+  history.replaceState(null, "", "#fitness/plan"); // the address of the plan: going back or reloading is the plan
+  const semana = (datos.plan?.semanas ?? []).find((s) => s.desde <= dia && dia <= s.hasta);
+  if (!semana) return;
+  await abrirSemana(semana.n);
+  if (semanaVista !== semana.n) return; // a later answer took the screen
+  document.querySelector(`#plan-semana .dia-plan[data-fecha="${dia}"]`)?.scrollIntoView({ block: "start" });
 }
 
 // -- unit 130: «⋯» and its menu ------------------------------------------------------------------------------------
@@ -876,6 +892,7 @@ function filaDia(d) {
     el("span", { className: "fecha-dia", ariaHidden: "true" }, nombre, el("b", { textContent: String(dia.getUTCDate()) })),
     cuerpo,
     items.length ? menuAcciones(`Acciones del ${DIAS_LARGOS[dia.getUTCDay()]}`, items) : el("span", { className: "sin-menu" }));
+  nodo.dataset.fecha = d.fecha; // unit 160: Hoy's «Semana del plan» brings that day into sight
   if (debajo.childElementCount) nodo.append(debajo);
   return nodo;
 }

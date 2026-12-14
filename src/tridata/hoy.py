@@ -17,6 +17,8 @@ running in km, bike in hours, gym in sessions, `plan/semanas.py::hecho`) with ho
 in course foresaw that week (by the sport saved in each session or, without one, by its title, as Google Calendar
 reads it; a «Descanso» is not a session); `proxima_carrera`, the first race of the plan in course from today on, with
 the days left and its objective; and `peso`, the last weight with the change of its 7-day mean against 14 days before.
+Unit 160 (REC-85, R-496, R-497): those two say one line each («Maratón de Valencia · en 23 días», «−0,6 en 14 días»),
+without the objective in the text nor the series of the weight.
 
 Unit 157 (REC-79, R-461, R-469): the training of today and the load leave out the commutes by bike
 (`movimiento.de_entreno`); each ride outdoors of the training carries its `clase` and whether Andrés may change it
@@ -263,8 +265,9 @@ def semana(store: DataStore | None, planes: Planes | None, hoy: date) -> dict[st
 
 
 def proxima_carrera(planes: Planes | None, hoy: date) -> dict[str, Any] | None:
-    """R-374 (C-474): the first race of the plan in course from today on, «4 días · Maratón de Valencia · objetivo
-    2:59» (today: «Hoy · …»); None without a plan in course or without races ahead (or today's, already done)."""
+    """R-374 (C-474), unit 160 (R-496, C-622, C-623): the first race of the plan in course from today on, in one line
+    «Maratón de Valencia · en 23 días» (tomorrow «· mañana», today «· hoy»; no objective in it); None without a plan in
+    course or without races ahead (or today's, already done)."""
     from .plan import HECHA
 
     ident = planes.en_curso(hoy) if planes is not None else None
@@ -278,17 +281,16 @@ def proxima_carrera(planes: Planes | None, hoy: date) -> dict[str, Any] | None:
         return None
     c = por_delante[0]
     dias = (date.fromisoformat(c["fecha"]) - hoy).days
-    cuando = "Hoy" if dias == 0 else ("1 día" if dias == 1 else f"{dias} días")
-    objetivo = c.get("objetivo") or None
-    partes = [cuando, c["nombre"]] + ([f"objetivo {objetivo}"] if objetivo else [])
-    return {"nombre": c["nombre"], "fecha": c["fecha"], "dias": dias, "objetivo": objetivo,
-            "texto": " · ".join(partes)}
+    cuando = "hoy" if dias == 0 else ("mañana" if dias == 1 else f"en {dias} días")
+    return {"nombre": c["nombre"], "fecha": c["fecha"], "dias": dias, "objetivo": c.get("objetivo") or None,
+            "texto": f"{c['nombre']} · {cuando}"}
 
 
 def peso(pesos: RegistroPeso | None, hoy: date) -> dict[str, Any] | None:
-    """R-375 (C-475): the last weight up to today and the change of its 7-day mean against 14 days before, «−0,6 kg en
-    14 días» (`texto`); without both means, only the weight. `serie`, the 7-day mean of each of those 15 days that has
-    one (the line of the card). None without any weight."""
+    """R-375 (C-475), unit 160 (R-497, C-624, C-625): the last weight up to today and the change of its 7-day mean
+    against 14 days before, «−0,6 en 14 días» (`texto`, without «kg»: the line says «78,4 kg · −0,6 en 14 días»);
+    without both means, `texto` None (the line says «último, 12 dic»). No series: the line has no chart. None without
+    any weight."""
     from .nutricion.peso import media_7_dias
 
     ultimo = pesos.ultimo_hasta(hoy) if pesos is not None else None
@@ -300,8 +302,5 @@ def peso(pesos: RegistroPeso | None, hoy: date) -> dict[str, Any] | None:
     texto = None
     if cambio is not None:
         signo = "+" if cambio > 0 else ("−" if cambio < 0 else "")
-        texto = f"{signo}{abs(cambio):.1f}".replace(".", ",") + f" kg en {DIAS_TENDENCIA_PESO} días"
-    serie = [m.kg for m in (media_7_dias(lista, hoy - timedelta(days=d))
-                            for d in range(DIAS_TENDENCIA_PESO, -1, -1)) if m is not None]
-    return {"kg": float(ultimo["kg"]), "dia": str(ultimo["dia"])[:10], "cambio_kg": cambio, "texto": texto,
-            "serie": serie}
+        texto = f"{signo}{abs(cambio):.1f}".replace(".", ",") + f" en {DIAS_TENDENCIA_PESO} días"
+    return {"kg": float(ultimo["kg"]), "dia": str(ultimo["dia"])[:10], "cambio_kg": cambio, "texto": texto}

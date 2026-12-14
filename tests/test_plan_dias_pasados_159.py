@@ -330,7 +330,7 @@ def test_la_semana_lleva_estado_y_fuera_del_plan(web):  # R1, R8 through Fitness
     assert (rodaje["estado"], rodaje["marcada"], rodaje["nota"]) == ("no_hecha", False, None)
     assert [(a["actividad_id"], a["fuera_del_plan"]) for a in dias["2026-11-26"]["actividades"]] == [("a-mie", True)]
     jueves = {a["actividad_id"]: a["fuera_del_plan"] for a in dias["2026-11-27"]["actividades"]}
-    assert jueves == {"a-bici": True, "a-gym": False}
+    assert jueves == {"a-bici": True}  # 157 (G-88): the ride to the gym is a commute and leaves the week of the plan
     assert dias["2026-11-27"]["sesiones"][0]["estado"] == "no_hecha"
     estado = estado_sesiones.dias(web.planes, web.plan_id, web.store, D24, D30, HOY)
     for fecha, dia in dias.items():  # the two screens cannot disagree

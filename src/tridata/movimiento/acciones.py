@@ -101,7 +101,7 @@ def _aplicar(parametros: dict, ctx: Contexto) -> str:
 
 ACCIONES = [
     Accion(ACCION, "marcar una salida en bici al aire libre como entreno o como desplazamiento (ir al gimnasio: "
-           "suma al movimiento del día y no cuenta como entreno); lo que diga Andrés gana a la regla de los "
+           "suma al movimiento del día y no cuenta como entreno); lo que diga el atleta gana a la regla de los "
            "cuarenta y cinco minutos y no se pierde al sincronizar. dia: el día de la bici; objeto: su id o su nombre, si ese día "
            "hay más de una; texto: entreno o desplazamiento; eleccion: el número de cuál, si se lo has preguntado.",
            _proponer, _rehacer, _aplicar),

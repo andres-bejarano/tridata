@@ -30,21 +30,22 @@
 // hoy · hecho», each activity with sport, distance, pace, HR and kcal (`entreno_hecho`) and under them «Previsto» and
 // «Hecho» side by side. Without a session foreseen (or a rest day), the card is as before.
 
+import { formatoFecha, formatoNumero } from "./formato.js";
 import { lineaZapatilla, preguntaZapatilla } from "./fitness.js";
 
 const $ = (id) => document.getElementById(id);
-const enteras = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 0, useGrouping: "always" });
-const fechaLarga = new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "long" });
+const enteras = formatoNumero({ maximumFractionDigits: 0, useGrouping: "always" });
+const fechaLarga = formatoFecha({ weekday: "long", day: "numeric", month: "long" });
 const kcal = (n) => `${enteras.format(Math.round(Math.abs(n)))} kcal`;
 const conSigno = (n) => { const r = Math.round(n); return (r > 0 ? "+" : r < 0 ? "−" : "") + enteras.format(Math.abs(r)); };
 const NO_HA_LLEGADO = "aún no ha llegado";
-const decimal = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const decimal = formatoNumero({ minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const VEREDICTO = { bajo: "bajo", en_rango: "en rango", alto: "alto", bien: "bien" };
 const MACROS = [["proteina", "proteína", "Proteína"], ["hidratos", "hidratos", "Hidratos"]];
 const SVG = "http://www.w3.org/2000/svg";
 const RADIO = 36;
 const VUELTA = 2 * Math.PI * RADIO; // the length of a whole ring
-const fechaCorta = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short" });
+const fechaCorta = formatoFecha({ day: "numeric", month: "short" });
 
 let api = null; // app.js's `api` (it keeps the «sin conexión» notice)
 let alActualizarDia = () => {}; // app.js repaints Nutrición › Día with the day the button brings back

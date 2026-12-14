@@ -9,14 +9,14 @@
 // Unit 143 (REC-77): at /escritorio/prediccion, «Predicción» (`escritorio-prediccion.js`).
 // Unit 144 (REC-78): at /escritorio/nutricion, «Nutrición» (`escritorio-nutricion.js`).
 
+import { diasLargos, mesesLargos } from "./formato.js";
 import { coma, crearGrafica, crearVista, hms, marcaTiempo, mmss } from "./escritorio-grafica.js";
 import { montarNutricion } from "./escritorio-nutricion.js";
 import { montarPrediccion } from "./escritorio-prediccion.js";
 import { montarTendencias } from "./escritorio-tendencias.js";
 
-const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
-const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
-  "noviembre", "diciembre"];
+const DIAS = diasLargos();
+const MESES = mesesLargos();
 const SIN_DERIVA = "—";
 
 const estado = {

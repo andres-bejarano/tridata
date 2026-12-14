@@ -5,9 +5,10 @@
 // in the recent long sessions, each linked to its session. Drawn in our own SVG with the helpers of
 // `escritorio-grafica.js`; the page (`escritorio.html`) is the 140's. Read only.
 
+import { mesesCortos, formatoNumero, valorCampo } from "./formato.js";
 import { el } from "./escritorio-grafica.js";
 
-const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const MESES = mesesCortos(); // «sep»
 const DIAS_SESIONES = [14, 42, 91, 182, 365]; // the periods of Sesiones
 const PASOS = [30, 60, 120, 300, 600, 720, 900, 1200, 1800, 3600]; // seconds between the marks of the timeline
 const FILA = 34;
@@ -39,7 +40,7 @@ function tiempo(segundos) {
 
 const dia = (iso) => new Date(`${iso}T12:00:00`);
 const fechaCorta = (iso) => { const f = dia(iso); return `${f.getDate()} ${MESES[f.getMonth()]}`; };
-const kmTexto = (m) => (m / 1000).toLocaleString("es-ES", { maximumFractionDigits: 3 });
+const kmTexto = (m) => formatoNumero({ maximumFractionDigits: 3 }).format(m / 1000);
 
 function enlaceSesion(s) {
   const dias = Math.round((dia(p.datos.hoy) - dia(s.fecha)) / 86400000) + 1;
@@ -186,8 +187,8 @@ function pintarPulso() {
   for (const s of pulso.sesiones) {
     const a = nuevo("a", "p-sesion");
     a.href = enlaceSesion(s);
-    a.appendChild(nuevo("span", "p-sesion-que", `${fechaCorta(s.fecha)} · ${s.nombre || "Sesión"} · ${String(s.km).replace(".", ",")} km`));
-    const deriva = s.deriva_pct != null ? ` · deriva ${String(s.deriva_pct).replace(".", ",")} %` : "";
+    a.appendChild(nuevo("span", "p-sesion-que", `${fechaCorta(s.fecha)} · ${s.nombre || "Sesión"} · ${valorCampo(s.km)} km`));
+    const deriva = s.deriva_pct != null ? ` · deriva ${valorCampo(s.deriva_pct)} %` : "";
     a.appendChild(nuevo("b", "p-sesion-cifras", `${s.pulso} ppm${deriva} · ${s.minutos} min a ese ritmo`));
     lista.appendChild(a);
   }

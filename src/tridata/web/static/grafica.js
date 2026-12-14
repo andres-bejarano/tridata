@@ -12,11 +12,13 @@
 // height); `eje` "kcal" | "pct" — with "pct" each bar measures `balance_pct` (the balance ÷ what was spent that
 // day, or the week's by week) on a % axis, and a bar without `balance_pct` is not drawn (never an invented 0).
 
-const ejeKg = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
-const kilos = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
-const enteras = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 0, useGrouping: "always" });
-const porCiento = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
-const diaMes = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short" });
+import { formatoFecha, formatoNumero, sinPunto } from "./formato.js";
+
+const ejeKg = formatoNumero({ maximumFractionDigits: 1 });
+const kilos = formatoNumero({ minimumFractionDigits: 1, maximumFractionDigits: 2 });
+const enteras = formatoNumero({ maximumFractionDigits: 0, useGrouping: "always" });
+const porCiento = formatoNumero({ maximumFractionDigits: 1 });
+const diaMes = formatoFecha({ day: "numeric", month: "short" });
 const SEPARACION_MIN = 44; // px between two X labels (R12)
 const ANCHO_POR_DEFECTO = 348; // the inner width of a chart card at 390 px
 const PASOS_KCAL = [100, 200, 250, 500, 1000, 2000, 5000];
@@ -29,7 +31,7 @@ const sumar = (iso, n) => { const d = comoFecha(iso); d.setDate(d.getDate() + n)
 const kcalTexto = (n) => (Math.round(n) < 0 ? "−" : Math.round(n) > 0 ? "+" : "") + enteras.format(Math.abs(Math.round(n)));
 const signoDe = (n) => (n < 0 ? "−" : n > 0 ? "+" : "");
 const pctTexto = (n) => `${signoDe(n)}${porCiento.format(Math.abs(n))} %`;
-const etiquetaDia = (iso) => diaMes.format(comoFecha(iso)).replace(".", "");
+const etiquetaDia = (iso) => sinPunto(diaMes.format(comoFecha(iso)));
 const f1 = (n) => n.toFixed(1);
 const mayus = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
@@ -333,7 +335,7 @@ export function marcarDia(svg, dia) {
 export const CAPAS_ZONA = [["z1", "Z1"], ["z2", "Z2"], ["z3", "Z3"], ["z4", "Z4"], ["z5", "Z5"], ["sin_pulso", "sin pulso"]];
 const UNIDAD_SEMANA = { horas: "h", km: "km", carga: "carga" };
 const PASOS_SEMANA = [0.5, 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
-const dosDecimalesSemana = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2 });
+const dosDecimalesSemana = formatoNumero({ maximumFractionDigits: 2 });
 
 // The figures of a week for `deporte`: the week's total or that sport's (unit 091).
 export const delDeporte = (s, deporte) => (deporte === "todos" ? s.total : s.deportes[deporte]) ?? {};
@@ -500,7 +502,7 @@ export function leyendaSemanas(medida = "horas", deporte = "todos", aproximado =
 // of its axis (`data-x0`, `data-x1`, `data-fin`) for the E2E.
 const TIEMPOS_EJE = [60, 120, 300, 600, 900, 1200, 1800, 3600, 7200];
 const PASOS_KM = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50];
-const km1 = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2 });
+const km1 = formatoNumero({ maximumFractionDigits: 2 });
 
 // the index of the value of `lista` (sorted, some null) nearest to `v`
 function cercano(lista, v) {

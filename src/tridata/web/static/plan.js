@@ -51,14 +51,15 @@
 // /api/plan/evento/anadir); tapping an event opens the same form to change it (/evento/cambiar) or remove it after a
 // confirm() (/evento/quitar). The server says why it does not save one (an end before the start, an empty title).
 
+import { diasCortos, diasLargos, mesesCortos, formatoNumero, valorCampo } from "./formato.js";
 import { filaVuelta } from "./fitness.js"; // unit 107: the laps painted as in Fitness
 
 const $ = (id) => document.getElementById(id);
-const enteras = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 0, useGrouping: "always" });
-const unDecimal = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const DIAS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
-const DIAS_LARGOS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
-const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"];
+const enteras = formatoNumero({ maximumFractionDigits: 0, useGrouping: "always" });
+const unDecimal = formatoNumero({ minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const DIAS = diasCortos({ mayuscula: true }); // «Dom»…«Sáb»
+const DIAS_LARGOS = diasLargos();
+const MESES = mesesCortos({ plan: true }); // «sept», as the Plan always wrote it
 const SVG = "http://www.w3.org/2000/svg";
 const CERCANAS = 5; // unit 130: the weeks of the short list, today's among them
 
@@ -621,8 +622,8 @@ function hechoCorto(h) {
 function campoKm(valor) {
   return campo("Km previstos", { type: "text", inputMode: "decimal", name: "semana-km", placeholder: "45", value: valor });
 }
-const kmCampo = (n) => (n === null || n === undefined ? "" : String(n).replace(".", ","));
-const hastaUnDecimal = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
+const kmCampo = (n) => valorCampo(n);
+const hastaUnDecimal = formatoNumero({ maximumFractionDigits: 1 });
 const kmPrevistos = (n) => `${hastaUnDecimal.format(n)} km`; // «45 km», «45,5 km»
 
 function filaSemana(s) {

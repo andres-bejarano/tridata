@@ -5,10 +5,11 @@
 // and its meals by section) and «Comida y entreno, juntos». Drawn in our own SVG with `el` of
 // `escritorio-grafica.js`; the page (`escritorio.html`) is the 140's. Read only: logging food stays in the app.
 
+import { comaConSigno, diasCortos, mesesCortos } from "./formato.js";
 import { el } from "./escritorio-grafica.js";
 
-const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+const MESES = mesesCortos(); // «sep»
+const DIAS = diasCortos(); // «dom»…«sáb»
 const PARTES = [["proteina_kcal", "n-proteina"], ["hidratos_kcal", "n-hidratos"], ["grasa_kcal", "n-grasa"],
   ["sin_macros_kcal", "n-sin-macros"]];
 const MARGEN = { izq: 52, der: 44, arriba: 34, abajo: 38 };
@@ -41,7 +42,7 @@ function texto(padre, x, y, contenido, atributos = {}) {
 
 const miles = (x) => String(Math.abs(Math.round(x))).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 const conSigno = (x) => `${x < 0 ? "−" : x > 0 ? "+" : ""}${miles(x)}`;
-const coma = (x, d = 1) => (x < 0 ? "−" : "") + Math.abs(x).toFixed(d).replace(".", ",");
+const coma = comaConSigno; // «−1,3»
 const dia = (iso) => new Date(`${iso}T12:00:00`);
 const corto = (iso) => { const f = dia(iso); return `${DIAS[f.getDay()]} ${f.getDate()}`; };
 const conMes = (iso) => { const f = dia(iso); return `${DIAS[f.getDay()]} ${f.getDate()} ${MESES[f.getMonth()]}`; };

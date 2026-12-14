@@ -1,9 +1,9 @@
 """The movement of the day (unit 157, REC-79 of `ver-dia-movil` and REC-80 of `ver-fitness`: R-460..R-469, G-88).
 
 ONE rule in ONE place: whether an outdoor bike ride of Garmin was a training or a commute (going to the gym). A ride
-outdoors (`cycling`, `road_biking`, `mountain_biking`, `gravel_cycling`) under 45 minutes (`UMBRAL_S`, Garmin's
+outdoors (`cycling`, `road_biking`, `mountain_biking`, `gravel_cycling`) under 50 minutes (`UMBRAL_S`, Garmin's
 `duration_seconds`) is a commute (`desplazamiento`): it adds to the movement of the day with the steps and counts as
-training nowhere; from 45 minutes on it is training (`entreno`). Always training, whatever they last: the trainer and
+training nowhere; from 50 minutes on it is training (`entreno`). Always training, whatever they last: the trainer and
 the virtual rides (`indoor_cycling`, `virtual_ride`) and the bike leg of a triathlon (it carries
 `parent_activity_id`). A short ride outdoors is training too, decided by the plan, on a day the plan in course has a
 session of bike or a race (supposition approved by Andrés with the plans, question 1 of `ver-dia-movil`).
@@ -29,14 +29,16 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-UMBRAL_S = 45 * 60  # R-460: under 45 minutes, a commute; from 45 on, a training
+UMBRAL_S = 50 * 60  # R-460 (plans v68, unit 161): under 50 minutes, a commute; from 50 on, a training. The same cut
+# as `calendario.sincronizar.MINIMO_BICI_S` (056) and the past days of the plan (159); not imported from there because
+# `plan/semanas.py` imports this module and `calendario.sincronizar` imports `plan` (a test keeps both equal)
 AIRE_LIBRE = ("cycling", "road_biking", "mountain_biking", "gravel_cycling")  # of `sync.CYCLING_TYPES`
 RODILLO = ("indoor_cycling", "virtual_ride")  # the rest of `sync.CYCLING_TYPES`: always training (R-464)
 BICIS = AIRE_LIBRE + RODILLO
 ENTRENO, DESPLAZAMIENTO = "entreno", "desplazamiento"
 CLASES = (ENTRENO, DESPLAZAMIENTO)
 REGLA, PLAN, ANDRES, SIEMPRE = "regla", "plan", "andres", "siempre"
-TEXTO_ORIGEN = {REGLA: "por la regla de los 45 min", PLAN: "por el plan de ese día", ANDRES: "lo decidió Andrés",
+TEXTO_ORIGEN = {REGLA: "por la regla de los 50 min", PLAN: "por el plan de ese día", ANDRES: "lo decidió Andrés",
                 SIEMPRE: "siempre es entreno"}
 CLASE_MAL = "Di si fue «entreno» o «desplazamiento»."
 NO_CORREGIBLE = "Solo se puede cambiar una salida en bici al aire libre que no sea tramo de un triatlón."

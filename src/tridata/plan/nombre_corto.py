@@ -2,7 +2,8 @@
 Hoy. Pure: no I/O, nothing saved. The long title and the blocks of the session do not change anywhere.
 
 G-92, in this order:
-- a short name already set in the session (`nombre_corto`) wins (R-494 will save the team's; here it is only read);
+- a short name already set in the session (`nombre_corto`) wins (unit 166, R-494: the one the team saved with the
+  «sí», `Planes.poner_nombre_corto`; here it is only read);
 - the sport, `hoy._deporte_sesion` (the saved one, else its title as Google Calendar reads it; None = rest day):
   rest → «Rest»; swimming → «Swim»; strength or gym → «Gym»;
 - running: the day of a race of the plan → «Race»; with series (repetitions «N×…», «rectas», «fartlek», «umbral» or
@@ -12,6 +13,9 @@ G-92, in this order:
   easy word → «Easy Bike»; else «Bike».
 The duration is the one given (`minutos`, the estimate of its blocks, the «~N′» of «Entreno de hoy · previsto»);
 without it, the one of its title («1 h 40», «65 min», «60′»). The names are English always; never empty.
+
+Unit 166: `nombre_en_hoy` is the one count of Hoy (the minutes of its blocks, the race day of its plan) shared by
+`web/hoy_semana.py` and the card `plan_nombre_corto`, so the card shows as «antes» what Hoy shows.
 """
 from __future__ import annotations
 
@@ -77,4 +81,17 @@ def nombre_corto(sesion: dict[str, Any], *, minutos: int | None = None, dia_de_c
     return "Easy Run" if duracion or _SUAVE.search(titulo) else "Run"
 
 
-__all__ = ["LARGA_BICI_MIN", "LARGA_CARRERA_MIN", "minutos_del_titulo", "nombre_corto"]
+def nombre_en_hoy(sesion: dict[str, Any], carreras: set[str] | frozenset[str] = frozenset(), *,
+                  regla: bool = False) -> str:
+    """The short name Hoy shows for `sesion` (`sesiones_garmin` / `sesion`): its minutes, the estimate of its blocks
+    (`web/plan.py::lectura`, as «Entreno de hoy · previsto»), and «Race» on a day of `carreras` (ISO days of races of
+    its plan). With `regla`, the one of the rule G-92 alone, the short name set left out (unit 166)."""
+    from ..web.plan import lectura  # here: `web/plan.py` imports the plan, and the plan imports this
+
+    leida = lectura(sesion.get("bloques") or [])
+    minutos = round(sum(t["s"] for t in leida["tira"]) / 60) if leida["tira"] else None
+    return nombre_corto({**sesion, "nombre_corto": None} if regla else sesion, minutos=minutos or None,
+                        dia_de_carrera=sesion.get("fecha") in carreras)
+
+
+__all__ = ["LARGA_BICI_MIN", "LARGA_CARRERA_MIN", "minutos_del_titulo", "nombre_corto", "nombre_en_hoy"]

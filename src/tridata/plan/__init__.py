@@ -92,6 +92,13 @@ Unit 119 (R2, R5, REC-60): a new session never takes the `orden` of a deleted on
 `plan.sesion_siguiente` kept by a trigger on every delete), so it never inherits the event of Google Calendar of the
 deleted one; the time by hand of a race is `h:mm:ss` or `mm:ss`; and `editar_carrera` changes the same race of
 Ajustes when its name or its date change (R-367..R-369).
+
+Unit 166 (R-494, R-490, C-620): a session may keep the short name the team gave it for the week of Hoy
+(`plan_sesion.nombre_corto`, NULL: the one of the rule G-92, as every session of before), written only by
+`poner_nombre_corto` (the card `plan_nombre_corto`, with its «sí»). `sesion` and `sesiones_garmin` give it, so Hoy
+reads it; it is not part of `leer`, the .md, the watch nor Google Calendar. It lives in its row: moving, changing, a
+pass of «Garmin manda» and «no hecha» keep it; deleting the session takes it away; reimporting the .md makes a new plan
+whose sessions have none.
 """
 from __future__ import annotations
 
@@ -216,6 +223,8 @@ _HORA = (("hora", "TEXT"),)
 _DEPORTE = (("deporte", "TEXT"), ("garmin_revisado", "TEXT"))
 # unit 159 (R-479): a past session the athlete marked «no hecha» (0/1, NULL: not marked) and its note
 _NO_HECHA = (("no_hecha", "INTEGER"), ("nota_no_hecha", "TEXT"))
+# unit 166 (R-494): the short name the team gave a session for the week of Hoy, NULL: the one of the rule (G-92)
+_NOMBRE_CORTO = (("nombre_corto", "TEXT"),)
 _COLUMNAS_GARMIN = {"titulo", "bloques", "fecha", "garmin_workout_id", "garmin_schedule_id", "garmin_actualizado",
                     "garmin_texto", "deporte", "garmin_revisado"}
 # unit 044: the columns of a live incident, added to an older base without them
@@ -330,6 +339,11 @@ class Planes:
         _rehacer_plan_sesion_138(self._db_path)  # unit 138: after the ALTERs, so every column goes with its row
         with self._connect() as conn:
             conn.executescript(_AL_BORRAR_SESION)
+            # unit 166: after the 138, so a rebuild that fails leaves the base exactly as it was
+            tiene = {f["name"] for f in conn.execute("PRAGMA table_info(plan_sesion)")}
+            for columna, tipo in _NOMBRE_CORTO:
+                if columna not in tiene:
+                    conn.execute(f"ALTER TABLE plan_sesion ADD COLUMN {columna} {tipo}")
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -471,6 +485,7 @@ class Planes:
             return None
         return {"id": f["id"], "plan_id": f["plan_id"], "fecha": f["fecha"], "titulo": f["titulo"],
                 "bloques": json.loads(f["bloques"]), "clave": bool(f["clave"]), "hora": f["hora"],
+                "deporte": f["deporte"], "nombre_corto": f["nombre_corto"],
                 **{columna: f[columna] for columna, _ in _RELOJ}}
 
     def sesiones_reloj(self, plan_id: int) -> list[dict[str, Any]]:
@@ -519,7 +534,7 @@ class Planes:
     def sesiones_garmin(self, plan_id: int, desde: date, hasta: date, *, fuera: bool = False) -> list[dict[str, Any]]:
         """The sessions of a plan from `desde` to `hasta`, in its order, as `plan.desde_garmin.cambios` pairs them:
         `{id, fecha, titulo, bloques, garmin_workout_id, garmin_schedule_id, garmin_actualizado, garmin_texto,
-        deporte, garmin_revisado, garmin_fecha, garmin_enviada}`. With `fuera` (unit 113), after them the sessions
+        deporte, garmin_revisado, garmin_fecha, garmin_enviada, nombre_corto}`. With `fuera` (unit 113), after them the sessions
         out of the window that have ids of Garmin, marked `fuera: True` (only paired by their ids)."""
         with self._connect() as conn:
             filas = conn.execute("SELECT * FROM plan_sesion WHERE plan_id = ? AND fecha BETWEEN ? AND ? "
@@ -532,7 +547,8 @@ class Planes:
                  "garmin_workout_id": f["garmin_workout_id"], "garmin_schedule_id": f["garmin_schedule_id"],
                  "garmin_actualizado": f["garmin_actualizado"], "garmin_texto": f["garmin_texto"],
                  "deporte": f["deporte"], "garmin_revisado": f["garmin_revisado"], "garmin_fecha": f["garmin_fecha"],
-                 "garmin_enviada": f["garmin_enviada"], **({"fuera": True} if i >= len(filas) else {})}
+                 "garmin_enviada": f["garmin_enviada"], "nombre_corto": f["nombre_corto"],
+                 **({"fuera": True} if i >= len(filas) else {})}
                 for i, f in enumerate([*filas, *otras])]
 
     def aplicar_garmin(self, plan_id: int, cambios: Cambios) -> dict[str, int]:
@@ -885,6 +901,24 @@ class Planes:
                 return False
             conn.execute("UPDATE plan_sesion SET no_hecha = 0, nota_no_hecha = NULL WHERE id = ?", (ident,))
         return True
+
+    # -- unit 166 (R-494): the short name of a session in the week of Hoy ------------------------------------------------
+
+    def poner_nombre_corto(self, ident: int, nombre: str | None, *,
+                           solo_si: tuple[int, str, str, str | None] | None = None) -> bool:
+        """The short name of that session for Hoy (None or empty: none, the rule G-92 again), in ONE `UPDATE` of its
+        row: nothing else of it changes (title, blocks, hour, sport, what went to the watch). With `solo_si`
+        (plan_id, fecha, titulo, the short name it had), only if it is still that session with that name (G-41).
+        Whether a row was written."""
+        limpio = " ".join(str(nombre).split()) if nombre else ""
+        donde = "id = ?"
+        valores: tuple[Any, ...] = (ident,)
+        if solo_si is not None:
+            donde += " AND plan_id = ? AND fecha = ? AND titulo = ? AND nombre_corto IS ?"
+            valores += tuple(solo_si)
+        with self._connect() as conn:
+            return conn.execute(f"UPDATE plan_sesion SET nombre_corto = ? WHERE {donde}",  # noqa: S608
+                                (limpio or None, *valores)).rowcount > 0
 
     def quitar_sesion_pasada(self, ident: int, hoy: date, *,
                              solo_si: tuple[int, str, str] | None = None) -> dict[str, int | None]:

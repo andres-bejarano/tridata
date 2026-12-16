@@ -28,6 +28,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from ..calendario.sincronizar import duracion
+from ..movimiento import de_entreno
 from ..plan import Planes
 from ..storage import DataStore
 from .peso import RegistroPeso
@@ -136,10 +137,11 @@ def del_dia(apuntes: Iterable[dict], kg: float | None, horas: float, *, es_hoy: 
 # -- the hours of training (R-275) -----------------------------------------------------------------------------------
 
 def horas_por_dia(store: DataStore | None, planes: Planes | None, desde: date, hasta: date) -> dict[date, float]:
-    """The hours of training of each day from `desde` to `hasta`: the larger of Garmin's and the plan's."""
+    """The hours of training of each day from `desde` to `hasta`: the larger of Garmin's and the plan's. Unit 164
+    (G-88): Garmin's without the commutes by bike, which are movement of the day, not training."""
     garmin: dict[date, float] = {}
     if store is not None:
-        for a in store.activities_between(desde, hasta):
+        for a in de_entreno(store, store.activities_between(desde, hasta), planes=planes):
             dia = date.fromisoformat(str(a.get("activity_date"))[:10])
             garmin[dia] = garmin.get(dia, 0.0) + float(a.get("duration_seconds") or 0) / 3600
     leidos: dict[int, dict[str, float]] = {}  # the plan's hours by day, each plan read once

@@ -233,7 +233,11 @@ def _explicacion_completa(gasto: Mapping[str, Any], basal: Any, entreno: str | N
     partes = [f"basal {d['basal_kcal']:g} kcal{de_basal}",
               f"{pasos} × {_texto_numero(d['kcal_por_paso'])} kcal/paso"]
     for h in d["entreno_hecho"]:
-        partes.append(f"{h['nombre']} {h['kcal']:g} kcal (hecho, Garmin)")
+        if h.get("clase") == "desplazamiento":  # unit 164 (R-462): a commute is movement of the day, not training
+            partes.append(f"movimiento del día: bici {round(float(h.get('minutos') or 0))} min {h['kcal']:g} kcal "
+                          "(desplazamiento, Garmin)")
+        else:
+            partes.append(f"{h['nombre']} {h['kcal']:g} kcal (hecho, Garmin)")
     # unit 047: one part per planned training (a breakdown from before has only `previsto`)
     previstos = d.get("previstos", [d["previsto"]] if d["previsto"] else [])
     for p in previstos:

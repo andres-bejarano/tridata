@@ -95,7 +95,9 @@ def _rehacer(parametros: dict, valores: dict, ctx: Contexto, peticion: Peticion)
 
 
 def _aplicar(parametros: dict, ctx: Contexto) -> str:
-    ClasesBici(ctx.store.db_path).guardar(parametros["actividad_id"], parametros["clase"], datetime.now())
+    # unit 164 (R-463): the day comes from the clock of the context, the hour from the system's
+    ahora = datetime.combine(ctx.hoy(), datetime.now().time())
+    ClasesBici(ctx.store.db_path).guardar(parametros["actividad_id"], parametros["clase"], ahora)
     return f"la bici del {corta(fecha_de(parametros['dia']))} queda como {parametros['clase']}"
 
 

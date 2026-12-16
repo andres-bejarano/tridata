@@ -167,8 +167,8 @@ class Base:
                            "semanas": [], "nutricion": [], "incidencias": [], "notas": [], "sesiones": sesiones},
                           AHORA)
 
-    def actividad(self, ident: str, dia: date, minutos: float) -> None:
-        self.store.save_activities([Activity(activity_id=ident, activity_date=dia, activity_type="road_biking",
+    def actividad(self, ident: str, dia: date, minutos: float, tipo: str = "road_biking") -> None:
+        self.store.save_activities([Activity(activity_id=ident, activity_date=dia, activity_type=tipo,
                                              name="Bici inventada", duration_seconds=minutos * 60)])
 
     def comer(self, dia: date, kcal: float, p: float | None, h: float | None, g: float | None) -> None:
@@ -197,7 +197,7 @@ def test_la_mayor_de_garmin_y_el_plan(tmp_path):  # R3
     b.actividad("b1", HOY, 90)
     b.actividad("b2", HOY, 60)  # 2 h 30 done: more than the 2 h of the plan
     assert horas_de_entreno(b.store, b.planes, HOY) == 2.5
-    b.actividad("b3", AYER, 30)
+    b.actividad("b3", AYER, 30, "indoor_cycling")  # unit 164: a trainer (a short ride outdoors is a commute)
     assert horas_de_entreno(b.store, b.planes, AYER) == 0.5
 
 

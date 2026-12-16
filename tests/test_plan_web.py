@@ -498,3 +498,22 @@ def test_la_hora_sale_en_el_md_que_se_baja(web):  # R5 · R-220
     r = web.cliente.get(f"/api/plan/{medio}.md")
     assert r.status_code == 200, r.text
     assert "### 2026-10-23 · 19:30 · Rodaje" in r.text and "### 2026-10-24 · Tirada" in r.text
+
+
+def test_el_fichero_de_una_natacion_no_se_baja_y_trae_sus_bloques(web):  # unit 173 · R11 (R-159, C-688)
+    from test_plan import plan_de_prueba
+
+    bloques = ["300 m calentamiento", "8×100 m crol (20\" rec)", "300 m vuelta a la calma"]
+    sesiones = [{"apartado": 1, "fecha": "2026-10-22", "titulo": "Natación 8×100", "bloques": bloques, "clave": False},
+                {"apartado": 1, "fecha": "2026-10-23", "titulo": "Series 4×1000",
+                 "bloques": ["20' a 5:30", "4×1000 a 4:00 (2' rec)", "20' a 5:30"], "clave": False}]
+    planes = Planes(web.db)
+    plan_id = planes.crear(plan_de_prueba(sesiones=sesiones), AHORA)
+    ids = {s["titulo"]: s["id"] for s in planes.sesiones_reloj(plan_id)}
+    r = web.cliente.get(f"/api/plan/sesion/{ids['Natación 8×100']}.fit")
+    assert r.status_code == 422
+    error = r.json()["error"]
+    assert "el fichero solo se puede bajar de sesiones de carrera a pie" in error.lower()
+    assert "natación" in error and "8×100 m crol (20\" rec)" in error
+    r = web.cliente.get(f"/api/plan/sesion/{ids['Series 4×1000']}.fit")  # the run's file: as before
+    assert r.status_code == 200 and r.content[8:12] == b".FIT"

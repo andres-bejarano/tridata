@@ -144,7 +144,7 @@ def test_el_deporte_guardado_gana_al_titulo():  # the column `deporte`, else the
     ("Bici rara", ["15' suave", "4×8' a 95 rpm", "10' suave"], "«4×8' a 95 rpm»"),
     ("Bici rara", ["15' suave", "20 km a 30 km/h", "10' suave"], "«20 km a 30 km/h»"),
     ("Bici rara", ["15' suave", "4×8' fuerte en subida", "10' suave"], "«4×8' fuerte en subida»"),
-    ("Natación 2000", ["10×100 m (20\" rec)"], "Aún no sé mandar al reloj sesiones de natación"),
+    ("Natación 2000", ["2000 m continuos"], "un rodaje a ritmo constante no se manda al reloj"),  # unit 173: swim intervals do go
     ("Gimnasio", ["40' fuerza"], "Las sesiones de gimnasio no van al reloj"),
     ("Rodaje", ["40' bici"], "«40' bici»"),  # a run with «bici» in a block is read as a run (R10)
 ], ids=["rodaje", "rodaje-3", "rodaje-z2", "rodaje-w", "z-potencia", "ftp", "zona-potencia", "ftp-del",

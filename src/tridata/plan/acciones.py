@@ -87,7 +87,9 @@ from ..nutricion.asistente import Accion, Contexto, NoValida, Peticion, TarjetaM
 from ..nutricion.recetas import normalizar
 from . import ABIERTA, NO_HECHA_SOLO_PASADO, con_hora, eventos, hora_de, orden_nuevo_de_sesion, texto_sesion, titulo_incidencia
 from .estrategia_reloj import COMO, EstrategiaMal, pasos
-from .reloj import GarminNoLlega, NoTraducible, a_garmin, deporte, lineas, mandar, quitar, sin_fichero, zonas_bici
+from .reloj import (
+    PISCINA_M, GarminNoLlega, NoTraducible, a_garmin, deporte, lineas, mandar, quitar, sin_fichero, zonas_bici,
+)
 
 SIN_PLAN = "No tienes ningún plan de entrenamiento: impórtalo en Fitness › Plan"
 YA_PASO = "Ese día ya pasó: lo hecho lo trae Garmin"
@@ -428,6 +430,15 @@ def _zonas(ctx: Any) -> Any:
     return zonas_bici(getattr(ctx.planes, "_db_path", None))
 
 
+def _piscina(ctx: Any, sesion: dict) -> int:
+    """Unit 173 (R-533): the pool length of Ajustes in force on the day of a swimming session (not today's); 25 for any
+    other session or without Ajustes."""
+    ajustes = getattr(ctx, "ajustes", None)
+    if ajustes is None or deporte(sesion) != "natacion":
+        return PISCINA_M
+    return int(ajustes.vigentes(fecha_de(sesion["fecha"])).piscina_m)
+
+
 def _sabe_guiarla(parametros: dict, ctx: Contexto) -> bool:
     """Whether the watch can follow the session added (unit 114, R2): `a_garmin` translates it (a run or, unit 172, a
     bike with intervals). Never talks to Garmin."""
@@ -582,9 +593,9 @@ def _aplicar_garmin(parametros: dict, ctx: Contexto) -> str:
     try:
         workout_id, schedule_id = mandar(sesion, planes.garmin,
                                          al_quitar=lambda: planes.marcar_garmin(sesion["id"], None, None),
-                                         zonas=_zonas(ctx))
+                                         zonas=_zonas(ctx), piscina_m=_piscina(ctx, sesion))
     except (GarminNoLlega, NoTraducible) as exc:
-        motivo = sin_fichero(sesion)  # unit 172 (R7): the file is only for a run
+        motivo = sin_fichero(sesion)  # unit 172 (R7), unit 173 (R11): the file is only for a run
         if motivo is not None:
             raise NoValida(f"No ha llegado a tu Garmin: {exc}. {motivo}") from None
         raise NoValida(f"No ha llegado a tu Garmin: {exc}. Puedes bajarla como fichero e importarla a mano: "
@@ -1421,11 +1432,16 @@ ACCIONES = [
            f"{_PLAN}.", _proponer_fase("quitar"), _rehacer_fase("quitar"), _aplicar_fase("quitar")),
     Accion("mandar_a_garmin", "mandar a su reloj Garmin una sesión de un plan, de hoy o de un día que aún no ha "
            "llegado, para que el reloj le guíe bloque a bloque (si la cambias, primero la cambias en el plan). Se "
-           "mandan carrera a pie (por tiempo o distancia, con su ritmo o sin ritmo) y bici con intervalos por "
+           "mandan carrera a pie (por tiempo o distancia, con su ritmo o sin ritmo); bici con intervalos por "
            "tiempo, cada intervalo con sus vatios (un valor o un rango en W) o su pulso (un rango en ppm, o su zona "
-           "de pulso de bici) y la recuperación entre paréntesis. No se mandan: un rodaje de bici a ritmo constante "
-           "(un solo bloque o sin objetivo), la potencia en zonas o en porcentaje del FTP (pide los vatios), la bici "
-           f"por distancia, la natación ni el gimnasio. dia: el día de la sesión; {_OBJETO}; {_PLAN}.",
+           "de pulso de bici) y la recuperación entre paréntesis; y natación por series en metros, cada serie con su "
+           "estilo (crol o libre, espalda, braza, mariposa; sin decirlo, libre elección) y su descanso por tiempo "
+           "entre paréntesis con «rec», en segundos o minutos (sin descanso dicho, el reloj espera al botón), en la "
+           "piscina de sus Ajustes. No se mandan: un rodaje de bici o de natación a ritmo constante (un solo bloque o "
+           "sin series), la potencia en zonas o en porcentaje del FTP (pide los vatios), la bici por distancia, el "
+           "ritmo por cada cien metros en natación, el descanso por distancia, las series compuestas o con estilos "
+           "alternos, ni el "
+           f"gimnasio. dia: el día de la sesión; {_OBJETO}; {_PLAN}.",
            _proponer_garmin, _rehacer_garmin, _aplicar_garmin),
     Accion("estrategia_al_reloj", "mandar a su reloj Garmin la estrategia por tramos guardada en una carrera de un plan, "
            "como un entreno con un paso por tramo, guardado en el plan el día de la carrera (si ya la mandó, la "

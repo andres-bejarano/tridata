@@ -58,6 +58,12 @@ def _filas(p):
     return p.locator("#hoy-semana-plan .dia-semana-plan")
 
 
+def _abrir_semana(p) -> None:
+    """Unit 168 (R-489): the week is folded in one line; it is opened before looking at its days."""
+    p.locator("#hoy-semana-plan-linea").click()
+    expect(p.locator("#hoy-semana-plan-linea")).to_have_attribute("aria-expanded", "true")
+
+
 # -- R1, R7 · C-612, C-617: the card under «Entreno de hoy», today marked, ✓ and struck through ----------------------
 
 @TEMAS
@@ -66,7 +72,8 @@ def test_semana_del_plan_en_hoy(servidor, abrir, capturar, tema):  # R1 (portant
     p = _abrir_hoy(abrir, servidor, tema=tema)
     tarjeta = p.locator("#hoy-semana-plan")
     expect(tarjeta).to_be_visible()
-    expect(tarjeta.locator("h2")).to_have_text("Semana del plan")
+    expect(tarjeta.locator("h2")).to_contain_text("Semana")  # unit 168: «Semana 19–25 oct · 1 de 7 hechas», folded
+    _abrir_semana(p)
     # unit 167 (S-147): under «Esta semana» now (it was under «Entreno de hoy»)
     semana = p.locator("#hoy-semana").bounding_box()
     assert semana["y"] < tarjeta.bounding_box()["y"]  # under «Esta semana»…
@@ -81,10 +88,10 @@ def test_semana_del_plan_en_hoy(servidor, abrir, capturar, tema):  # R1 (portant
             expect(filas.nth(i).locator(".sesion-semana-plan").nth(j)).to_contain_text(n)
     expect(p.locator("#hoy-semana-plan .dia-semana-plan.hoy")).to_have_count(1)  # only today
     expect(filas.nth(2)).to_have_class(__import__("re").compile(r"\bhoy\b"))
-    expect(filas.nth(2)).to_have_attribute("aria-current", "date")
+    expect(filas.nth(2).locator(".ir-dia")).to_have_attribute("aria-current", "date")  # unit 168: the link of the day
     # R7: Monday done (✓), Tuesday not done (struck through); today and after without a mark
     expect(filas.nth(0).locator(".sesion-semana-plan.hecha")).to_contain_text("Easy Run ✓")
-    tachada = filas.nth(1).locator("s.sesion-semana-plan.no_hecha")
+    tachada = filas.nth(1).locator(".sesion-semana-plan.no_hecha s")  # unit 168: the name struck, «no hecha» read
     expect(tachada).to_have_text("Easy Bike")
     assert "line-through" in tachada.evaluate("e => getComputedStyle(e).textDecorationLine")
     expect(p.locator("#hoy-semana-plan .hecha, #hoy-semana-plan .no_hecha")).to_have_count(2)
@@ -95,10 +102,11 @@ def test_semana_del_plan_en_hoy(servidor, abrir, capturar, tema):  # R1 (portant
     capturar(p, f"160-hoy-completa-{tema}", completa=True)
 
 
-def test_sin_plan_no_hay_tarjeta(servidor, abrir):  # R2 · C-618
+def test_sin_plan_la_tarjeta_sale_sin_entrenos(servidor, abrir):  # R2 · C-618, modified by unit 168 (R8)
     servidor.dia_de_prueba()
     p = _abrir_hoy(abrir, servidor)
-    expect(p.locator("#hoy-semana-plan")).to_be_hidden()
+    expect(p.locator("#hoy-semana-plan")).to_be_visible()  # unit 168: never hidden
+    expect(p.locator("#hoy-semana-plan-linea")).to_have_text("Semana 19–25 oct · sin entrenos")
     expect(p.locator("#hoy-entreno")).to_be_visible()
     expect(p.locator("#hoy-semana .fila-deporte")).to_have_count(4)  # «Esta semana» as before
 
@@ -109,6 +117,7 @@ def test_sin_plan_no_hay_tarjeta(servidor, abrir):  # R2 · C-618
 def test_tocar_un_dia_abre_ese_dia_en_el_plan(servidor, abrir, capturar, tema):  # R8 · C-619
     _plan(servidor)
     p = _abrir_hoy(abrir, servidor, tema=tema)
+    _abrir_semana(p)
     p.locator('#hoy-semana-plan .dia-semana-plan[data-fecha="2026-10-21"]').click()
     expect(p.locator("#plan-semana")).to_be_visible()
     expect(p).to_have_url(f"{servidor.url}/#fitness/plan")
@@ -119,6 +128,7 @@ def test_tocar_un_dia_abre_ese_dia_en_el_plan(servidor, abrir, capturar, tema): 
     expect(p.locator("#plan-semana .titulo-semana")).to_contain_text("Semana 1")
     capturar(p, f"160-plan-dia-{tema}")
     p.locator("nav.pestanas .pestana", has_text="Hoy").click()  # and again from Hoy, another day
+    _abrir_semana(p)
     p.locator('#hoy-semana-plan .dia-semana-plan[data-fecha="2026-10-24"]').click()
     expect(p.locator('#plan-semana .dia-plan[data-fecha="2026-10-24"]')).to_be_in_viewport()
     expect(p.locator('#plan-semana .dia-plan[data-fecha="2026-10-24"]')).to_contain_text("Tirada 1 h 40")
@@ -191,6 +201,7 @@ def test_ancho_y_contraste(servidor, abrir, capturar, tema):  # R12
     _plan(servidor, [*C612, (dia(1), "Natación técnica", []), (dia(1), "Gimnasio: core", []),
                      (dia(0), "Bici larga 2 h 30", [])])
     p = _abrir_hoy(abrir, servidor, tema=tema)
+    _abrir_semana(p)
     martes = _filas(p).nth(1)
     expect(martes.locator(".sesion-semana-plan")).to_have_count(3)  # three sessions, the first struck through
     _sin_scroll(p, f"hoy-semana-tres-{tema}")

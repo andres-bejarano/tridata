@@ -824,9 +824,12 @@ function bloques(s, lect) {
     ...partes.map((p) => el("li", {}, p.grupo ? el("strong", { textContent: p.texto }) : p.texto)));
 }
 
-// unit 159 (R-478, R-479): «✓ hecha» / «✗ no hecha[ · nota]» of a session of a day that is over (or today, done)
+// unit 159 (R-478, R-479): «✓ hecha» / «✗ no hecha[ · nota]» of a session of a day that is over (or today, done).
+// Unit 168 (S-146): «✓ cambiada», done but moved or changed in the plan after it was put there (not the «⚠ Cambiada
+// tras mandarla a tu Garmin» of the watch, R-205, which is `garmin-cambiada`)
 function chipSesion(s) {
   if (s.estado === "hecha") return el("span", { className: "estado-dia hecho chip-sesion", textContent: "✓ hecha" });
+  if (s.estado === "cambiada") return el("span", { className: "estado-dia hecho cambiada-plan chip-sesion", textContent: "✓ cambiada" });
   if (s.estado !== "no_hecha") return null;
   return el("span", { className: "estado-dia no_hecho chip-sesion", textContent: `✗ no hecha${s.nota ? ` · ${s.nota}` : ""}` });
 }
@@ -846,7 +849,7 @@ function filaDia(d) {
   const debajo = el("div", { className: "debajo-dia" }); // the forms, the width of the card
   const items = [];
   // unit 159: the chips of each session take the place of the one of the day when they say something
-  const porSesion = d.sesiones.some((s) => s.estado === "hecha" || s.estado === "no_hecha");
+  const porSesion = d.sesiones.some((s) => ["hecha", "cambiada", "no_hecha"].includes(s.estado)); // unit 168: cambiada
   const estado = d.sesiones.length && !d.actividades.length && !porSesion
     ? { no_hecho: "✗ no hecho", hoy: "hoy: aún nada en Garmin" }[d.estado] : null;
   const chipEstado = estado ? el("span", { className: `estado-dia ${d.estado}`, textContent: estado }) : null;

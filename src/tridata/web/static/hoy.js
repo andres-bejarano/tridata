@@ -48,10 +48,19 @@
 // that day in Fitness › Plan. The weight in one line inside «Cómo llegas», taking to Balance; the race folded at the
 // end («Próxima carrera · en 23 días»). The macros, a row each: name · bar · «95 de 112–140 g», the bar up to 1,25 ×
 // the top of the objective (fat: 1,5 × its minimum) with the band of the objective (fat: a mark on its minimum).
+// Unit 168 (REC-84, REC-86; R-489, R-493, R-506..R-508, G-94): the week alive. Folded in one line («Semana 14–20 dic ·
+// 3 de 5 hechas», «· 2 fuera del plan» without anything planned, «· sin entrenos» without anything) that opens and
+// closes in place (closed on every load of the page, on this week). Open, ‹ › to the week before and after (only those:
+// GET /api/hoy/semana?lunes=, the last request wins, the old days are cleared while it loads and a failure is said in
+// one line) and each day with its sessions in four states — done «✓», changed «↻», not done struck through and «fuera
+// del plan» —, each with its words for the screen reader; the states are the server's (those of Fitness › Plan). The
+// day (its letter, its number, the room of the row) and a session without a training done take to that day in
+// Fitness › Plan; a training done (a session done or changed, or one out of the plan) to its detail in Fitness:
+// «Tus semanas» with that week and that activity open (`#fitness/semanas/LUNES/ID`), strength to its session (162).
 
 import { formatoFecha, formatoNumero } from "./formato.js";
 import { lineaZapatilla, preguntaZapatilla } from "./fitness.js";
-import { abrirFuerza } from "./fuerza.js"; // unit 162 (R1): the row «Fuerza» and the gym foreseen open its session
+import { abrirFuerza, rutaFuerza } from "./fuerza.js"; // unit 162 (R1): the row «Fuerza» and the gym foreseen open its session
 
 const $ = (id) => document.getElementById(id);
 const enteras = formatoNumero({ maximumFractionDigits: 0, useGrouping: "always" });
@@ -73,11 +82,25 @@ let motivos = {}; // the routine's words for each failure of the button (from /a
 let enMarcha = false;
 let peticion = 0; // drops a late answer
 let fechaHoy = null; // unit 162: the day painted, for the session of strength
+let semanaAbierta = false; // unit 168: the week alive open (closed on every load of the page)
+let lunesActual = null; // unit 168: the Monday of this week (from /api/hoy)
+let desplazamiento = 0; // unit 168: the week on screen, −1 · 0 · +1 from this one
+let peticionSemana = 0; // unit 168: drops a late answer of another week
+let toquesSemana = 0; // unit 168: taps on the week (open, close, ‹ ›): a late /api/hoy does not undo them
 
 export function iniciarHoy(opciones) {
   ({ api, alActualizarDia } = opciones);
   $("hoy-actualizar").addEventListener("click", actualizarGarmin);
   $("hoy-entreno-resumen").addEventListener("click", alternarEntreno); // unit 167: it unfolds, it does not navigate
+  $("hoy-semana-plan-linea").addEventListener("click", alternarSemanaViva); // unit 168: it unfolds in place
+  $("hoy-semana-plan-anterior").addEventListener("click", () => irASemana(-1));
+  $("hoy-semana-plan-siguiente").addEventListener("click", () => irASemana(1));
+  $("hoy-semana-plan-dias").addEventListener("click", (evento) => { // unit 162: strength opens its own session
+    const fuerza = evento.target.closest("a[data-fuerza]");
+    if (!fuerza) return;
+    evento.preventDefault();
+    abrirFuerza(fuerza.dataset.fecha, fuerza.dataset.fuerza);
+  });
   const macros = $("hoy-macros"); // unit 099: it opens its weeks, it does not navigate
   macros.addEventListener("click", alternarSemanas);
   macros.addEventListener("keydown", (evento) => {
@@ -94,8 +117,11 @@ export function iniciarHoy(opciones) {
 
 export async function cargarHoy() {
   const mia = ++peticion;
+  if (lunesActual) abrirSemanaViva(false); // unit 168 (R-489): closed every time Hoy loads, before any tap
+  const toques = toquesSemana;
   const { ok, datos } = await api("/api/hoy");
   if (mia !== peticion) return;
+  if (toques !== toquesSemana) datos.semana_plan = undefined; // unit 168: the week as the athlete left it
   if (!ok) {
     $("hoy-comida-detalle").textContent = datos.error ?? "No he podido cargar el día.";
     return;
@@ -110,7 +136,7 @@ function pintarHoy(h) {
   if (h.macros) pintarMacros(h.macros, h.grasa_objetivo_g);
   pintarAyer(h.ayer ?? null);
   pintarEntreno(h.entreno_hecho ?? h.entreno, h.entreno_previsto ?? []);
-  pintarSemanaPlan(h.semana_plan ?? null);
+  if (h.semana_plan !== undefined) pintarSemanaPlan(h.semana_plan);
   pintarMovimiento(h.movimiento ?? null);
   pintarComoLlegas(h.como_llegas);
   pintarSemana(h.semana);
@@ -593,33 +619,129 @@ function pintarPeso(p) {
   pintarLinea("hoy-peso-texto", `${decimal.format(p.kg)} kg`, p.texto ?? `último, ${dia}`);
 }
 
-// -- unit 160: «Semana del plan» -----------------------------------------------------------------------------------
+// -- unit 160: «Semana del plan»; unit 168: the week alive ----------------------------------------------------------
 
-function sesionSemana(s) {
-  const nodoSesion = nodo(s.estado === "no_hecha" ? "s" : "span", `sesion-semana-plan${s.estado ? ` ${s.estado}` : ""}`, s.nombre);
-  if (s.estado === "hecha") nodoSesion.append(" ", nodo("span", "marca", "✓"));
-  if (s.estado) nodoSesion.title = s.estado === "hecha" ? "hecha" : "no hecha";
-  return nodoSesion;
+const ESTADOS_SEMANA = { hecha: ["✓", "hecha"], cambiada: ["↻", "cambiada"], no_hecha: [null, "no hecha"] };
+const sumarDias = (iso, n) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+
+// «Easy Run ✓», «Series ↻», «Easy Bike» struck through or «Easy Run» (no mark), each with its words for the reader;
+// done or changed, a link to its detail in Fitness (strength: its session)
+function sesionSemana(s, dia, lunes) {
+  const marca = ESTADOS_SEMANA[s.estado];
+  const hecho = (s.estado === "hecha" || s.estado === "cambiada") && s.actividad;
+  const caja = nodo(hecho ? "a" : "span", `sesion-semana-plan${s.estado ? ` ${s.estado}` : ""}`);
+  if (s.estado === "no_hecha") caja.append(nodo("s", "", s.nombre));
+  else caja.append(s.nombre);
+  if (marca?.[0]) caja.append(" ", nodo("span", "marca", marca[0]));
+  if (marca) caja.append(nodo("span", "solo-lector", ` ${marca[1]}`));
+  if (hecho) enlazarEntreno(caja, s.actividad.id, s.actividad.deporte, dia, lunes);
+  return caja;
 }
 
-function pintarSemanaPlan(semana) {
-  const tarjeta = $("hoy-semana-plan");
-  tarjeta.hidden = !semana;
-  if (!semana) { $("hoy-semana-plan-dias").replaceChildren(); return; }
+// «Carrera 40′ · fuera del plan», a link to its detail in Fitness
+function fueraSemana(a, dia, lunes) {
+  const caja = nodo("a", "sesion-semana-plan fuera", a.texto);
+  caja.append(nodo("span", "etiqueta-fuera", " · fuera del plan"));
+  enlazarEntreno(caja, a.actividad_id, a.deporte, dia, lunes);
+  return caja;
+}
+
+function enlazarEntreno(enlace, id, deporte, dia, lunes) {
+  if (deporte === "fuerza") {
+    enlace.href = rutaFuerza(dia, id);
+    Object.assign(enlace.dataset, { fuerza: id, fecha: dia });
+  } else enlace.href = `#fitness/semanas/${lunes}/${encodeURIComponent(id)}`;
+}
+
+// «Semana 14–20 dic» · «3 de 5 hechas» (or «2 fuera del plan», «sin entrenos»), in pieces: a long text is cut by the
+// word «Semana», never the dates nor «N de M»
+function lineaSemana(semana) {
+  const cuenta = semana.planeadas ? `${semana.hechas} de ${semana.planeadas} hechas`
+    : semana.fuera ? `${semana.fuera} fuera del plan` : "sin entrenos";
+  const linea = $("hoy-semana-plan-linea");
+  linea.querySelector(".fechas-semana").textContent = ` ${semana.titulo}`;
+  linea.querySelector(".cuenta-semana").textContent = ` · ${cuenta}`;
+}
+
+function pintarFlechas() {
+  const anterior = $("hoy-semana-plan-anterior"), siguiente = $("hoy-semana-plan-siguiente");
+  anterior.hidden = siguiente.hidden = !semanaAbierta;
+  anterior.disabled = desplazamiento <= -1;
+  siguiente.disabled = desplazamiento >= 1;
+}
+
+function pintarDiasSemana(semana) {
   $("hoy-semana-plan-dias").replaceChildren(...semana.dias.map((d) => {
-    const enlace = nodo("a", `dia-semana-plan${d.hoy ? " hoy" : ""}${d.pasado ? " pasado" : ""}`);
-    enlace.href = `#fitness/plan/${d.fecha}`;
-    enlace.dataset.fecha = d.fecha;
-    if (d.hoy) enlace.setAttribute("aria-current", "date");
+    const fila = nodo("li", `dia-semana-plan${d.hoy ? " hoy" : ""}${d.pasado ? " pasado" : ""}`);
+    fila.dataset.fecha = d.fecha;
+    const ir = nodo("a", "ir-dia"); // the whole row (letter, number, its room) takes to the day in Fitness › Plan
+    ir.href = `#fitness/plan/${d.fecha}`;
+    if (d.hoy) ir.setAttribute("aria-current", "date");
+    ir.append(nodo("span", "letra-dia", d.letra), nodo("span", "numero-dia", String(Number(d.fecha.slice(8)))));
     const sesiones = nodo("span", "sesiones-semana-plan");
-    sesiones.append(...(d.sesiones.length ? d.sesiones.map(sesionSemana) : [nodo("span", "sesion-semana-plan vacia", "—")]));
+    const piezas = [...d.sesiones.map((s) => sesionSemana(s, d.fecha, semana.lunes)),
+      ...d.fuera_del_plan.map((a) => fueraSemana(a, d.fecha, semana.lunes))];
+    sesiones.append(...(piezas.length ? piezas : [nodo("span", "sesion-semana-plan vacia", "—")]));
     const chev = nodo("span", "chev", "›");
     chev.setAttribute("aria-hidden", "true");
-    enlace.append(nodo("span", "letra-dia", d.letra), nodo("span", "numero-dia", String(Number(d.fecha.slice(8)))), sesiones, chev);
-    const fila = nodo("li");
-    fila.append(enlace);
+    fila.append(ir, sesiones, chev);
     return fila;
   }));
+}
+
+function pintarSemanaViva(semana) {
+  lineaSemana(semana);
+  $("hoy-semana-plan-aviso").hidden = true;
+  $("hoy-semana-plan-dias").removeAttribute("aria-busy");
+  pintarDiasSemana(semana);
+  pintarFlechas();
+}
+
+// from /api/hoy: this week, closed (every time Hoy loads, R-489)
+function pintarSemanaPlan(semana) {
+  $("hoy-semana-plan").hidden = !semana;
+  if (!semana) { $("hoy-semana-plan-dias").replaceChildren(); return; }
+  lunesActual = semana.lunes;
+  desplazamiento = 0;
+  peticionSemana++;
+  abrirSemanaViva(false);
+  pintarSemanaViva(semana);
+}
+
+function alternarSemanaViva() {
+  toquesSemana++;
+  abrirSemanaViva(!semanaAbierta);
+}
+
+function abrirSemanaViva(abierta) {
+  semanaAbierta = abierta;
+  $("hoy-semana-plan-linea").setAttribute("aria-expanded", String(semanaAbierta));
+  $("hoy-semana-plan-cuerpo").hidden = !semanaAbierta;
+  $("hoy-semana-plan").classList.toggle("abierta", semanaAbierta);
+  pintarFlechas();
+}
+
+// ‹ or ›: only the week before and the one after; the last request wins
+async function irASemana(paso) {
+  const otro = desplazamiento + paso;
+  if (!lunesActual || otro < -1 || otro > 1) return;
+  toquesSemana++;
+  desplazamiento = otro;
+  pintarFlechas();
+  const mia = ++peticionSemana;
+  const lunes = sumarDias(lunesActual, 7 * otro);
+  $("hoy-semana-plan-aviso").hidden = true;
+  $("hoy-semana-plan-dias").replaceChildren(); // the old days never mix with the new ones
+  $("hoy-semana-plan-dias").setAttribute("aria-busy", "true");
+  const { ok, datos } = await api(`/api/hoy/semana?lunes=${encodeURIComponent(lunes)}`);
+  if (mia !== peticionSemana) return;
+  if (!ok) {
+    $("hoy-semana-plan-dias").removeAttribute("aria-busy");
+    $("hoy-semana-plan-aviso").textContent = "No he podido cargar esa semana.";
+    $("hoy-semana-plan-aviso").hidden = false;
+    return;
+  }
+  pintarSemanaViva(datos);
 }
 
 // The routine's words for the failure (R-101); «already running» and the rest say what the server says.

@@ -214,8 +214,33 @@ export function iniciarFitness(opciones) {
 const enTusSemanas = () => location.hash.startsWith("#fitness/semanas");
 const enTuForma = () => location.hash.startsWith("#fitness/forma");
 
+// Unit 168 (R-508): `#fitness/semanas/AAAA-MM-DD/ID`, from the week alive of Hoy: «Tus semanas» with that week chosen
+// and that activity unfolded (the sport in «todos» so it is in the list); «‹» leaves in Fitness
+const RUTA_ACTIVIDAD = /^#fitness\/semanas\/(\d{4}-\d{2}-\d{2})\/([^/]+)$/;
+let rutaAbierta = null; // the address already opened (a repaint does not open it again)
+
+async function abrirDesdeRuta() {
+  const m = RUTA_ACTIVIDAD.exec(location.hash);
+  if (!m) { rutaAbierta = null; return; }
+  if (rutaAbierta === location.hash) return;
+  rutaAbierta = location.hash;
+  const [, lunes, id] = m;
+  if (deporte !== "todos") {
+    deporte = "todos";
+    for (const b of $("fitness-deporte").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.deporte === "todos"));
+  }
+  desdeFitness = false;
+  semanaElegida = lunes;
+  pintarSemanas(semanasVistas);
+  await cargarSemana();
+  if (semanaElegida !== lunes || rutaAbierta !== `#fitness/semanas/${lunes}/${id}`) return;
+  const actividad = decodeURIComponent(id);
+  if (sesionAbierta !== actividad) await alternarSesion(actividad);
+}
+
 function pintarVista() {
   const caja = $("fitness-forma");
+  abrirDesdeRuta(); // unit 168
   if (enFuerza()) { // unit 162 (R1): the session of strength, a screen of its own like Tu forma
     caja.dataset.vista = "fuerza";
     cargarFuerza();

@@ -47,6 +47,8 @@ def test_sw_en_la_raiz_sin_cache_y_solo_el_cascaron(cliente):  # R7
                           "/static/plan.js",  # unit 040: Fitness › Plan
                           "/static/suplementacion.js",  # unit 082: the block «Suplementación» of Nutrición › Día
                           "/static/formato.js",  # unit 153: dates and numbers in their language, in one place
+                          # unit 162: the session of strength in Fitness and its progression chart
+                          "/static/fuerza.js", "/static/fuerza-grafica.js",
                           # unit 120 (R2): the letters of the app, so it opens with them without network
                           "/static/fuentes/barlow-condensed-latin-600-normal.woff2",
                           "/static/fuentes/barlow-condensed-latin-700-normal.woff2",

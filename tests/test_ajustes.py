@@ -383,3 +383,29 @@ def test_historial_fc_de_lee_sin_crear_nada(tmp_path):  # the MCP and export-pmc
     db = tmp_path / "data.sqlite3"
     Ajustes(db).cambiar(PULSO_A, desde=DESDE_SIEMPRE)
     assert historial_fc_de(db).limites(HOY) == (180, 55)
+
+
+# -- unit 173 (R4, R5 · R-533, C-695, C-696): the pool length, 25 m unless said otherwise ----------------------------
+
+def test_la_piscina_es_de_25_sin_haberla_tocado(db):  # R4 · C-695
+    a = Ajustes(db)
+    assert a.vigentes(HOY).piscina_m == 25
+    assert a.valores_con_fecha(HOY)["piscina_m"] == {"valor": 25, "desde": None}
+    assert _filas(db, "piscina_m") == []  # nothing is saved for showing it
+
+
+def test_la_piscina_de_50_con_su_fecha(ajustes, db):  # R4, R5 · C-695, C-696
+    ajustes.cambiar({"piscina_m": "50"}, desde=d(16, 12))
+    ajustes.cambiar({"piscina_m": 25}, desde=d(20, 12))
+    assert ajustes.vigentes(d(15, 12)).piscina_m == 25
+    assert ajustes.vigentes(d(17, 12)).piscina_m == 50  # the one in force on the day of the session
+    assert ajustes.vigentes(d(20, 12)).piscina_m == 25
+    assert ajustes.valores_con_fecha(d(17, 12))["piscina_m"] == {"valor": 50, "desde": "2026-12-16"}
+    assert _filas(db, "piscina_m") == [("50", "2026-12-16"), ("25", "2026-12-20")]
+
+
+@pytest.mark.parametrize("valor", [30, "33,3", 33.3, 0, "x", "", None, True])
+def test_la_piscina_solo_es_de_25_o_de_50(ajustes, db, valor):  # R4 · C-695
+    with pytest.raises(ValueError, match="La piscina es de 25 o de 50 m"):
+        ajustes.cambiar({"piscina_m": valor}, desde=HOY)
+    assert _filas(db, "piscina_m") == []

@@ -24,6 +24,9 @@ Unit 096 (REC-41, R-255..R-257): zones by sport. `zonas_fc` stays the run's (not
 `zonas_fc_natacion` are the ride's and the swim's, with the same check and by date. `PulsoVigente.zonas_de(deporte)`
 gives a sport's zones of that day and whether they are estimated: without its own, from the run's threshold (start of
 Z5) minus 7 with Friel's percentages of that sport (`umbral.zonas_desde_umbral`).
+
+Unit 173 (R-533): `piscina_m`, the pool length for the swimming workouts of the watch — 25 or 50 m, dated like the
+rest; never saved, it is 25 (`AjustesDelDia.piscina_m`, and `valores_con_fecha` shows 25 with no date).
 """
 from __future__ import annotations
 
@@ -78,7 +81,9 @@ DIAS_MANTENIMIENTO = (0, 14)
 CLAVE_ZONAS = {"carrera": "zonas_fc", "bici": "zonas_fc_bici", "natacion": "zonas_fc_natacion"}
 CLAVES_ZONAS = tuple(CLAVE_ZONAS.values())
 CLAVES_FC = ("fc_max", "fc_reposo", *CLAVES_ZONAS, "fc_origen")
-CLAVES = (*_RANGOS, "objetivo_peso", *CLAVES_ZONAS, "fc_origen")
+CLAVES = (*_RANGOS, "objetivo_peso", *CLAVES_ZONAS, "fc_origen", "piscina_m")
+PISCINAS_M = (25, 50)  # unit 173: the pools Garmin's swimming workouts take here (R-533)
+PISCINA_POR_DEFECTO = 25
 RESTA_ESTIMADA = 7  # unit 096 (R-256): ride and swim without their own, the run's threshold minus 7 ppm
 N_ZONAS = 5
 PPM_ZONA = (30, 230)
@@ -135,7 +140,21 @@ def _validar(clave: str, valor: Any, desde: date) -> Any:
         return _zonas(valor)
     if clave == "fc_origen":
         return _origen(valor)
+    if clave == "piscina_m":
+        return _piscina(valor)
     raise ValueError(f"{clave!r} no es un ajuste conocido")
+
+
+def _piscina(valor: Any) -> int:
+    """Unit 173: 25 or 50 (as a number or its text); anything else says why."""
+    try:
+        metros = _numero(valor, "la piscina", False, 1, 100)
+    except ValueError:
+        metros = None
+    if metros not in PISCINAS_M:
+        dicho = str(valor).strip() if valor is not None and not isinstance(valor, bool) else ""
+        raise ValueError(f"La piscina es de 25 o de 50 m (no {dicho})" if dicho else "La piscina es de 25 o de 50 m")
+    return int(metros)
 
 
 def _zonas(valor: Any) -> list[list[int]]:
@@ -248,6 +267,7 @@ class AjustesDelDia:
     objetivo_peso: ObjetivoPeso | None
     carreras: tuple[Carrera, ...]  # from `dia` onward, by date
     desde: Mapping[str, date] = field(default_factory=dict)  # since when each set key applies
+    piscina_m: int = PISCINA_POR_DEFECTO  # unit 173: the pool length (m) that day; 25 when never said
 
     def config_gasto(self) -> ConfigGasto:
         """The expenditure config of that day, with the hand-written basal (unit 007 swaps it)."""
@@ -314,13 +334,15 @@ class Ajustes:
             objetivo_peso=ObjetivoPeso(kg=peso["kg"], fecha=date.fromisoformat(peso["fecha"])) if peso else None,
             carreras=carreras,
             desde={clave: date.fromisoformat(f["desde"]) for clave, f in filas.items()},
+            piscina_m=valores.get("piscina_m", PISCINA_POR_DEFECTO),
         )
 
     def valores_con_fecha(self, dia: date) -> dict[str, dict]:
-        """Per key, the value in force on `dia` and since when (`None`, `None` if never set)."""
+        """Per key, the value in force on `dia` and since when (`None`, `None` if never set; the pool, 25 and `None`)."""
         filas = self._filas_vigentes(dia)
+        por_defecto = {"piscina_m": PISCINA_POR_DEFECTO}
         return {clave: ({"valor": json.loads(filas[clave]["valor"]), "desde": filas[clave]["desde"]}
-                        if clave in filas else {"valor": None, "desde": None}) for clave in CLAVES}
+                        if clave in filas else {"valor": por_defecto.get(clave), "desde": None}) for clave in CLAVES}
 
     def cambios_futuros(self, dia: date) -> list[dict]:
         """Changes saved to apply after `dia` (the effective one per key and date), by date."""

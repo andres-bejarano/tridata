@@ -20,6 +20,8 @@
 // Unit 122 (REC-62, R-382): the look of the mockup — a header with the app's illustration and Andrés's data (age, height,
 // last weight from /api/peso, the next race with the days left), the theme switch first and each group with a coloured
 // icon. Every setting of before is still here and works the same.
+// Unit 173 (R-533): «Piscina» in Perfil, 25 m until changed (the server says 25 with no date); its card saves 25 or 50
+// from a date, like every other setting, and the server says why for anything else.
 
 import { formatoFecha, formatoNumero, sinPunto } from "./formato.js";
 import { avisoPropuesta } from "./fitness.js";
@@ -45,6 +47,9 @@ const DATOS = [
   { seccion: "plan", clave: "objetivo_pct", etiqueta: "Objetivo del plan", unidad: "%", modo: "decimal", signo: true,
     nota: "Respecto al mantenimiento: negativo es déficit, positivo superávit." },
   { seccion: "plan", clave: "objetivo_peso", etiqueta: "Objetivo de peso", peso: true },
+  // unit 173 (R-533): the pool length of the swimming workouts sent to the watch; 25 m until changed
+  { seccion: "perfil", clave: "piscina_m", etiqueta: "Piscina", unidad: "m", modo: "numeric",
+    nota: "Largo de tu piscina para la natación que va al reloj: 25 o 50 m." },
 ];
 
 let vista = null; // last /api/ajustes answer

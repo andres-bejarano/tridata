@@ -8,6 +8,7 @@ R8 (G-90) the names. Every name, kg and activity is invented.
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import sqlite3
 from datetime import date, datetime, timedelta
@@ -233,14 +234,18 @@ def test_get_fuerza_lee_lo_apuntado(mundo):  # R6 · R-475
     assert "Zancadas 3 × 10 · 20 kg" in entre and "Sentadilla 4 × 8" not in entre
 
 
-def test_las_instrucciones_nombran_get_fuerza_y_el_contexto_no_cambia(mundo):  # R6
+def test_las_instrucciones_nombran_get_fuerza_y_el_contexto_lleva_la_fuerza(mundo):  # R6
     fuerza = INSTRUCTIONS[INSTRUCTIONS.index("get_fuerza"):]
     assert "preparar_fuerza" in fuerza and "apuntar_fuerza" in fuerza and "«sí»" in fuerza
     assert fuerza.index("«sí»") < fuerza.index("apuntar_fuerza")
     assert "sin apuntar" in fuerza or "not written down" in fuerza
     mundo.apuntar("2026-12-14", CONTADO)
     contexto = mundo.llamar("get_contexto")
-    assert "Sentadilla" not in contexto and "fuerza_sin_apuntar" not in contexto
+    # unit 165 (R-475, «en el contexto que lee el equipo»): the promise of 158a («get_contexto does not carry the
+    # strength») changes on purpose: the context now carries what `get_fuerza` says without arguments
+    datos = json.loads(contexto.rsplit("\n\n", 1)[-1])
+    assert "Sentadilla 4 × 8 · 60 kg" in datos["fuerza"][0]["ejercicios"]
+    assert [s["id"] for s in datos["fuerza_sin_apuntar"]] == ["g-mie"]
 
 
 # -- R7 (R-476, C-597) and R8 (G-90): progression and names --------------------------------------------------------------

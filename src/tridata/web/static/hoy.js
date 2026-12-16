@@ -31,9 +31,9 @@
 // «Hecho» side by side. Without a session foreseen (or a rest day), the card is as before.
 // Unit 157 (REC-79, R-461, R-463): under the training, «Movimiento del día: 7.900 pasos + bici 25 min · 476 kcal»
 // (`movimiento` of /api/hoy, the kcal of the line of Nutrición › Día; without Garmin's steps «aún no ha llegado»,
-// never 0) and each commute by bike with «Desplazamiento» and «Fue entrenamiento»; a ride outdoors of the training has
-// «Fue desplazamiento». The node is created here (index.html untouched); the button is fitness.js's `botonClaseBici`
-// and POST /api/actividad/ID/clase repaints Hoy.
+// never 0). The node is created here (index.html untouched). Unit 163 (R-461, R-463 of the plans v69): no row per
+// commute and no buttons of class in Hoy (they took a lot of room); a ride is corrected in its detail in Fitness or
+// with the team, and Hoy shows it the next time it loads.
 // Unit 160 (REC-84, REC-85; R-489..R-498): under the training, «Semana del plan» (`semana_plan` of /api/hoy): a row
 // per day L..D with the short name of each session (G-92, computed by the server), today marked, «—» a day without
 // anything and, on the past days, «✓» on the done and struck through the not done (the state of Fitness › Plan, G-91).
@@ -42,7 +42,7 @@
 // «78,4 kg · −0,6 en 14 días»), without a big figure nor a chart, still taking to their place.
 
 import { formatoFecha, formatoNumero } from "./formato.js";
-import { botonClaseBici, lineaZapatilla, preguntaZapatilla } from "./fitness.js";
+import { lineaZapatilla, preguntaZapatilla } from "./fitness.js";
 import { abrirFuerza } from "./fuerza.js"; // unit 162 (R1): the row «Fuerza» and the gym foreseen open its session
 
 const $ = (id) => document.getElementById(id);
@@ -329,19 +329,10 @@ function filaHecha(a, completa) {
   const detalle = [a.deporte, ...extra,
     a.kcal === null || a.kcal === undefined ? null : kcal(a.kcal)].filter(Boolean).join(" · ");
   fila.append(nodo("strong", "", `${a.nombre} · ${a.minutos} min`), nodo("span", "", detalle));
-  if (a.corregible && a.clase === "entreno") fila.append(botonClaseBici(a, cambiarClase, { etiqueta: false })); // unit 157 (R-463)
   return fila;
 }
 
-// Unit 157 (R-463): Andrés' word for a ride, then Hoy again
-async function cambiarClase(actividad, clase) {
-  const { ok, datos } = await api(`/api/actividad/${encodeURIComponent(actividad)}/clase`, { clase });
-  if (!ok) return datos.error ?? "No se ha podido guardar.";
-  await cargarHoy();
-  return null;
-}
-
-// Unit 157 (R-461): «Movimiento del día», inside the card of the training, with each commute and its button
+// Unit 157 (R-461): «Movimiento del día», inside the card of the training; unit 163: only the line
 function pintarMovimiento(m) {
   let caja = $("hoy-movimiento");
   if (!caja) {
@@ -353,15 +344,7 @@ function pintarMovimiento(m) {
   const linea = nodo("p", "linea-movimiento");
   linea.append(nodo("strong", "", "Movimiento del día: "), m.texto);
   if (m.kcal !== null && m.kcal !== undefined) linea.append(` · ${kcal(m.kcal)}`);
-  const filas = m.desplazamientos.map((d) => {
-    const fila = nodo("div", "actividad-hoy desplazamiento-hoy");
-    fila.dataset.actividad = d.actividad_id;
-    fila.append(nodo("strong", "", `Bici · ${d.minutos} min`),
-      nodo("span", "", ["Desplazamiento", d.kcal === null || d.kcal === undefined ? null : kcal(d.kcal)].filter(Boolean).join(" · ")),
-      botonClaseBici({ actividad_id: d.actividad_id, clase: "desplazamiento" }, cambiarClase, { etiqueta: false }));
-    return fila;
-  });
-  caja.replaceChildren(linea, ...filas);
+  caja.replaceChildren(linea);
   caja.hidden = false;
 }
 

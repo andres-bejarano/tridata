@@ -509,15 +509,15 @@ class Planes:
         return salida
 
     def marcar_garmin(self, ident: int, workout_id: int | None, schedule_id: int | None,
-                      enviada: datetime | None = None, texto: str | None = None) -> None:
-        """What is in Garmin of that session now (all None: nothing). Sent to the watch, it is a run (unit 113: only
-        runs are sent)."""
+                      enviada: datetime | None = None, texto: str | None = None, *, deporte: str = "carrera") -> None:
+        """What is in Garmin of that session now (all None: nothing). Sent to the watch, it keeps the sport of what was
+        sent (unit 113: a run; unit 172: also a bike, `deporte`)."""
         with self._connect() as conn:
             conn.execute("UPDATE plan_sesion SET garmin_workout_id = ?, garmin_schedule_id = ?, garmin_enviada = ?, "
                          "garmin_texto = ?, garmin_fecha = CASE WHEN ? IS NULL THEN NULL ELSE fecha END, "
-                         "deporte = CASE WHEN ? IS NULL THEN deporte ELSE 'carrera' END WHERE id = ?",
+                         "deporte = CASE WHEN ? IS NULL THEN deporte ELSE ? END WHERE id = ?",
                          (workout_id, schedule_id, enviada.isoformat(timespec="seconds") if enviada else None,
-                          texto, workout_id, workout_id, ident))
+                          texto, workout_id, workout_id, deporte, ident))
 
     # -- unit 061: «Garmin manda» --------------------------------------------------------------------------------
 

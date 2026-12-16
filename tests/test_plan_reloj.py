@@ -168,12 +168,15 @@ def test_un_bloque_que_no_sabe_leer_no_se_manda_a_medias(raro):  # R6
         lineas(sesion)
 
 
-def test_sin_bloques_o_que_no_es_carrera_no_se_manda():  # R6, out of scope: bike and swimming
+def test_sin_bloques_o_que_no_es_carrera_no_se_manda():  # R6; unit 172: the bike goes, swimming not yet (R10)
     with pytest.raises(NoTraducible):
         a_garmin({**SERIES, "bloques": []})
     with pytest.raises(NoTraducible) as exc:
+        a_garmin({**SERIES, "titulo": "Natación de prueba", "bloques": ["10×100 m (20\" rec)"]})
+    assert "natación" in str(exc.value)
+    with pytest.raises(NoTraducible) as exc:  # unit 172 (R6): a bike block it cannot read, named
         a_garmin({**SERIES, "titulo": "Rodillo de bici", "bloques": ["1h a 30 km/h"]})
-    assert "carrera" in str(exc.value)
+    assert "«1h a 30 km/h»" in str(exc.value)
 
 
 @pytest.mark.parametrize("guion", ["-", "–", "—", " – "])

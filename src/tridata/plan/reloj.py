@@ -15,8 +15,15 @@ The blocks are lines of text with a fixed shape (unit 040), read here without AI
 
 Anything else in a block (a word it does not know, a recovery without how much, a line without time or distance)
 makes the whole session not translatable, saying which block (R6): nothing is sent half done. Without a label, the
-first block of several is the warm-up, the last the cool-down and the rest the work. Only running (bike and
-swimming are out of scope).
+first block of several is the warm-up, the last the cool-down and the rest the work.
+
+Unit 172 (REC-88, G-99, G-100): the sport of the session (`deporte`: its column `deporte`, else its title) chooses the
+reader. A run is read as above, untouched. A bike session is a cycling workout, by time only: a label, «N×», the time,
+its target — power in watts («a 220 W» = 210-230 W, «220-240 W») or heart rate in ppm («pulso 150-160», «fc 150»,
+«150-160 ppm»; one value is ±5) or the range of a heart-rate zone of the bike in force that day («Z3», «en Z3»,
+«pulso Z3», from `zonas`) — and the recovery between parentheses, without target. A power in zones or in % of the FTP
+is not sent (the app does not know the FTP, R-535), nor a steady ride: no «N×» and one block, or no target at all
+(R-534). Swimming and the gym are not sent (swimming: unit 173). The FIT file is only for running (`fit_local`).
 
 `mandar` replaces what was sent before (R-160): unschedule and delete the old one, then upload and schedule the new
 one; if scheduling fails, the new one is deleted too. Nothing here logs a text of the plan.
@@ -31,7 +38,7 @@ import os
 import re
 import struct
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timezone
 from typing import Any
 
@@ -42,7 +49,14 @@ from ..nutricion.recetas import normalizar
 log = logging.getLogger(__name__)
 
 MARGEN_S_KM = 5  # the target of a pace: ±5" per km
-_NO_CARRERA = re.compile(r"\b(bici\w*|rodillo|ciclismo|natacion|nadar|piscina|gimnasio|gym|fuerza)\b")
+MARGEN_W = 10  # unit 172: the target of one value of power, ±10 W
+MARGEN_PPM = 5  # unit 172: the target of one value of heart rate, ±5 ppm
+# unit 172: moved here from `desde_garmin` (which re-exports `deporte_de_sesion`), so `reloj` can say the sport
+_DEPORTES = ((re.compile(r"\b(bici\w*|rodillo|ciclismo|btt|mtb)\b"), "bici"),
+             (re.compile(r"\b(natacion|nadar|piscina|aguas abiertas|crol)\b"), "natacion"),
+             (re.compile(r"\b(fuerza|gimnasio|gym|pesas)\b"), "fuerza"))
+_SIN_RELOJ = {"natacion": "Aún no sé mandar al reloj sesiones de natación",
+              "fuerza": "Las sesiones de gimnasio no van al reloj"}
 _ETIQUETAS = {"calentamiento": "warmup", "calentar": "warmup", "enfriar": "cooldown", "enfriamiento": "cooldown",
               "calma": "cooldown"}
 _PALABRAS = {"suave", "suaves", "facil", "faciles", "trote", "rodaje", "por", "esfuerzo", "calentamiento", "calentar",
@@ -69,8 +83,35 @@ _FIN = {"distance": {"conditionTypeId": 3, "conditionTypeKey": "distance", "disp
         "iterations": {"conditionTypeId": 7, "conditionTypeKey": "iterations", "displayOrder": 7,
                        "displayable": False}}
 _SIN_OBJETIVO = {"workoutTargetTypeId": 1, "workoutTargetTypeKey": "no.target", "displayOrder": 1}
-_RITMO_OBJETIVO = {"workoutTargetTypeId": 6, "workoutTargetTypeKey": "pace.zone", "displayOrder": 6}
+_OBJETIVOS = {"ritmo": {"workoutTargetTypeId": 6, "workoutTargetTypeKey": "pace.zone", "displayOrder": 6},
+              "potencia": {"workoutTargetTypeId": 2, "workoutTargetTypeKey": "power.zone", "displayOrder": 2},
+              "pulso": {"workoutTargetTypeId": 4, "workoutTargetTypeKey": "heart.rate.zone", "displayOrder": 4}}
+_DE_OBJETIVO = {v["workoutTargetTypeKey"]: k for k, v in _OBJETIVOS.items()}
 _CARRERA = {"sportTypeId": 1, "sportTypeKey": "running", "displayOrder": 1}
+_CICLISMO = {"sportTypeId": 2, "sportTypeKey": "cycling", "displayOrder": 2}  # unit 172
+# unit 172: the bike's blocks (G-99)
+_FTP = re.compile(r"\bftp\b|%|\bde potencia\b")
+_VATIOS = re.compile(r"(?:\ba\s*)?\b(\d{2,4})(?:\s*-\s*(\d{2,4}))?\s*w\b")
+_PPM = re.compile(r"(?:\b(?:pulso|fc)\s*(?:a\s*)?|\ba\s*)?\b(\d{2,3})(?:\s*-\s*(\d{2,3}))?\s*ppm\b"
+                  r"|\b(?:pulso|fc)\s*(?:a\s*)?(\d{2,3})(?:\s*-\s*(\d{2,3}))?\b")
+_ZONA = re.compile(r"(?:\b(?:en|a)\s+)?(?:\b(?:pulso|fc)\s+(?:en\s+)?)?\b(?:z\s*|zona\s+)([1-5])\b")
+_PALABRAS_BICI = {"suave", "suaves", "facil", "faciles", "rodaje", "por", "esfuerzo", "calentamiento", "calentar",
+                  "enfriar", "enfriamiento", "vuelta", "a", "la", "calma", "de", "en", "continuo", "continuos",
+                  "seguido", "seguidos", "comodo", "comoda", "bici", "rodillo"}
+
+
+def deporte_de_sesion(titulo: str) -> str:
+    """`carrera`, `bici`, `natacion` or `fuerza`, from the title (as the icon of Google Calendar is chosen)."""
+    plano = normalizar(titulo)
+    return next((deporte for patron, deporte in _DEPORTES if patron.search(plano)), "carrera")
+
+
+def deporte(sesion: Mapping[str, Any]) -> str:
+    """Unit 172: the sport of a session for the watch: its column `deporte` if it is one of the four, else its title."""
+    guardado = sesion.get("deporte")
+    if guardado in ("carrera", "bici", "natacion", "fuerza"):
+        return str(guardado)
+    return deporte_de_sesion(str(sesion.get("titulo") or ""))
 
 
 class NoTraducible(ValueError):
@@ -108,6 +149,20 @@ class _Cuanto:
 
 
 @dataclass(frozen=True)
+class _Objetivo:
+    """Unit 172: the target of a step. `ritmo` in s/km (bajo the fastest, alto the slowest), `potencia` in W, `pulso`
+    in ppm; `zona` is the heart-rate zone it was written as («Z3»), its range already that day's."""
+
+    tipo: str
+    bajo: int
+    alto: int
+    zona: int | None = None
+
+    def firma(self) -> tuple:
+        return (self.tipo, self.bajo, self.alto)
+
+
+@dataclass(frozen=True)
 class _Bloque:
     veces: int | None
     cuanto: _Cuanto
@@ -115,6 +170,11 @@ class _Bloque:
     recuperacion: _Cuanto | None
     tipo: str | None  # a label: "warmup" | "cooldown" | "recovery"
     ritmo_rec: tuple[int, int] | None = None  # the pace of the recovery, «(5' a 4:50)» (bug 053)
+    objetivo: _Objetivo | None = None  # unit 172: the target of the block (a run's is its pace)
+    zona: int | None = None  # unit 172: a heart-rate zone of the bike still to be read in Ajustes
+
+    def objetivo_rec(self) -> _Objetivo | None:
+        return _Objetivo("ritmo", *self.ritmo_rec) if self.ritmo_rec else None
 
 
 # -- reading the blocks -------------------------------------------------------------------------------------------
@@ -225,15 +285,131 @@ def _rango(marcado: re.Match[str]) -> tuple[int, int]:
     return uno - MARGEN_S_KM, uno + MARGEN_S_KM
 
 
-def _bloques(sesion: Mapping[str, Any]) -> list[tuple[str, _Bloque]]:
+def _rango_de(uno: str, otro: str | None, margen: int) -> tuple[int, int]:
+    """(low, high) of «220» (± `margen`) or «220-240»."""
+    if otro is None:
+        return int(uno) - margen, int(uno) + margen
+    return min(int(uno), int(otro)), max(int(uno), int(otro))
+
+
+def _bloque_bici(texto: str) -> _Bloque:
+    """Unit 172 (G-99): a block of a bike session — a label, «N×», a time, its target (watts, ppm or a heart-rate zone,
+    left in `zona` for `_bloques`) and the recovery between parentheses, without target; or NoTraducible naming it."""
+    raro = NoTraducible(f"No sé leer el bloque «{texto}»: dime su tiempo y sus vatios o su pulso")
+    s = _normal(texto)
+    if _FTP.search(normalizar(s)):  # R-535: power in zones or % of the FTP
+        raise NoTraducible(f"Necesito los vatios de «{texto}»: no sé tu FTP (escríbelo así: «a 220-240 W»)")
+    tipo = None
+    etiqueta = re.match(r"(calentamiento|calentar|enfriar|enfriamiento|vuelta a la calma)\s*:?\s*", s)
+    if etiqueta:
+        tipo = _ETIQUETAS[etiqueta.group(1).split()[-1]]
+        s = s[etiqueta.end():]
+    veces = None
+    repeticion = re.match(r"(\d+)\s*×\s*", s)
+    if repeticion:
+        veces = int(repeticion.group(1))
+        s = s[repeticion.end():]
+    leido = _cantidad(s, desnudo=False)
+    if leido is None or leido[0].fin != "time" or (veces is not None and veces < 1):  # by time only (G-99)
+        raise raro
+    cuanto, s = leido
+
+    con = _CON_REC.search(s) if veces is not None else None
+    if con:
+        s = f"{s[:con.start()]}({con.group(1)}){s[con.end():]}"
+    recuperacion = None
+    for dentro in _PARENTESIS.findall(s):
+        if "rec" not in dentro or veces is None or recuperacion is not None:
+            raise raro
+        resto = re.sub(r"\b(rec\w*|de|suave|facil|al)\b", " ", normalizar(dentro))
+        leida = _cantidad(resto.strip(), desnudo=False)
+        if leida is None or leida[0].fin != "time" or leida[1].strip():
+            raise raro
+        recuperacion = leida[0]
+    s = _PARENTESIS.sub(" ", s)
+
+    objetivo = zona = None
+    for patron in (_VATIOS, _PPM, _ZONA):
+        marcado = patron.search(s)
+        if marcado is None:
+            continue
+        if objetivo is not None or zona is not None:  # one target per block
+            raise raro
+        if patron is _VATIOS:
+            objetivo = _Objetivo("potencia", *_rango_de(marcado.group(1), marcado.group(2), MARGEN_W))
+        elif patron is _PPM:
+            uno, otro = (marcado.group(1), marcado.group(2)) if marcado.group(1) else (marcado.group(3),
+                                                                                      marcado.group(4))
+            objetivo = _Objetivo("pulso", *_rango_de(uno, otro, MARGEN_PPM))
+        else:
+            zona = int(marcado.group(1))
+        s = s[:marcado.start()] + " " + s[marcado.end():]
+    if objetivo is not None and objetivo.bajo <= 0:
+        raise raro
+    palabras = [p for p in re.split(r"[\s,.;:+]+", normalizar(s)) if p]
+    if veces is None and palabras and palabras[0] in _RECUPERA:  # «3' rec»: only a recovery, without target
+        if objetivo is not None or zona is not None or tipo is not None or any(
+                p not in _RECUPERA | {"de", "suave"} for p in palabras):
+            raise raro
+        return _Bloque(veces=None, cuanto=cuanto, ritmo=None, recuperacion=None, tipo="recovery")
+    for palabra in palabras:
+        if palabra not in _PALABRAS_BICI:
+            raise raro
+        tipo = tipo or _ETIQUETAS.get(palabra)
+    return _Bloque(veces=veces, cuanto=cuanto, ritmo=None, recuperacion=recuperacion, tipo=tipo, objetivo=objetivo,
+                   zona=zona)
+
+
+ZonasDelDia = Callable[[date], "Sequence[tuple[int, int]] | None"]
+
+
+def zonas_bici(db_path: Any) -> ZonasDelDia | None:
+    """Unit 172 (R3): the heart-rate zones of the bike in force on a day, from Ajustes of `db_path` (its own or
+    estimated from the run's, unit 096); None for a day without them. Read the first time a zone is asked for."""
+    if db_path is None:
+        return None
+    leido: list[Any] = []
+
+    def zonas(dia: date) -> Sequence[tuple[int, int]] | None:
+        if not leido:
+            from ..nutricion.ajustes import historial_fc_de  # here: Ajustes reads modules that read the plan
+
+            leido.append(historial_fc_de(db_path))
+        vigente = leido[0].vigente(dia)
+        return vigente.zonas_de("bici")[0] if vigente is not None else None
+    return zonas
+
+
+def _con_zona(b: _Bloque, zonas_dia: Sequence[tuple[int, int]] | None) -> _Bloque:
+    if b.zona is None:
+        return b
+    if not zonas_dia or len(zonas_dia) < b.zona:
+        raise NoTraducible("me faltan tus zonas de pulso de bici para ese día: ponlas en Ajustes › Pulso y zonas")
+    bajo, alto = zonas_dia[b.zona - 1]
+    return replace(b, objetivo=_Objetivo("pulso", int(bajo), int(alto), zona=b.zona), zona=None)
+
+
+def _bloques(sesion: Mapping[str, Any], zonas: ZonasDelDia | None = None) -> list[tuple[str, _Bloque]]:
     """[(step type, block)] of the session, or NoTraducible."""
     titulo = str(sesion.get("titulo") or "")
     textos = [str(b) for b in sesion.get("bloques") or []]
-    if _NO_CARRERA.search(normalizar(" ".join([titulo, *textos]))):
-        raise NoTraducible(f"Solo sé mandar al reloj sesiones de carrera a pie: «{titulo}» no lo es")
+    cual = deporte(sesion)
+    if cual in _SIN_RELOJ:  # R10: swimming (unit 173) and the gym
+        raise NoTraducible(_SIN_RELOJ[cual])
     if not textos:
         raise NoTraducible(f"«{titulo}» no tiene bloques que mandar al reloj")
-    leidos = [_bloque(t) for t in textos]
+    if cual == "bici":
+        leidos = [_bloque_bici(t) for t in textos]
+        if all(b.veces is None for b in leidos) and (
+                len(leidos) == 1 or all(b.objetivo is None and b.zona is None for b in leidos)):  # R-534
+            raise NoTraducible("un rodaje a ritmo constante no se manda al reloj: hazlo por sensaciones")
+        if any(b.zona is not None for b in leidos):
+            fecha = sesion.get("fecha")
+            zonas_dia = zonas(date.fromisoformat(str(fecha))) if zonas is not None and fecha else None
+            leidos = [_con_zona(b, zonas_dia) for b in leidos]
+    else:
+        leidos = [b if b.ritmo is None else replace(b, objetivo=_Objetivo("ritmo", *b.ritmo))
+                  for b in (_bloque(t) for t in textos)]
     # unit 134: the session of a race strategy (`estrategia_reloj.SUFIJO_TITULO`) is stretches, one after another
     # (R-357): its first and last ones are not a warm-up and a cool-down for being first and last
     por_sitio = not titulo.endswith(SUFIJO_TITULO)
@@ -262,19 +438,34 @@ def _ritmo_texto(b: _Bloque) -> str:
     return f"a {_mmss(b.ritmo[0])}-{_mmss(b.ritmo[1])} /km" if b.ritmo else "sin ritmo"
 
 
-def lineas(sesion: Mapping[str, Any]) -> list[str]:
+def _objetivo_texto(b: _Bloque) -> str:
+    """Unit 172: the target of a bike block on the card: «a 220-240 W», «a 150-160 ppm», «en Z3 de pulso de bici
+    (141-152 ppm)» or «sin objetivo»."""
+    o = b.objetivo
+    if o is None:
+        return "sin objetivo"
+    if o.tipo == "potencia":
+        return f"a {o.bajo}-{o.alto} W"
+    if o.zona is not None:
+        return f"en Z{o.zona} de pulso de bici ({o.bajo}-{o.alto} ppm)"
+    return f"a {o.bajo}-{o.alto} ppm"
+
+
+def lineas(sesion: Mapping[str, Any], zonas: ZonasDelDia | None = None) -> list[str]:
     """One line per block with how much and its margin of pace (C-199): «4 × 12' a 3:55-4:05 /km, con 2' de
-    recuperación»."""
+    recuperación»; on a bike, its watts or its heart rate (unit 172): «4 × 8' a 220-240 W, con 3' de recuperación»."""
     salida = []
-    for tipo, b in _bloques(sesion):
+    bici = deporte(sesion) == "bici"
+    for tipo, b in _bloques(sesion, zonas):
+        objetivo = _objetivo_texto(b) if bici else _ritmo_texto(b)
         if tipo == "repeat":
-            linea = f"{b.veces} × {b.cuanto.texto()} {_ritmo_texto(b)}"
+            linea = f"{b.veces} × {b.cuanto.texto()} {objetivo}"
             if b.recuperacion:
                 linea += f", con {b.recuperacion.texto()} de recuperación"
                 if b.ritmo_rec:
                     linea += f" a {_mmss(b.ritmo_rec[0])}-{_mmss(b.ritmo_rec[1])} /km"
         else:
-            linea = f"{_PASO[tipo][1]}: {b.cuanto.texto()} {_ritmo_texto(b)}"
+            linea = f"{_PASO[tipo][1]}: {b.cuanto.texto()} {objetivo}"
         salida.append(linea)
     return salida
 
@@ -286,11 +477,15 @@ def _tipo_paso(tipo: str) -> dict[str, Any]:
     return {"stepTypeId": ident, "stepTypeKey": tipo, "displayOrder": ident}
 
 
-def _paso(orden: int, tipo: str, cuanto: _Cuanto, ritmo: tuple[int, int] | None, grupo: int | None) -> dict:
+def _paso(orden: int, tipo: str, cuanto: _Cuanto, objetivo: _Objetivo | None, grupo: int | None) -> dict:
     paso: dict[str, Any] = {"type": "ExecutableStepDTO", "stepOrder": orden, "stepType": _tipo_paso(tipo),
                             "endCondition": dict(_FIN[cuanto.fin]), "endConditionValue": cuanto.valor}
-    if ritmo:  # the speeds: from the slowest pace (less m/s) to the fastest
-        paso.update(targetType=dict(_RITMO_OBJETIVO), targetValueOne=1000 / ritmo[1], targetValueTwo=1000 / ritmo[0])
+    if objetivo is not None and objetivo.tipo == "ritmo":  # the speeds: from the slowest pace (less m/s) to the fastest
+        paso.update(targetType=dict(_OBJETIVOS["ritmo"]), targetValueOne=1000 / objetivo.alto,
+                    targetValueTwo=1000 / objetivo.bajo)
+    elif objetivo is not None:  # unit 172: watts or ppm, from the low to the high
+        paso.update(targetType=dict(_OBJETIVOS[objetivo.tipo]), targetValueOne=float(objetivo.bajo),
+                    targetValueTwo=float(objetivo.alto))
     else:
         paso["targetType"] = dict(_SIN_OBJETIVO)
     if grupo is not None:
@@ -322,15 +517,16 @@ def duracion(bloques: Sequence[str]) -> int | None:
     return round(total) if total > 0 else None
 
 
-def a_garmin(sesion: Mapping[str, Any]) -> dict[str, Any]:
-    """The JSON of a guided running workout (`upload_workout`) for the session, or NoTraducible (R6)."""
+def a_garmin(sesion: Mapping[str, Any], zonas: ZonasDelDia | None = None) -> dict[str, Any]:
+    """The JSON of a guided running workout (`upload_workout`) for the session, or NoTraducible (R6); a cycling one
+    for a bike session (unit 172), with the heart-rate zones of the bike of `zonas` if a block says one."""
     pasos: list[dict] = []
     orden = grupos = 0
     total = 0.0
-    for tipo, b in _bloques(sesion):
+    for tipo, b in _bloques(sesion, zonas):
         orden += 1
         if tipo != "repeat":
-            pasos.append(_paso(orden, tipo, b.cuanto, b.ritmo, None))
+            pasos.append(_paso(orden, tipo, b.cuanto, b.objetivo, None))
             total += _segundos(b.cuanto, b.ritmo)
             continue
         grupos += 1
@@ -340,17 +536,18 @@ def a_garmin(sesion: Mapping[str, Any]) -> dict[str, Any]:
                                  "endCondition": dict(_FIN["iterations"]), "endConditionValue": float(veces),
                                  "workoutSteps": []}
         orden += 1
-        grupo["workoutSteps"].append(_paso(orden, "interval", b.cuanto, b.ritmo, grupos))
+        grupo["workoutSteps"].append(_paso(orden, "interval", b.cuanto, b.objetivo, grupos))
         vuelta = _segundos(b.cuanto, b.ritmo)
         if b.recuperacion:
             orden += 1
-            grupo["workoutSteps"].append(_paso(orden, "recovery", b.recuperacion, b.ritmo_rec, grupos))
+            grupo["workoutSteps"].append(_paso(orden, "recovery", b.recuperacion, b.objetivo_rec(), grupos))
             vuelta += _segundos(b.recuperacion, b.ritmo_rec)
         total += veces * vuelta
         pasos.append(grupo)
-    return {"workoutName": str(sesion["titulo"]), "description": "Desde TriData", "sportType": dict(_CARRERA),
+    tipo_deporte = _CICLISMO if deporte(sesion) == "bici" else _CARRERA
+    return {"workoutName": str(sesion["titulo"]), "description": "Desde TriData", "sportType": dict(tipo_deporte),
             "estimatedDurationInSecs": round(total),
-            "workoutSegments": [{"segmentOrder": 1, "sportType": dict(_CARRERA), "workoutSteps": pasos}]}
+            "workoutSegments": [{"segmentOrder": 1, "sportType": dict(tipo_deporte), "workoutSteps": pasos}]}
 
 
 # -- unit 061 (R4): a workout of Garmin Connect back to the text of a session ------------------------------------------
@@ -373,22 +570,34 @@ def _cuanto_de(paso: Mapping[str, Any]) -> _Cuanto:
     return _Cuanto("distance", metros, en_km=metros >= 1000 and metros % 100 == 0)
 
 
-def _ritmo_de(paso: Mapping[str, Any]) -> tuple[int, int] | None:
-    """(fastest, slowest) in seconds per km of a pace target; None without a target."""
-    for clave, uno, dos in (("targetType", "targetValueOne", "targetValueTwo"),
-                            ("secondaryTargetType", "secondaryTargetValueOne", "secondaryTargetValueTwo")):
-        tipo = (paso.get(clave) or {}).get("workoutTargetTypeKey")
-        if clave == "secondaryTargetType":
-            if tipo not in (None, "no.target"):
-                raise _NoSeDice(tipo)
-            continue
-        if tipo in (None, "no.target"):
-            return None
-        if tipo != "pace.zone" or not paso.get(uno) or not paso.get(dos):
-            raise _NoSeDice(tipo)
-        rapido, lento = sorted(round(1000 / float(paso[v])) for v in (uno, dos))
-        return rapido, lento
-    return None
+def _objetivo_de(paso: Mapping[str, Any]) -> _Objetivo | None:
+    """The target of a step: a pace (fastest, slowest in seconds per km), a power (W) or a heart rate (ppm, unit 172);
+    None without a target; `_NoSeDice` for any other (cadence, a zone number of the watch, a secondary target…)."""
+    secundario = (paso.get("secondaryTargetType") or {}).get("workoutTargetTypeKey")
+    if secundario not in (None, "no.target"):
+        raise _NoSeDice(secundario)
+    tipo = (paso.get("targetType") or {}).get("workoutTargetTypeKey")
+    if tipo in (None, "no.target"):
+        return None
+    uno, dos = paso.get("targetValueOne"), paso.get("targetValueTwo")
+    if tipo not in _DE_OBJETIVO or not uno or not dos:
+        raise _NoSeDice(tipo)
+    if tipo == "pace.zone":
+        rapido, lento = sorted(round(1000 / float(v)) for v in (uno, dos))
+        return _Objetivo("ritmo", rapido, lento)
+    bajo, alto = sorted(round(float(v)) for v in (uno, dos))
+    return _Objetivo(_DE_OBJETIVO[tipo], bajo, alto)
+
+
+def _objetivo_dicho(o: _Objetivo) -> str:
+    """As the coach writes it: «a 4:10» / «a 4:00-4:20»; watts and ppm always as their range, «a 220-240 W», «pulso
+    150-160» (R8 of unit 172: a range of 20 W or 10 ppm is as often written as a range as as one value, and the range
+    reads back the same either way)."""
+    if o.tipo == "ritmo":
+        return _ritmo_dicho((o.bajo, o.alto))
+    if o.tipo == "potencia":
+        return f"a {o.bajo}-{o.alto} W"
+    return f"pulso {o.bajo}-{o.alto}"
 
 
 def _ritmo_dicho(ritmo: tuple[int, int]) -> str:
@@ -408,13 +617,15 @@ def _repeticion_dicha(grupo: Mapping[str, Any]) -> str:
     if (not isinstance(veces, int) or veces < 1 or not 1 <= len(hijos) <= 2
             or any(h.get("type") != "ExecutableStepDTO" for h in hijos) or _tipo_de(hijos[0]) != "interval"):
         raise _NoSeDice("repeat")
-    ritmo = _ritmo_de(hijos[0])
-    texto = f"{veces}×{_cuanto_de(hijos[0]).texto()}" + (f" {_ritmo_dicho(ritmo)}" if ritmo else "")
+    objetivo = _objetivo_de(hijos[0])
+    texto = f"{veces}×{_cuanto_de(hijos[0]).texto()}" + (f" {_objetivo_dicho(objetivo)}" if objetivo else "")
     if len(hijos) == 2:
         if _tipo_de(hijos[1]) != "recovery":
             raise _NoSeDice("repeat")
-        cuanto, ritmo_rec = _cuanto_de(hijos[1]), _ritmo_de(hijos[1])
-        texto += f" ({cuanto.texto()} {_ritmo_dicho(ritmo_rec) if ritmo_rec else 'rec'})"
+        cuanto, rec = _cuanto_de(hijos[1]), _objetivo_de(hijos[1])
+        if rec is not None and rec.tipo != "ritmo":
+            raise _NoSeDice("recovery with a target")
+        texto += f" ({cuanto.texto()} {_objetivo_dicho(rec) if rec else 'rec'})"
     return texto
 
 
@@ -429,9 +640,9 @@ def _bloques_dichos(pasos: list[Mapping[str, Any]], *, por_sitio: bool = True) -
             continue
         if paso.get("type") != "ExecutableStepDTO":
             raise _NoSeDice(str(paso.get("type")))
-        tipo, cuanto, ritmo = _tipo_de(paso), _cuanto_de(paso), _ritmo_de(paso)
+        tipo, cuanto, objetivo = _tipo_de(paso), _cuanto_de(paso), _objetivo_de(paso)
         if tipo == "recovery":
-            if ritmo is not None:
+            if objetivo is not None:
                 raise _NoSeDice("recovery with a pace")
             salida.append(f"{cuanto.texto()} rec")
             continue
@@ -440,33 +651,38 @@ def _bloques_dichos(pasos: list[Mapping[str, Any]], *, por_sitio: bool = True) -
         etiquetas = {"warmup": "calentamiento ", "cooldown": "vuelta a la calma ", sitio: ""}
         if tipo not in etiquetas:  # an interval where its place says warm-up or cool-down; another type
             raise _NoSeDice(tipo)
-        cola = f" {_ritmo_dicho(ritmo)}" if ritmo else (" suave" if tipo in ("warmup", "cooldown") else "")
+        cola = f" {_objetivo_dicho(objetivo)}" if objetivo else (" suave" if tipo in ("warmup", "cooldown") else "")
         salida.append(f"{etiquetas[tipo]}{cuanto.texto()}{cola}")
     return salida
 
 
 def _firma(entreno: Mapping[str, Any]) -> list[tuple]:
-    """What makes two workouts the same for the watch: type, end and target (in s/km) of each step, in order."""
+    """What makes two workouts the same for the watch: type, end and target (pace in s/km, watts or ppm) of each step,
+    in order."""
     def una(p: Mapping[str, Any]) -> tuple:
         if p.get("type") == "RepeatGroupDTO":
             return ("repeat", p.get("numberOfIterations"), tuple(una(h) for h in p.get("workoutSteps") or []))
         fin = (p.get("endCondition") or {}).get("conditionTypeKey")
-        return (_tipo_de(p), fin, round(float(p.get("endConditionValue") or 0)), _ritmo_de(p))
+        objetivo = _objetivo_de(p)
+        return (_tipo_de(p), fin, round(float(p.get("endConditionValue") or 0)), objetivo.firma() if objetivo else None)
     return [una(p) for s in entreno.get("workoutSegments") or [] for p in s.get("workoutSteps") or []]
 
 
 def de_garmin(entreno: Mapping[str, Any]) -> tuple[str, list[str]]:
     """The title and the blocks of a session for a workout of Garmin Connect (the inverse of `a_garmin`): a running
     workout whose steps the text can say comes back as the coach writes it («15' a 5:45», «4×1 km a 4:10 (2' rec)»),
-    and only if sending it again gives the same workout. Anything else (another sport, a heart-rate or power target,
-    the lap button): its duration and Garmin's description as it is, one block per line."""
+    and only if sending it again gives the same workout; a cycling one too (unit 172: «4×8' a 220-240 W (3' rec)»,
+    «3×10' pulso 150-160 (5' rec)»). Anything else (another sport, a target the text cannot say, the lap button): its
+    duration and Garmin's description as it is, one block per line."""
     titulo = " ".join(str(entreno.get("workoutName") or "").split()) or "Entreno de Garmin"
     segmentos = list(entreno.get("workoutSegments") or [])
-    if (entreno.get("sportType") or {}).get("sportTypeKey") == "running" and len(segmentos) == 1:
+    cual = {"running": "carrera", "cycling": "bici"}.get(str((entreno.get("sportType") or {}).get("sportTypeKey")))
+    if cual is not None and len(segmentos) == 1:
         try:
             bloques = _bloques_dichos(list(segmentos[0].get("workoutSteps") or []),
                                       por_sitio=not titulo.endswith(SUFIJO_TITULO))
-            if bloques and _firma(a_garmin({"titulo": titulo, "bloques": bloques})) == _firma(entreno):
+            de_nuevo = a_garmin({"titulo": titulo, "bloques": bloques, "deporte": cual})
+            if bloques and _firma(de_nuevo) == _firma(entreno):
                 return titulo, bloques
         except (_NoSeDice, NoTraducible, TypeError, ValueError):
             pass
@@ -516,8 +732,21 @@ def _paso_fit(indice: int, tipo: str, cuanto: _Cuanto, ritmo: tuple[int, int] | 
     return b"\x01" + struct.pack("<HBIBIIIB", indice, duracion, valor, objetivo, 0, bajo, alto, _INTENSIDAD[tipo])
 
 
+def sin_fichero(sesion: Mapping[str, Any]) -> str | None:
+    """Unit 172 (R-159, R7): why a session that is not a run cannot be downloaded as a file, with its blocks; None for
+    a run."""
+    if deporte(sesion) == "carrera":
+        return None
+    bloques = " · ".join(str(b) for b in sesion.get("bloques") or []) or "sin bloques"
+    return f"Esa sesión no se puede bajar como fichero: el fichero es solo para carrera a pie. Sus bloques: {bloques}"
+
+
 def fit_local(sesion: Mapping[str, Any]) -> bytes:
-    """The session as a FIT workout file (file_id, workout and its workout_steps), made here without Garmin."""
+    """The session as a FIT workout file (file_id, workout and its workout_steps), made here without Garmin. Only a run
+    (unit 172): anything else is NoTraducible saying so, with its blocks."""
+    motivo = sin_fichero(sesion)
+    if motivo is not None:
+        raise NoTraducible(motivo)
     pasos: list[bytes] = []
     for tipo, b in _bloques(sesion):
         if tipo != "repeat":
@@ -589,13 +818,13 @@ def quitar(sesion: Mapping[str, Any], conectar: Callable[[], Any]) -> None:
 
 
 def mandar(sesion: Mapping[str, Any], conectar: Callable[[], Any],
-           al_quitar: Callable[[], None] | None = None) -> tuple[int, int]:
+           al_quitar: Callable[[], None] | None = None, zonas: ZonasDelDia | None = None) -> tuple[int, int]:
     """Uploads the session and schedules it on its day: (workoutId, workoutScheduleId).
 
     If it had been sent (`garmin_workout_id`, `garmin_schedule_id`), the old one is unscheduled and deleted first and
     `al_quitar()` is called (R-160). NoTraducible before connecting; GarminNoLlega if Garmin fails (R-159).
     """
-    entreno = a_garmin(sesion)
+    entreno = a_garmin(sesion, zonas)
     dia = date.fromisoformat(str(sesion["fecha"]))
     try:
         cliente = conectar()
@@ -615,5 +844,5 @@ def mandar(sesion: Mapping[str, Any], conectar: Callable[[], Any],
     return workout_id, schedule_id
 
 
-__all__ = ["GarminNoLlega", "NoTraducible", "SinCredenciales", "a_garmin", "cliente_garmin", "de_garmin", "duracion",
-           "fit_local", "lineas", "mandar", "quitar"]
+__all__ = ["GarminNoLlega", "NoTraducible", "SinCredenciales", "a_garmin", "cliente_garmin", "de_garmin", "deporte",
+           "deporte_de_sesion", "duracion", "fit_local", "lineas", "mandar", "quitar", "sin_fichero", "zonas_bici"]

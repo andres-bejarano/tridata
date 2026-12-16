@@ -34,6 +34,7 @@ from .calendario import DESDE_HECHOS
 from .garmin_client import GarminAuthError, GarminClient, GarminRateLimitError, _es_429
 from .plan import Planes
 from .plan.desde_garmin import cambios, programado, ya_leido
+from .plan.reloj import zonas_bici
 from .storage import DataStore
 
 logger = logging.getLogger(__name__)
@@ -338,7 +339,7 @@ class SyncService:
         programados = [programado(item) if ya_leido(sesiones, item, dia)
                        else programado(item, self._detalle(item["entreno"]), dia)
                        for item in self._client.entrenos_programados(desde, fin)]
-        resumen = planes.aplicar_garmin(plan_id, cambios(sesiones, programados))
+        resumen = planes.aplicar_garmin(plan_id, cambios(sesiones, programados, zonas_bici(self._store.db_path)))
         logger.info("Plan from Garmin: %d workouts (%d details read), %d sessions changed, %d added, %d warnings",
                     len(programados), sum(1 for p in programados if p.leido), resumen["cambiadas"],
                     resumen["anadidas"], resumen["avisos"])

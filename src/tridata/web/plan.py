@@ -11,11 +11,13 @@
     POST /api/plan/sesion/ID/garmin/confirmar   unit 080: {tarjeta} that card, redone and compared as every card
                                       (`nutricion.asistente.confirmar`, G-41): 200 {hecho, tarjeta} when it is sent;
                                       409 {error, tarjeta} with the card redone and nothing sent when it changed; 422
-                                      when Garmin does not take it; 400 for what is not the card of THAT session
+                                      {error, fichero} when Garmin does not take it (`fichero` false for what is not
+                                      a run, unit 172); 400 for what is not the card of THAT session
     POST /api/plan/sesion/ID/garmin/descartar   unit 080: {tarjeta} nothing is sent; the card is written down as
                                       `descartada` (R-70). Until unit 080 both were /api/asistente/confirmar and
                                       /api/asistente/descartar, gone with the rest of the assistant
-    GET  /api/plan/sesion/ID.fit      unit 042: the session as a FIT workout file, made here (R-159); 422, 404 as above
+    GET  /api/plan/sesion/ID.fit      unit 042: the session as a FIT workout file, made here (R-159); 422, 404 as above (422 for a
+                                      session that is not a run, with its blocks: unit 172)
     GET  /api/plan/incidencias        unit 044: {plan: {id, nombre} | None, incidencias}: the incidents of that plan
                                       (?id= too), the open ones first, with their visits and lesson (R-147)
     POST /api/plan/carrera            unit 059: {id, carrera, nombre?, fecha?, objetivo?, tiempo?}: changes those of
@@ -118,7 +120,7 @@ from ..nutricion.asistente import CAMBIADO, Cambiado, Contexto, NoValida, Tarjet
 from ..plan import ABIERTA, CONSERVA, YA_PASO_NO, Planes, estado_sesiones, eventos, semanas
 from ..plan.acciones import tarjeta_garmin
 from ..plan.markdown import escribir
-from ..plan.reloj import GarminNoLlega, NoTraducible, fit_local, quitar
+from ..plan.reloj import GarminNoLlega, NoTraducible, fit_local, quitar, sin_fichero
 from ..storage import DataStore
 
 log = logging.getLogger(__name__)
@@ -700,8 +702,9 @@ def rutas(planes: Planes, store: DataStore | None, ajustes: Ajustes, contexto: C
             return _error(f"No se ha mandado nada: {exc}.", 400)
         except Cambiado as exc:
             return _error(f"{CAMBIADO}. No se ha mandado nada.", 409, tarjeta=exc.tarjeta)
-        except NoValida as exc:
-            return _error(str(exc), 422)
+        except NoValida as exc:  # unit 172 (R7): `fichero` false when it is not a run (no «Bajar fichero»)
+            sesion = await run_in_threadpool(planes.sesion, request.path_params["id"])
+            return _error(str(exc), 422, fichero=sesion is not None and sin_fichero(sesion) is None)
         return JSONResponse({"hecho": f"Hecho: {hecho['hecho']}.", "tarjeta": hecho["tarjeta"]})
 
     async def descartar_reloj(request: Request) -> Response:

@@ -623,7 +623,21 @@ button.anadir-linea { margin-top: 0; }
 .chip-hoy.bien { background: var(--ico-fijo); color: var(--bien); }
 .chip-hoy.falta { color: var(--suave); font-style: italic; }
 .chip-hoy.incompleto { background: var(--alerta-fondo); color: var(--alerta); }
-.actividades-hoy { display: grid; gap: 8px; margin-top: 4px; }
+/* unit 167 (R-503): «Entreno de hoy» folded — one or two lines in a button (› turns ⌄ when unfolded) — and its detail */
+.resumen-entreno { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin: 2px 0 0; padding: 4px 0;
+  border: 0; border-radius: 0; background: transparent; color: var(--texto); font: inherit; text-align: left; cursor: pointer; }
+.resumen-entreno[data-vacio="si"] { cursor: default; }
+.lineas-entreno { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
+.linea-entreno { display: flex; min-width: 0; font-family: var(--letra-cifra); font-size: 1.4rem; font-weight: 600; line-height: 1.15; }
+.linea-entreno .nombre-linea { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.linea-entreno .resto-linea { flex: none; white-space: pre; }
+.resumen-entreno[data-vacio="si"] .linea-entreno { font-family: var(--letra); font-size: .95rem; font-weight: 500; color: var(--suave); }
+.resumen-entreno .chev { flex: none; color: var(--suave); font-size: 1.3rem; transition: transform .15s; }
+.resumen-entreno[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.actividades-hoy { display: grid; gap: 8px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--borde); }
+.movimiento-hoy { margin-top: 4px; }
+.linea-movimiento { margin: 0; font-size: .9rem; color: var(--suave); }
+.linea-movimiento strong { color: var(--texto); font-weight: 600; }
 .actividad-hoy { display: grid; gap: 2px; }
 .actividad-hoy strong { font-family: var(--letra-cifra); font-size: 1.65rem; font-weight: 600; line-height: 1.1; }
 .actividad-hoy span { color: var(--suave); font-size: .9rem; }
@@ -658,13 +672,21 @@ button.anadir-linea { margin-top: 0; }
 .macros-hoy[aria-expanded="true"] .ver-semanas::after { content: " ⌄"; }
 .aviso-macros { color: var(--alerta); background: var(--alerta-fondo); padding: 8px 12px; border-radius: 12px;
   margin: 8px 0 0; font-size: .9rem; }
-.macros-barras { list-style: none; margin: 8px 0 6px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.macro-fila { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.macro-fila .nombre-macro { font-size: .78rem; color: var(--suave); }
-.macro-fila .cifra-macro { font-family: var(--letra-cifra); font-size: 1.35rem; font-weight: 600; line-height: 1.1; overflow-wrap: anywhere; }
-.macro-fila .objetivo-macro { font-size: .8rem; font-weight: 500; color: var(--suave); white-space: nowrap; }
-.barra-macro { position: relative; height: 6px; border-radius: 3px; background: var(--pista); overflow: hidden; }
-.barra-macro .lleno-macro { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--acento); }
+/* unit 167 (R-372, R-502): a row per macro, name · bar · «95 de 112–140 g» (the figure never broken nor cut); the bar
+   with the band of the objective behind what is eaten (the fat: a mark on its minimum) */
+/* the three rows share their columns (each `li` is `display: contents`), so the three bars start and end aligned */
+.macros-barras { list-style: none; margin: 8px 0 6px; padding: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center; gap: 10px 12px; }
+.macro-fila { display: contents; }
+.macro-fila .nombre-macro { font-size: .9rem; font-weight: 500; }
+.macro-fila .cifra-macro { font-family: var(--letra-cifra); font-size: 1.05rem; font-weight: 600; line-height: 1.1; white-space: nowrap; text-align: right; }
+.macro-fila .cifra-macro small { font-size: inherit; font-weight: 500; color: var(--suave); }
+.macro-fila.sin-barra .cifra-macro { grid-column: 2 / -1; text-align: left; }
+.barra-macro { position: relative; height: 12px; border-radius: 6px; background: var(--pista); overflow: hidden; }
+.barra-macro .franja-macro { position: absolute; top: 0; bottom: 0; box-sizing: border-box;
+  background: color-mix(in srgb, var(--texto) 16%, transparent); border-left: 2px solid var(--texto); border-right: 2px solid var(--texto); }
+.barra-macro .marca-macro { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--texto); z-index: 1; }
+.barra-macro .lleno-macro { position: absolute; left: 0; top: 3px; bottom: 3px; width: 0; border-radius: 0 3px 3px 0; background: var(--acento); }
 #hoy-macros-ayer { margin: 6px 0 0; font-size: .85rem; }
 /* «Esta semana»: name · bar · what was done (and «N de M» when the plan foresaw it) */
 .semana-hoy { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; gap: 10px 10px; align-items: center; margin-top: 8px; }
@@ -676,16 +698,28 @@ button.anadir-linea { margin-top: 0; }
 .valor-deporte { text-align: right; font-size: .88rem; color: var(--suave); white-space: nowrap; }
 .valor-deporte small { font-size: inherit; }
 #hoy-semana-sesiones { font-size: .85rem; margin: 0; }
-/* unit 160 (R-496, R-497): the next race and the weight, one line each (label · text · ›), no big figure nor chart */
-.lineas-hoy { display: grid; grid-template-columns: minmax(0, 1fr); }
-#hoy .linea-hoy { display: flex; align-items: center; gap: 10px; padding: 12px 16px; min-height: 48px; }
-#hoy .linea-hoy h2 { font-size: .8rem; margin: 0; font-weight: 600; color: var(--suave); text-transform: uppercase;
-  letter-spacing: .08em; white-space: nowrap; }
+/* unit 160 (R-496, R-497), unit 167: one line (label · text · ›), no big figure nor chart — «Ayer», the weight inside
+   «Cómo llegas» and the race folded at the end */
+#hoy .linea-hoy { display: flex; align-items: center; gap: 10px; padding: 10px 16px; min-height: 48px; color: var(--texto); text-decoration: none; }
+.texto-ayer { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .95rem; font-weight: 600; }
+.texto-ayer strong { color: var(--suave); font-weight: 600; }
+.etiqueta-linea, .etiqueta-carrera { font-size: .8rem; font-weight: 600; color: var(--suave); text-transform: uppercase; letter-spacing: .08em; white-space: nowrap; }
+.linea-peso-hoy { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 8px 0 0; padding: 0 12px; border-radius: 12px;
+  background: var(--pista); color: var(--texto); text-decoration: none; }
+#hoy .carrera-hoy { padding: 0 16px; }
+.carrera-hoy summary { display: flex; align-items: center; min-height: 48px; list-style: none; cursor: pointer; font-size: .95rem; font-weight: 600; }
+.carrera-hoy summary::-webkit-details-marker { display: none; }
+.carrera-hoy summary .cuando-carrera { white-space: pre; }
+.carrera-hoy summary::after { content: "›"; margin-left: auto; padding-left: 10px; color: var(--suave); font-size: 1.1rem; transition: transform .15s; }
+.carrera-hoy[open] summary::after { transform: rotate(90deg); }
+.linea-carrera { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 6px; border-top: 1px solid var(--borde);
+  color: var(--texto); text-decoration: none; }
+.linea-carrera .texto-linea-hoy { justify-content: flex-start; }
 .texto-linea-hoy { flex: 1 1 auto; min-width: 0; display: flex; justify-content: flex-end; font-weight: 600; font-size: .95rem; }
 /* always one line: a long name is cut with «…», the days (or the change of the weight) never */
 .texto-linea-hoy .nombre-linea { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .texto-linea-hoy .resto-linea { flex: none; white-space: pre; }
-.linea-hoy .chev, .dia-semana-plan .chev { color: var(--suave); font-size: 1.1rem; }
+.linea-hoy .chev, .linea-peso-hoy .chev, .linea-carrera .chev, .dia-semana-plan .chev { color: var(--suave); font-size: 1.1rem; }
 /* unit 160 (R-489..R-493, R12): «Semana del plan», a row per day: letter · its short names · › */
 .dias-semana-plan { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; }
 .dia-semana-plan { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 8px; border-radius: 12px;

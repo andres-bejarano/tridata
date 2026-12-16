@@ -101,7 +101,9 @@ def test_antes_de_entrenar_la_sesion_prevista(servidor, abrir, capturar, oscuro)
     expect(tarjeta.locator("h2")).to_have_text("Entreno de hoy · previsto")
     expect(tarjeta.locator(".ver-mas")).to_have_text("Ver plan ›")
     expect(tarjeta.locator(".ver-mas")).to_have_attribute("href", "#fitness/plan")
+    tarjeta.locator("#hoy-entreno-resumen").click()  # unit 167 (R-503): C-503 is the detail, unfolded in place
     previsto = tarjeta.locator(".previsto-131")
+    expect(previsto).to_be_visible()
     expect(previsto.locator(".titulo-131")).to_have_text("Series 3×5′ a 4:05")
     tira = previsto.locator(".tira > span")
     expect(tira).to_have_count(8)  # 20′ · 3 × (5′ + 2′) · 15′
@@ -114,7 +116,7 @@ def test_antes_de_entrenar_la_sesion_prevista(servidor, abrir, capturar, oscuro)
     _comprobar(p, tarjeta, "previsto" + sufijo)
     capturar(p, f"entreno-previsto{sufijo}")
 
-    tarjeta.locator(".previsto-131").click()  # the card goes to the plan
+    tarjeta.locator(".ver-mas").click()  # unit 167 (R-98, C-139): its link goes to the plan, the card no longer
     expect(p.locator("section#fitness")).to_be_visible()
     expect(p).to_have_url(f"{servidor.url}/#fitness/plan")
 
@@ -128,7 +130,9 @@ def test_despues_lo_hecho_con_lo_previsto_al_lado(servidor, abrir, capturar, osc
     tarjeta = p.locator("#hoy-entreno")
     expect(tarjeta.locator("h2")).to_have_text("Entreno de hoy · hecho")
     expect(tarjeta.locator(".ver-mas")).to_have_text("Ver Fitness ›")
+    tarjeta.locator("#hoy-entreno-resumen").click()  # unit 167 (R-503): C-504 is the detail, unfolded in place
     hecho = tarjeta.locator(".actividad-hoy")
+    expect(hecho).to_be_visible()
     expect(hecho.locator("strong")).to_have_text("San Sebastián – Chispa 2×5′ · 42 min")
     expect(hecho.locator("span").first).to_have_text("Carrera · 8,4 km · 5:00/km · FC 141 · 605 kcal")
     comparar = tarjeta.locator(".comparar-131")

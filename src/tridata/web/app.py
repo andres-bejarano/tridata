@@ -1194,6 +1194,10 @@ def crear_app(
                       "frescura": {"estado": "no_ha_llegado", "valor": None}}
         return {"fecha": dia_hoy.isoformat(), "comida": comida,
                 "entreno": entreno(store, dia_hoy) if store is not None else [],
+                # unit 167 (R-505, G-88, G-47): what was trained yesterday (the commutes out, kcal None and never 0);
+                # None without Garmin data in the app, so Hoy never invents a rest day
+                "ayer": ({"fecha": (dia_hoy - timedelta(days=1)).isoformat(),
+                          "entreno": entreno(store, dia_hoy - timedelta(days=1))} if store is not None else None),
                 # unit 131 (R-400): what the plan foresees today and, once Garmin brings it, what was done
                 "entreno_previsto": _previsto(planes, dia_hoy),
                 "entreno_hecho": _hecho(store, dia_hoy) if store is not None else [],

@@ -70,7 +70,9 @@ def test_hoy_corregir_y_fitness(servidor, abrir, ir_a, capturar):  # E2E-34 · R
     expect(movimiento.locator(".desplazamiento-hoy")).to_have_count(0)  # unit 163 (R1): only the line
     expect(tarjeta.get_by_role("button", name="Fue entrenamiento")).to_have_count(0)
     expect(tarjeta.get_by_role("button", name="Fue desplazamiento")).to_have_count(0)
+    tarjeta.locator("#hoy-entreno-resumen").click()  # unit 167 (R-503): what was done, in the unfolded detail
     hechas = tarjeta.locator("#hoy-actividades .actividad-hoy")
+    expect(hechas.first).to_be_visible()
     expect(hechas).to_have_count(1)
     expect(hechas.first.locator("strong")).to_have_text("Rodaje inventado · 45 min")
     _sin_scroll(p, "hoy")
@@ -100,6 +102,8 @@ def test_hoy_corregir_y_fitness(servidor, abrir, ir_a, capturar):  # E2E-34 · R
 
     p = _abrir_hoy(abrir, servidor)
     tarjeta = p.locator("#hoy-entreno")
+    expect(tarjeta.locator("#hoy-entreno-resumen .linea-entreno")).to_have_count(2)  # unit 167: a line each, folded
+    tarjeta.locator("#hoy-entreno-resumen").click()
     expect(tarjeta.locator("#hoy-actividades .actividad-hoy")).to_have_count(2)
     expect(tarjeta.locator("#hoy-movimiento .desplazamiento-hoy")).to_have_count(0)
     expect(tarjeta.locator("#hoy-movimiento .linea-movimiento")).not_to_contain_text("bici")

@@ -50,8 +50,10 @@
     <!-- ================= HOY (unit 030: the day at a glance, hoy.js paints the cards; the app opens here; unit 080:
          three cards, no box to dictate and no card of the Asistente; unit 120 (REC-61): «Hoy completa», top to bottom
          the three rings of «Cómo llegas», the training of today, the food «a N kcal del objetivo» with its three
-         macros, this week by sport, the next race and the weight. The three `.tarjeta-hoy` of always still take to
-         their place; the new ones (`.tarjeta-ir`) too) ================= -->
+         macros, this week by sport, the next race and the weight. The `.tarjeta-hoy` still take to their place; the
+         new ones (`.tarjeta-ir`) too. Unit 167 (S-147): «Cómo llegas» with the weight · «Ayer» · «Entreno de hoy»
+         folded with the movement · Comida · «Esta semana» · «Semana del plan» · «Próxima carrera» folded; the
+         training no longer navigates: it unfolds) ================= -->
     <section id="hoy" class="pantalla" data-pestana="hoy" aria-label="Hoy" hidden>
       <div class="hoy-cab">
         <h1 class="titulo-pantalla">Hoy</h1>
@@ -61,7 +63,9 @@
            is not a `.tarjeta-hoy` (those are the three cards of always and they navigate). Unit 106 (R-308): also the
            line of each run of today and yesterday with its shoe and «Cambiar» / «Elegir» -->
       <article id="hoy-zapatillas" class="tarjeta aviso-zapatillas" role="status" aria-live="polite" hidden></article>
-      <!-- unit 120 (R-376): sleep, HRV and form in three rings with their state in words; the resting HR under them -->
+      <!-- unit 120 (R-376): sleep, HRV and form in three rings with their state in words; the resting HR under them.
+           Unit 167 (R-497, R-498, S-147): the weight in one line under the rings, a link to Nutrición › Balance (the
+           card itself takes to Fitness; its links do their own thing) -->
       <article id="hoy-como-llegas" class="tarjeta tarjeta-hoy llegas-hoy" data-ir="fitness">
         <div class="cab-hoy"><h2>Cómo llegas</h2><a class="ver-mas" href="#fitness">Ver Fitness ›</a></div>
         <ul class="anillos">
@@ -69,24 +73,35 @@
           <li id="hoy-hrv" class="anillo"></li>
           <li id="hoy-frescura" class="anillo"></li>
         </ul>
+        <a id="hoy-peso" class="linea-peso-hoy" href="#balance" hidden>
+          <span class="etiqueta-linea">Peso</span>
+          <span id="hoy-peso-texto" class="texto-linea-hoy"></span>
+          <span class="chev" aria-hidden="true">›</span>
+        </a>
         <p id="hoy-pulso" class="pulso-hoy"></p>
         <p id="hoy-garmin-hora" class="suave"></p>
         <p id="hoy-garmin-error" class="aviso" role="status" aria-live="polite" hidden></p>
         <button id="hoy-actualizar" type="button" class="principal">↻ Actualizar Garmin</button>
       </article>
-      <article id="hoy-entreno" class="tarjeta tarjeta-hoy" data-ir="fitness">
+      <!-- unit 167 (R-505, G-88): «Ayer: Carrera · 45′ · 420 kcal» (or «Ayer: descanso»), taking to that day in
+           Fitness › Plan; hidden without Garmin data in the app -->
+      <a id="hoy-ayer" class="tarjeta linea-hoy linea-ayer" href="#fitness/plan" hidden>
+        <span class="texto-ayer"></span>
+        <span class="chev" aria-hidden="true">›</span>
+      </a>
+      <!-- unit 167 (R-503, R-504, R-98): one or two lines (the summary, a button) and the detail of always unfolded in
+           place by tapping it; the card does not navigate, its link does. The movement of the day in its line, also
+           folded -->
+      <article id="hoy-entreno" class="tarjeta entreno-hoy">
         <div class="cab-hoy"><h2>Entreno de hoy</h2><a class="ver-mas" href="#fitness">Ver Fitness ›</a></div>
-        <div id="hoy-actividades" class="actividades-hoy"></div>
-      </article>
-      <!-- unit 160 (R-489..R-493): Monday to Sunday of the plan in course, a short name per session (G-92), today marked
-           and the marks of Fitness › Plan on the past days; each day takes to it in Fitness › Plan (the card itself
-           does not navigate: it is not a `.tarjeta-ir`). Hidden without a plan in course -->
-      <article id="hoy-semana-plan" class="tarjeta semana-plan-hoy" hidden>
-        <div class="cab-hoy"><h2>Semana del plan</h2><a class="ver-mas" href="#fitness/plan">Ver plan ›</a></div>
-        <ol id="hoy-semana-plan-dias" class="dias-semana-plan"></ol>
+        <button id="hoy-entreno-resumen" type="button" class="resumen-entreno" aria-expanded="false"
+                aria-controls="hoy-actividades"></button>
+        <div id="hoy-actividades" class="actividades-hoy" hidden></div>
+        <div id="hoy-movimiento" class="movimiento-hoy" hidden></div>
       </article>
       <!-- unit 120 (R-371, R-372): «A N kcal del objetivo» (or «N kcal por encima del objetivo») and, without opening
-           anything, protein, carbohydrates and fat; tapping the macros opens their 8 weeks in place (unit 099) -->
+           anything, protein, carbohydrates and fat (unit 167, R-502: a row each with its bar and the band of its
+           objective); tapping the macros opens their 8 weeks in place (unit 099) -->
       <article id="hoy-comida" class="tarjeta tarjeta-hoy" data-ir="dia">
         <div class="cab-hoy"><h2>Comida</h2><a class="ver-mas" href="#dia">Ver Nutrición ›</a></div>
         <p class="grande-hoy num"><span class="antes">A</span> <span class="cifra">—</span> <small id="hoy-queda-texto">kcal del objetivo</small></p>
@@ -106,21 +121,23 @@
         <div class="cab-hoy"><h2>Esta semana</h2><span id="hoy-semana-sesiones" class="suave"></span></div>
         <div id="hoy-semana-filas" class="semana-hoy"></div>
       </article>
-      <!-- unit 120 (R-374, R-375), unit 160 (R-496..R-498): the next race of the plan in course and the weight, one
-           line each («Maratón de Valencia · en 23 días», «78,4 kg · −0,6 en 14 días»), each only when there is
-           something to say; tapping them takes to Fitness › Plan and Nutrición › Balance -->
-      <div class="lineas-hoy">
-        <article id="hoy-carrera" class="tarjeta tarjeta-ir linea-hoy" data-ir="fitness/plan" hidden>
-          <h2>Carrera</h2>
+      <!-- unit 160 (R-489..R-493): Monday to Sunday of the plan in course, a short name per session (G-92), today marked
+           and the marks of Fitness › Plan on the past days; each day takes to it in Fitness › Plan (the card itself
+           does not navigate: it is not a `.tarjeta-ir`). Hidden without a plan in course. Unit 167 (S-147): after
+           «Esta semana», still open (unit 168 folds it) -->
+      <article id="hoy-semana-plan" class="tarjeta semana-plan-hoy" hidden>
+        <div class="cab-hoy"><h2>Semana del plan</h2><a class="ver-mas" href="#fitness/plan">Ver plan ›</a></div>
+        <ol id="hoy-semana-plan-dias" class="dias-semana-plan"></ol>
+      </article>
+      <!-- unit 167 (R-496, R-498): the next race of the plan in course, folded at the end («Próxima carrera · en 23
+           días»); open, «Maratón de Valencia · en 23 días», taking to Fitness › Plan. Hidden without one -->
+      <details id="hoy-carrera" class="tarjeta carrera-hoy" hidden>
+        <summary><span class="etiqueta-carrera">Próxima carrera</span><span id="hoy-carrera-cuando" class="cuando-carrera"></span></summary>
+        <a id="hoy-carrera-linea" class="linea-carrera" href="#fitness/plan">
           <span id="hoy-carrera-texto" class="texto-linea-hoy"></span>
           <span class="chev" aria-hidden="true">›</span>
-        </article>
-        <article id="hoy-peso" class="tarjeta tarjeta-ir linea-hoy" data-ir="balance" hidden>
-          <h2>Peso</h2>
-          <span id="hoy-peso-texto" class="texto-linea-hoy"></span>
-          <span class="chev" aria-hidden="true">›</span>
-        </article>
-      </div>
+        </a>
+      </details>
     </section>
 
     <!-- ================= FITNESS (unit 031: fitness.js paints «Forma» from GET /api/fitness; unit 040: plan.js

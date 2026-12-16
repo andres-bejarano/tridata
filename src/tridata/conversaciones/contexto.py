@@ -76,7 +76,8 @@ changes (a food, a weight, a sync) or the day does. Read only: nothing here writ
 Unit 165 (R-475, R-482, R-494, R-501): the data carry `fuerza`, `fuerza_sin_apuntar` and `ejercicios_de_fuerza`
 (`contexto_fuerza.py`, read only, as `get_fuerza` says them); each session of the plan (here and in `get_plan`) its
 `nombre_corto` (G-92, as Hoy names it) and, on the days already over, its `estado` and `nota`, and the plan its
-`fuera_del_plan` (G-91, from `plan.estado_sesiones.dias`, as Fitness › Plan); the instructions say how to show the
+`fuera_del_plan` (G-91, from `plan.estado_sesiones.dias`, as Fitness › Plan; since unit 170, R-520, of the days
+before today and of today too); the instructions say how to show the
 gym training of the day in an artifact (`ENTRENO_DEL_GIMNASIO`).
 """
 from __future__ import annotations
@@ -139,8 +140,8 @@ PLAN_DIAS_PASADOS = (
     'cada sesión con su "nombre_corto" (el mismo que ve en Hoy: «Easy Run», «Series», «Long Run», «Gym», «Rest», '
     '«Race»…) y, en los días ya pasados, su "estado" (hecha o no_hecha, lo mismo que Fitness › Plan) y su "nota" si la '
     'marcó no hecha con una: lo previsto de un día pasado sin "estado" hecha no se dio por hecho, no lo des por hecho; '
-    'y "fuera_del_plan", lo que hizo en días pasados sin sesión de su deporte ese día (sin las bicis cortas de ir y '
-    'venir), con su id, su deporte, sus minutos y sus km')
+    'y "fuera_del_plan", lo que hizo sin sesión de su deporte ese día, en los días pasados y también hoy (lo hecho '
+    'hasta ahora; sin las bicis cortas de ir y venir), con su id, su deporte, sus minutos y sus km')
 FUERZA_EN_EL_CONTEXTO = (
     '"fuerza", lo que apuntó del gimnasio hoy y los trece días anteriores (lo más reciente primero), cada registro con '
     'su fecha y su día, su "sesion" de Garmin (nombre y minutos; «sin actividad de Garmin»; o «sin elegir» si ese día '
@@ -517,7 +518,8 @@ def _dias_pasados_y_nombres(planes: Planes | None, plan: dict, store: DataStore 
                             sesiones: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Unit 165: each session of `sesiones` (as the team sees them) gets its `nombre_corto` (G-92, with the same data as
     Hoy, `web.hoy_semana`) and, on a day before `hoy`, its `estado` (`hecha` / `no_hecha`) and `nota` (G-91, from
-    `estado_sesiones.dias`, as Fitness › Plan); returns `fuera_del_plan` of the days before today. Nothing without
+    `estado_sesiones.dias`, as Fitness › Plan); returns `fuera_del_plan` of the days up to today inclusive (unit 170,
+    R-520: what is done today without a session of its sport; the sessions of today still get no `estado`). Nothing without
     `planes` or without the id of the plan. Read only."""
     from ..web.plan import lectura  # the minutes of the blocks as Hoy reads them (imported here: `web` imports us)
 
@@ -539,11 +541,11 @@ def _dias_pasados_y_nombres(planes: Planes | None, plan: dict, store: DataStore 
         leida = lectura(base["bloques"])
         minutos = round(sum(t["s"] for t in leida["tira"]) / 60) if leida["tira"] else None
         s["nombre_corto"] = nombre_corto(base, minutos=minutos or None, dia_de_carrera=s["fecha"] in carreras)
-    fin = min(ultima, hoy - timedelta(days=1))
+    fin = min(ultima, hoy)  # unit 170 (R-520): today too, for `fuera_del_plan`
     if primera > fin:
         return []
     dias = estado_sesiones.dias(planes, plan["id"], store, primera, fin, hoy)
-    estado_de = {x["id"]: x for d in dias.values() for x in d["sesiones"]}
+    estado_de = {x["id"]: x for fecha, d in dias.items() if fecha < hoy.isoformat() for x in d["sesiones"]}
     for s in sesiones:
         e = estado_de.get(s["id"])
         if e is not None and e["estado"] in (estado_sesiones.HECHA, estado_sesiones.NO_HECHA):

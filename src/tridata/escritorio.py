@@ -35,6 +35,7 @@ from typing import Any
 from .analisis_pulso import LECTURAS, TRAMO_MINIMO_S, Paso, _media, _puntos, _zona, deriva, leer_bloques
 from .fitness import (_analisis, _carreras_de, _contenidos, _deporte_zonas, _parejas, _vuelta, deporte_semana,
                       zonas_sesion)
+from .movimiento import de_entreno
 from .nutricion.ajustes import HistorialFC
 from .storage import DataStore
 
@@ -110,7 +111,8 @@ def sesiones(store: DataStore | None, historial: HistorialFC | None, hoy: date, 
                                  "hasta": hoy.isoformat(), "sesiones": []}
     if store is None:
         return respuesta
-    delas = [a for a in store.activities_between(desde, hoy) if _del_deporte(a, deporte)]
+    # unit 164 (R-467): a commute by bike is not a session
+    delas = de_entreno(store, [a for a in store.activities_between(desde, hoy) if _del_deporte(a, deporte)])
     delas.sort(key=lambda a: (a["activity_date"], a.get("start_time_local") or "", a["activity_id"]), reverse=True)
     contenidos = _contenidos(store, historial, delas)
     del_plan = _parejas(store, delas)

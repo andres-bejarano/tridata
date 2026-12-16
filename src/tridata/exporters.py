@@ -99,21 +99,33 @@ class MarkdownExporter(Exporter):
     )
 
     @classmethod
-    def _daily_activity_aggregates(cls, activities: list[dict]) -> dict[str, dict[str, float]]:
+    def _daily_activity_aggregates(cls, activities: list[dict],
+                                   clases: dict[str, dict] | None = None) -> dict[str, dict[str, Any]]:
         """Sum, per calendar day, exercise calories and an *estimated* running-step count.
+
+        Unit 164 (R-466): with `clases` (`movimiento.clasificar` of the bikes), the calories of a commute by bike go
+        to `commute_calories` and the commute itself to `commutes` (minutes and where its class comes from), not to
+        `exercise_calories`; without them, every activity is exercise, as always.
 
         Exercise calories come straight from Garmin's per-activity `calories` — a real
         number, not a guess. Running steps are NOT reported by Garmin per activity, so
         they're approximated as duration_minutes * avg_cadence (spm); treat that figure
         as an estimate, not a measurement.
         """
-        by_date: dict[str, dict[str, float]] = {}
+        by_date: dict[str, dict[str, Any]] = {}
         for a in activities:
             day = a.get("activity_date")
             if not day:
                 continue
-            bucket = by_date.setdefault(day, {"exercise_calories": 0.0, "running_steps_est": 0.0})
-            if a.get("calories"):
+            bucket = by_date.setdefault(day, {"exercise_calories": 0.0, "running_steps_est": 0.0,
+                                              "commute_calories": 0.0, "commutes": []})
+            clase = (clases or {}).get(str(a.get("activity_id"))) or {}
+            if clase.get("clase") == "desplazamiento":
+                bucket["commutes"].append({"minutos": (a.get("duration_seconds") or 0) / 60,
+                                           "origen": clase.get("origen")})
+                if a.get("calories"):
+                    bucket["commute_calories"] += a["calories"]
+            elif a.get("calories"):
                 bucket["exercise_calories"] += a["calories"]
             if (
                 a.get("activity_type") in cls._RUNNING_ACTIVITY_TYPES
@@ -125,7 +137,8 @@ class MarkdownExporter(Exporter):
 
     def _render_daily_stats(self, data: dict[str, Any]) -> list[str]:
         stats = data.get("daily_stats", [])
-        agg_by_date = self._daily_activity_aggregates(data.get("activities", []))
+        clases = data.get("clases_bici")  # unit 164: only the MCP's `get_daily_metrics` gives them
+        agg_by_date = self._daily_activity_aggregates(data.get("activities", []), clases)
         lines = [f"## Daily stats ({len(stats)} days)"]
         for s in stats:
             day = s["stat_date"]
@@ -150,14 +163,21 @@ class MarkdownExporter(Exporter):
             )
 
             total_cal = s.get("total_calories")
+            commutes = agg.get("commutes") or []
             if total_cal is not None:
-                exercise_cal = agg.get("exercise_calories", 0.0)
-                if exercise_cal:
+                training_cal = agg.get("exercise_calories", 0.0)
+                commute_cal = agg.get("commute_calories", 0.0)
+                exercise_cal = training_cal + commute_cal  # «⚠ incompleto» compares with every kcal of exercise
+                if exercise_cal or commutes:
                     if exercise_cal > total_cal:
                         # Same story: the day's calorie total is lower than the exercise
                         # calories alone — that total was cached before Garmin finished
                         # accounting for this activity, not a real day total yet.
                         line += f", calorías: {total_cal:.0f} (⚠ incompleto: el ejercicio solo suma {exercise_cal:.0f})"
+                    elif commutes:  # unit 164 (R-466): the commute is said apart, the total never moves
+                        rest_cal = total_cal - exercise_cal
+                        line += (f", calorías: {total_cal:.0f} ({training_cal:.0f} entreno + {commute_cal:.0f} "
+                                 f"desplazamiento + {rest_cal:.0f} basal/NEAT)")
                     else:
                         rest_cal = total_cal - exercise_cal
                         line += f", calorías: {total_cal:.0f} ({exercise_cal:.0f} ejercicio + {rest_cal:.0f} basal/NEAT)"
@@ -165,8 +185,21 @@ class MarkdownExporter(Exporter):
                     line += f", calorías: {total_cal:.0f}"
 
             lines.append(line)
+            if commutes:
+                lines.append(f"  - {self._movimiento_del_dia(steps, commutes)}")
         lines.append("")
         return lines
+
+    @staticmethod
+    def _movimiento_del_dia(steps: Any, commutes: list[dict]) -> str:
+        """Unit 164 (R-466): «movimiento del día: 7.900 pasos + bici 25 min (desplazamiento, por la regla de los 50
+        min)». Imported here, not at the top: this module stays free of the app's other pieces."""
+        from .movimiento import NO_HA_LLEGADO, TEXTO_ORIGEN, texto_bici
+
+        partes = [f"{steps:,} pasos".replace(",", ".") if steps is not None else f"pasos: {NO_HA_LLEGADO}"]
+        partes += [f"{texto_bici(c['minutos'])} (desplazamiento, {TEXTO_ORIGEN.get(c['origen'], c['origen'])})"
+                   for c in commutes]
+        return "movimiento del día: " + " + ".join(partes)
 
     def _render_sleep(self, data: dict[str, Any]) -> list[str]:
         sleep = data.get("sleep", [])

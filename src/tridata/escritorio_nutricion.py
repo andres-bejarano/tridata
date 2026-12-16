@@ -28,6 +28,7 @@ from typing import Any
 
 from . import escritorio
 from .fitness import NOMBRE_DEPORTE, _analisis, _contenidos, _vuelta, deporte_semana
+from .movimiento import de_entreno
 from .nutricion import macros
 from .nutricion.balance import lunes_de, semana, semanas
 from .nutricion.dia import FaltanAjustes, resumen_completo
@@ -144,7 +145,7 @@ def _enteras(partes: Mapping[str, float]) -> dict[str, int]:
 def _actividades(f: Fuentes, desde: date, hasta: date) -> list[dict]:
     if f.store is None or hasta < desde:
         return []
-    lista = list(f.store.activities_between(desde, hasta))
+    lista = de_entreno(f.store, f.store.activities_between(desde, hasta), planes=f.planes)  # unit 164 (R-467)
     lista.sort(key=lambda a: (a["activity_date"], a.get("start_time_local") or "", a["activity_id"]))
     return lista
 

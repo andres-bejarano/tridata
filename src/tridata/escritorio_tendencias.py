@@ -27,6 +27,7 @@ from typing import Any
 from . import escritorio
 from .analisis_pulso import MARGEN_ESTABLE, PARADO, SIN_INICIO_S, VENTANA_S, Detalle, _media, _puntos, _zona
 from .fitness import deporte_semana, zonas_sesion
+from .movimiento import de_entreno
 from .nutricion.ajustes import HistorialFC
 from .storage import DataStore
 
@@ -295,8 +296,8 @@ def _sesion(store: DataStore, historial: HistorialFC | None, a: dict, ppm: int |
 def _del_deporte(store: DataStore | None, desde: date, hasta: date, deporte: str) -> list[dict]:
     if store is None:
         return []
-    return [a for a in store.activities_between(desde, hasta)
-            if a.get("activity_type") not in escritorio.PISCINA and deporte_semana(a) == deporte]
+    return de_entreno(store, [a for a in store.activities_between(desde, hasta)  # unit 164 (R-469): no commutes
+                              if a.get("activity_type") not in escritorio.PISCINA and deporte_semana(a) == deporte])
 
 
 def _comparado(desde: date, hasta: date, dias: int, comparar: str) -> tuple[date, date]:

@@ -87,6 +87,7 @@ from .exporters import (
 )
 from .garmin_client import GarminAuthError, GarminClient, GarminRateLimitError
 from .metrics import compute_pmc, daily_tss
+from .movimiento import de_entreno
 from .nutricion.ajustes import historial_fc_de
 from .storage import DEFAULT_DB_PATH, DataStore
 from .sync import (
@@ -528,7 +529,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "export-pmc":
-        activities = store.get_activities_with_laps(ALL_SPORT_TYPES)
+        # unit 164 (R-469): without the commutes by bike, as Fitness › Tu forma and the MCP; `--chart` the same
+        activities = de_entreno(store, store.get_activities_with_laps(ALL_SPORT_TYPES))
         # unit 031 (G-49): each day with the HR confirmed in Ajustes for it (else .env), as Fitness, Hoy and the MCP
         tss_series = daily_tss(activities, historial_fc_de(DEFAULT_DB_PATH).limites)
         pmc_series = compute_pmc(tss_series)

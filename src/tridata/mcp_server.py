@@ -59,6 +59,7 @@ from .exporters import (
 )
 from .fitness import por_semana
 from .metrics import LimitesDelDia, compute_pmc, daily_tss, pmc_hasta, trimp_for_activity
+from .movimiento import DESPLAZAMIENTO, clasificar, de_entreno, es_desplazamiento
 from .nutricion.ajustes import historial_fc_de
 from .nutricion.registro import SECCIONES
 from .storage import DEFAULT_DB_PATH, DataStore
@@ -263,6 +264,8 @@ def get_daily_metrics(
     }
     # Personal records aren't a daily metric; get_records covers them.
     sliced["personal_records"] = []
+    # unit 164 (R-466): which bike was a commute, so the calories of the day say it apart from the training
+    sliced["clases_bici"] = clasificar(store, sliced.get("activities", []))
     body = MetricsMarkdownExporter().render(sliced)
     return body.replace("# Garmin Connect metrics export", f"# Daily metrics {start} → {end}", 1)
 
@@ -272,7 +275,8 @@ def get_training_load(store: DataStore, days: int = 28, limites: LimitesDelDia |
     if days < 1:
         raise ValueError("days must be >= 1")
     # The EMAs need the whole history to warm up; only the output is trimmed.
-    series = compute_pmc(daily_tss(store.get_activities_with_laps(ALL_SPORT_TYPES), limites))
+    # unit 164 (R-469): without the commutes by bike, as Fitness › Tu forma (`fitness.carga`)
+    series = compute_pmc(daily_tss(de_entreno(store, store.get_activities_with_laps(ALL_SPORT_TYPES)), limites))
     if not series:
         return "_No activities stored yet._"
     # compute_pmc stops at the last activity; extend with rest days up to today.
@@ -296,6 +300,9 @@ def get_training_load(store: DataStore, days: int = 28, limites: LimitesDelDia |
     return "\n".join(lines)
 
 
+FILA_DESPLAZAMIENTOS = "desplazamientos (no es entreno)"  # unit 164 (R-467): the commutes by bike, apart
+
+
 def get_weekly_summary(store: DataStore, weeks: int = 8) -> str:
     if weeks < 1:
         raise ValueError("weeks must be >= 1")
@@ -303,8 +310,11 @@ def get_weekly_summary(store: DataStore, weeks: int = 8) -> str:
     first_monday = this_monday - timedelta(weeks=weeks - 1)
 
     # week -> sport -> totals; the grouping is shared with Fitness › weeks (unit 090), the sums are this tool's own
-    grupos = por_semana(store.get_activities_with_laps(ALL_SPORT_TYPES), first_monday, weeks,
-                        lambda a: _sport_of(a) or "other")
+    # unit 164 (R-467): the commutes by bike go to a row apart (DESPLAZAMIENTO), never into a sport or the total
+    actividades = store.get_activities_with_laps(ALL_SPORT_TYPES)
+    clases = clasificar(store, actividades)
+    grupos = por_semana(actividades, first_monday, weeks,
+                        lambda a: DESPLAZAMIENTO if es_desplazamiento(clases, a) else _sport_of(a) or "other")
     totals: dict[date, dict[str, dict[str, float]]] = {}
     for monday, by_sport_acts in grupos.items():
         totals[monday] = {}
@@ -323,7 +333,8 @@ def get_weekly_summary(store: DataStore, weeks: int = 8) -> str:
         "|---|---|---:|---:|---:|---:|",
     ]
     for monday, by_sport in totals.items():
-        if not by_sport:
+        aparte = by_sport.pop(DESPLAZAMIENTO, None)
+        if not by_sport and aparte is None:
             lines.append(f"| {monday} | — | 0 | 0.0 | 0.0 | 0 |")
             continue
         for sport, t in sorted(by_sport.items()):
@@ -331,6 +342,9 @@ def get_weekly_summary(store: DataStore, weeks: int = 8) -> str:
             lines.append(
                 f"| {monday} | {sport} | {t['n']:.0f} | {t['hours']:.1f} | {km} | {t['trimp']:.0f} |"
             )
+        if aparte is not None:
+            lines.append(f"| {monday} | {FILA_DESPLAZAMIENTOS} | {aparte['n']:.0f} | {aparte['hours']:.1f} | "
+                         f"{aparte['km']:.1f} | — |")
         week_hours = sum(t["hours"] for t in by_sport.values())
         week_trimp = sum(t["trimp"] for t in by_sport.values())
         lines.append(f"| {monday} | **total** | | **{week_hours:.1f}** | | **{week_trimp:.0f}** |")
@@ -387,18 +401,21 @@ def build_server(store: DataStore, limites_fc: Callable[[], LimitesDelDia | None
     def get_daily_metrics_tool(start_date: str | None = None, end_date: str | None = None) -> str:
         """Daily wellness metrics for a date range: steps, calories (exercise vs basal/NEAT),
         resting HR, stress, sleep, HRV, readiness, training status, body battery, SpO2,
-        respiration, hydration. Dates YYYY-MM-DD; defaults to the last 7 days."""
+        respiration, hydration. Dates YYYY-MM-DD; defaults to the last 7 days. A short ride outdoors to the gym
+        is a commute, not training: its calories are said apart, with the steps as the movement of the day."""
         return get_daily_metrics(store, start_date, end_date)
 
     @server.tool(name="get_training_load", annotations=read_only, structured_output=False)
     def get_training_load_tool(days: int = 28) -> str:
-        """Fitness/fatigue/form (CTL/ATL/TSB) for the last `days` days, computed over the full history."""
+        """Fitness/fatigue/form (CTL/ATL/TSB) for the last `days` days, computed over the full history.
+        The commutes by bike (a short ride outdoors to the gym) are not training and add no load."""
         return get_training_load(store, days, limites_fc() if limites_fc is not None else None)
 
     @server.tool(name="get_weekly_summary", annotations=read_only, structured_output=False)
     def get_weekly_summary_tool(weeks: int = 8) -> str:
         """Per-week, per-sport sessions, hours, km and TRIMP for the last `weeks` weeks.
-        The cheapest way to see volume trends."""
+        The cheapest way to see volume trends. The commutes by bike are not training: they go in a row
+        apart that is not added to the week's total."""
         return get_weekly_summary(store, weeks)
 
     @server.tool(name="get_records", annotations=read_only, structured_output=False)

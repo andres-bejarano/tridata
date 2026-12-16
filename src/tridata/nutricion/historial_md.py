@@ -27,7 +27,6 @@ from .cierre import Cierres
 from .dia import FaltanAjustes, resumen_completo
 from .importar_deficit import PESOS, REFERENCIAS, REGISTRO, TARAS, TOTAL_IMPORTADO, numero
 from .margen import total_del_dia
-from .objetivo_dia import ObjetivosDia
 from .peso import RegistroPeso, media_7_dias
 from .recetas import Recetario
 from .registro import RegistroComidas
@@ -206,7 +205,9 @@ def componer(db_path: Path | str, store: Any, hoy: date, *, ahora: datetime | No
     registro = RegistroComidas(db_path)
     pesos = RegistroPeso(db_path)
     ajustes = Ajustes(db_path)
-    objetivos = ObjetivosDia(db_path)
+    from ..plan.previsto_sesion import ObjetivosConPlan  # here: the plan reads the objectives of `nutricion`
+
+    objetivos = ObjetivosConPlan.en(db_path, store, lambda: hoy)  # unit 171 (R-61): as the screen reads the day
     recetario = Recetario(db_path)
     cierres = Cierres(db_path, ajustes=ajustes, pesos=pesos, objetivos=objetivos, store=store, registro=registro)
 

@@ -86,6 +86,11 @@ carrera}] (`inicio`/`fin` «HH:MM» or None: all day).
                                       The three answer like GET /api/plan with plan `id`; 400 with why (an empty title,
                                       an end before the start, a race not of the plan), 404 without that plan or event
 
+Unit 171 (R-521, G-98): «Añadir sesión» (/sesion/anadir) and «Editar» (/sesion/cambiar) take `tipo`, one of descanso,
+gimnasio, bici, natación or carrera (empty or absent at adding: read from its title; absent at changing: the one it
+had); another one answers 400 and saves nothing. Each session of a day of GET /api/plan/semana/N with one of the five
+saved brings its `tipo` (as the selector names it: `fuerza` is «gimnasio»).
+
 Unit 159 (REC-82, R-478..R-480, G-91): each session of a day of GET /api/plan/semana/N also brings its `estado`
 ("hecha" | "no_hecha" | "hoy" | "pendiente" | "descanso"), `marcada` (the athlete said «No la hice») and its `nota`, and
 each activity `fuera_del_plan` (true when that day has no session of its sport), all from `plan.estado_sesiones.dias`
@@ -118,6 +123,7 @@ from starlette.routing import Route
 from ..nutricion.ajustes import Ajustes
 from ..nutricion.asistente import CAMBIADO, Cambiado, Contexto, NoValida, TarjetaMal, confirmar, descartar
 from ..plan import ABIERTA, CONSERVA, YA_PASO_NO, Planes, estado_sesiones, eventos, semanas
+from ..plan.previsto_sesion import TIPO_DE
 from ..plan.acciones import tarjeta_garmin
 from ..plan.markdown import escribir
 from ..plan.reloj import GarminNoLlega, NoTraducible, fit_local, quitar, sin_fichero
@@ -352,6 +358,8 @@ def rutas(planes: Planes, store: DataStore | None, ajustes: Ajustes, contexto: C
             for sesion, r in zip(dia["sesiones"], del_dia, strict=False):  # unit 076: its hour, only if it has one
                 if r["hora"]:
                     sesion["hora"] = r["hora"]
+                if r["deporte"] in TIPO_DE:  # unit 171 (G-98): its type, only when one of the five is saved
+                    sesion["tipo"] = TIPO_DE[r["deporte"]]
             dia["lectura"] = [lectura(s["bloques"]) for s in dia["sesiones"]]  # unit 130: beside, in its order
         propios: dict[str, list[dict[str, Any]]] = {}  # unit 132 (R-407): the own events of each day, by hour
         for e in eventos.leer(planes._db_path, date.fromisoformat(vista["desde"]), date.fromisoformat(vista["hasta"])):
@@ -512,7 +520,8 @@ def rutas(planes: Planes, store: DataStore | None, ajustes: Ajustes, contexto: C
         if not isinstance(ident, int) or isinstance(ident, bool) or await run_in_threadpool(planes.leer, ident) is None:
             return _error(NO_ESTA, 404)
         return await _hacer(lambda: planes.anadir_sesion(ident, _texto(cuerpo, "fecha"), _texto(cuerpo, "titulo"),
-                                                         _bloques(cuerpo), hoy(), hora=_texto(cuerpo, "hora")),
+                                                         _bloques(cuerpo), hoy(), hora=_texto(cuerpo, "hora"),
+                                                         deporte=cuerpo.get("tipo")),
                             lambda: planes.leer(ident), NO_ESTA)
 
     def _bloques(cuerpo: dict) -> list[str] | str:
@@ -523,7 +532,8 @@ def rutas(planes: Planes, store: DataStore | None, ajustes: Ajustes, contexto: C
 
     async def cambiar_sesion(request: Request) -> Response:
         return await _de_sesion(request, lambda c, s: planes.cambiar_sesion(
-            s["id"], _texto(c, "titulo"), _bloques(c), hoy(), hora=_texto(c, "hora") if "hora" in c else CONSERVA))
+            s["id"], _texto(c, "titulo"), _bloques(c), hoy(), hora=_texto(c, "hora") if "hora" in c else CONSERVA,
+            deporte=c.get("tipo") if "tipo" in c else CONSERVA))  # unit 171: without `tipo`, the one it had
 
     async def mover_sesion(request: Request) -> Response:
         return await _de_sesion(request, lambda c, s: planes.mover_sesion(s["id"], _texto(c, "fecha"), hoy()))

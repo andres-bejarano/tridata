@@ -68,17 +68,20 @@ def _fecha(texto: str | None) -> date | None:
     return date.fromisoformat(texto) if texto else None
 
 
-def _fuentes(store: DataStore | None, ajustes: Any) -> escritorio_nutricion.Fuentes:
-    """Unit 144: the repositories the app reads, over the SQLite of `ajustes` (the app keeps them all in one file)."""
-    from ..nutricion import Cierres, ObjetivosDia, RegistroComidas, RegistroPeso
+def _fuentes(store: DataStore | None, ajustes: Any, hoy: Callable[[], date] = date.today) -> escritorio_nutricion.Fuentes:
+    """Unit 144: the repositories the app reads, over the SQLite of `ajustes` (the app keeps them all in one file).
+    Unit 171 (R-61): the objectives with the planned trainings of the sessions of the plan, as the phone reads them."""
+    from ..nutricion import Cierres, RegistroComidas, RegistroPeso
     from ..nutricion.suplementacion import Suplementacion
     from ..plan import Planes
+    from ..plan.previsto_sesion import ObjetivosConPlan
 
     db = ajustes._db_path
-    registro, pesos, objetivos = RegistroComidas(db), RegistroPeso(db), ObjetivosDia(db)
+    planes = Planes(db)
+    registro, pesos, objetivos = RegistroComidas(db), RegistroPeso(db), ObjetivosConPlan(db, planes, store, hoy)
     cierres = Cierres(db, ajustes=ajustes, pesos=pesos, objetivos=objetivos, store=store, registro=registro)
     return escritorio_nutricion.Fuentes(registro=registro, pesos=pesos, ajustes=ajustes, objetivos=objetivos,
-                                        cierres=cierres, store=store, planes=Planes(db),
+                                        cierres=cierres, store=store, planes=planes,
                                         suplementacion=Suplementacion(db))
 
 
@@ -159,7 +162,7 @@ def rutas(store: DataStore | None, ajustes: Any, hoy: Callable[[], date]) -> lis
         if dia is not None and dia > hoy():
             return _error(escritorio_nutricion.FUTURO, 400)
         if not fuentes:
-            fuentes.append(_fuentes(store, ajustes))
+            fuentes.append(_fuentes(store, ajustes, hoy))
         return JSONResponse(await run_in_threadpool(
             escritorio_nutricion.nutricion, fuentes[0], hoy(), desde, vista, dia))
 

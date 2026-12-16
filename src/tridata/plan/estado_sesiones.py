@@ -4,8 +4,8 @@ del plan» are computed when they are shown). Fitness › Plan (`web/plan.py`) a
 from here, so the two screens cannot disagree.
 
 - The sport of a session: the one saved (`plan_sesion.deporte`: carrera, bici, natacion, fuerza); else the one of the
-  icon of its title, as Google Calendar reads it (`calendario.sincronizar._icono`). «Descanso» in its title: a rest
-  day, without a state (`descanso`).
+  icon of its title, as Google Calendar reads it (`calendario.sincronizar._icono`). «Descanso» in its title, or the
+  type `descanso` saved (unit 171, G-98): a rest day, without a state (`descanso`).
 - The sport of an activity: running, bike, swimming or strength (`calendario.sincronizar._deporte`); a ride of less
   than 50 minutes is a commute (`_desplazamiento`): it neither makes a session done nor goes out of the plan.
 - A day that is over: `no_hecha` if the athlete marked it (R-479), else `hecha` if that day has an activity of its sport
@@ -39,6 +39,8 @@ _NOMBRES = {"carrera": "Carrera", "bici": "Bici", "natacion": "Natación", "fuer
 def deporte_de_sesion(sesion: dict[str, Any]) -> str | None:
     """`carrera|bici|natacion|fuerza` of a session (the saved one, else its title's); None for a rest day."""
     guardado = sesion.get("deporte")
+    if guardado == DESCANSO:  # unit 171 (G-98): the type «descanso» chosen, whatever its title says
+        return None
     if guardado in _CLAVES:
         return str(guardado)
     titulo = str(sesion.get("titulo") or "")

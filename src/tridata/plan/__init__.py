@@ -493,7 +493,7 @@ class Planes:
                 **{columna: f[columna] for columna, _ in _RELOJ}}
 
     def sesiones_reloj(self, plan_id: int) -> list[dict[str, Any]]:
-        """`[{id, fecha, titulo, estado, enviada, aviso, hora}]` of the sessions of a plan, in the order of `leer`:
+        """`[{id, fecha, titulo, estado, enviada, aviso, hora, deporte}]` of the sessions of a plan, in the order of `leer`:
         `estado` is "al_dia" (in the watch as it is now), "cambiada" (changed since it was sent) or None (never sent);
         `aviso`, the warning of the last pass with Garmin (unit 061) or None; `hora`, its hour (unit 076) or None. The
         hour does not go to the watch, so it never makes a session «cambiada»."""
@@ -509,7 +509,7 @@ class Planes:
                 estado = "al_dia" if f["garmin_texto"] == ahora and not movida else "cambiada"
             salida.append({"id": f["id"], "fecha": f["fecha"], "titulo": f["titulo"], "estado": estado,
                            "enviada": f["garmin_enviada"] if estado else None, "aviso": f["garmin_aviso"],
-                           "hora": f["hora"]})
+                           "hora": f["hora"], "deporte": f["deporte"]})  # unit 171: its type, as saved
         return salida
 
     def marcar_garmin(self, ident: int, workout_id: int | None, schedule_id: int | None,
@@ -816,37 +816,46 @@ class Planes:
         return fila
 
     def anadir_sesion(self, plan_id: int, fecha: str, titulo: str, bloques: list[str] | str, hoy: date,
-                      hora: str | None = None) -> int:
+                      hora: str | None = None, deporte: str | None = None) -> int:
         """A session on that day (R-199), with its blocks (one line each, the empty ones left out) and its hour if it
         has one (unit 076, «HH:MM»), in the section of the session closest before it; its id. ValueError, with why,
-        for a bad date, a day that is over (`YA_PASO`), an empty title or a bad hour; LookupError without that plan."""
+        for a bad date, a day that is over (`YA_PASO`), an empty title or a bad hour; LookupError without that plan.
+        Unit 171 (G-98): `deporte`, the type chosen (`previsto_sesion.tipo_valido`; None: read from its title)."""
         from .acciones import _sitio
+        from .previsto_sesion import tipo_valido
 
         dia, limpio, lineas = _dia_que_viene(fecha, hoy), _titulo(titulo), _bloques_limpios(bloques)
-        a_la = hora_de(hora)
+        a_la, tipo = hora_de(hora), tipo_valido(deporte)
         with self._connect() as conn:
             self._plan_existe(conn, plan_id)
             apartado, orden = _sitio(conn, "plan_sesion", plan_id, dia)
             cursor = conn.execute("INSERT INTO plan_sesion (plan_id, orden, apartado, fecha, titulo, bloques, clave, "
-                                  "hora) VALUES (?, ?, ?, ?, ?, ?, 0, ?)",
-                                  (plan_id, orden, apartado, dia, limpio, json.dumps(lineas, ensure_ascii=False), a_la))
+                                  "hora, deporte) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)",
+                                  (plan_id, orden, apartado, dia, limpio, json.dumps(lineas, ensure_ascii=False), a_la,
+                                   tipo))
             return int(cursor.lastrowid or 0)
 
     def cambiar_sesion(self, ident: int, titulo: str, bloques: list[str] | str, hoy: date,
-                       hora: str | None | object = CONSERVA) -> None:
+                       hora: str | None | object = CONSERVA, deporte: str | None | object = CONSERVA) -> None:
         """Another title and blocks for that session, in its row (R-200), and its hour (unit 076): not given
         (`CONSERVA`), the one it had stays; «HH:MM», that one; empty or None, none. ValueError for an empty title, a
-        bad hour or a day that is over (R-207); LookupError without it."""
+        bad hour or a day that is over (R-207); LookupError without it. Unit 171 (G-98): `deporte`, its type, the same
+        way (None: read from its title; a sport Garmin set that is not one of the five stays)."""
+        from .previsto_sesion import TIPO_DE, tipo_valido
+
         limpio, lineas = _titulo(titulo), _bloques_limpios(bloques)
         a_la = None if hora is CONSERVA else hora_de(hora)
+        tipo = None if deporte is CONSERVA else tipo_valido(deporte)
         with self._connect() as conn:
             fila = self._fila_sesion(conn, ident)
             _no_pasado(fila["fecha"], hoy)
+            if deporte is CONSERVA or (tipo is None and fila["deporte"] not in TIPO_DE):
+                tipo = fila["deporte"]
             cambiada = fila["titulo"] != limpio or json.loads(fila["bloques"]) != lineas  # unit 168 (S-146)
-            conn.execute("UPDATE plan_sesion SET titulo = ?, bloques = ?, hora = ?, "
+            conn.execute("UPDATE plan_sesion SET titulo = ?, bloques = ?, hora = ?, deporte = ?, "
                          "cambiada = CASE WHEN ? THEN 1 ELSE cambiada END WHERE id = ?",
                          (limpio, json.dumps(lineas, ensure_ascii=False),
-                          fila["hora"] if hora is CONSERVA else a_la, cambiada, ident))
+                          fila["hora"] if hora is CONSERVA else a_la, tipo, cambiada, ident))
 
     def mover_sesion(self, ident: int, fecha: str, hoy: date) -> None:
         """That session to another day, with its blocks, in ONE `UPDATE` of its row: its `orden` stays, so Google
@@ -964,16 +973,19 @@ class Planes:
     # what it says, as it did before, without the checks of Fitness › Plan.
 
     def sesion_de_tarjeta(self, plan_id: int, fecha: str, titulo: str, bloques: list[str], *, hora: str | None = None,
-                          clave: bool = False) -> int:
-        """A new session of a card, in the section of the session closest before it and with a new `orden`; its id."""
+                          clave: bool = False, deporte: str | None = None) -> int:
+        """A new session of a card, in the section of the session closest before it and with a new `orden`; its id.
+        Unit 171: `deporte`, its type (`previsto_sesion.tipo_valido`; None: read from its title)."""
         from .acciones import _sitio
+        from .previsto_sesion import tipo_valido
 
+        tipo = tipo_valido(deporte)
         with self._connect() as conn:
             apartado, orden = _sitio(conn, "plan_sesion", plan_id, fecha)
             cursor = conn.execute("INSERT INTO plan_sesion (plan_id, orden, apartado, fecha, titulo, bloques, clave, "
-                                  "hora) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                                  "hora, deporte) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                   (plan_id, orden, apartado, fecha, titulo, json.dumps(list(bloques), ensure_ascii=False),
-                                   int(clave), hora))
+                                   int(clave), hora, tipo))
             return int(cursor.lastrowid or 0)
 
     def reescribir_sesion(self, ident: int, bloques: list[str], *, titulo: str | None = None, hora: str | None = None,

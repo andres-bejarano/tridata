@@ -925,6 +925,18 @@ async function enSemana(ruta, cuerpo, error, boton, n = undefined) {
 // unit 076: «20:00 · Rodaje» when the session has its hour; the title alone without one
 const conHora = (s) => (s.hora ? `${s.hora} · ${s.titulo}` : s.titulo);
 
+// unit 171 (R-521, G-98): the type of a session, «según el título» (empty) or one of the five
+const TIPOS_SESION = [["", "según el título"], ["descanso", "descanso"], ["gimnasio", "gimnasio"], ["bici", "bici"],
+  ["natacion", "natación"], ["carrera", "carrera"]];
+
+// the selector «Tipo» with `tipo` chosen (the one the session has saved; empty: según el título): [select, its label]
+function campoTipo(tipo = "") {
+  const lista = el("select", { name: "sesion-tipo" },
+    ...TIPOS_SESION.map(([valor, texto]) => el("option", { value: valor, textContent: texto, selected: valor === (tipo ?? "") })));
+  lista.value = tipo ?? "";
+  return [lista, el("label", {}, el("small", { className: "suave", textContent: "Tipo" }), lista)];
+}
+
 // title, blocks and hour of a session: [title input, blocks textarea, their labels, hour input, its label]
 function camposSesion(titulo = "", bloquesSesion = [], hora = "") {
   const [entrada, lTitulo] = campo("Título", { type: "text", required: true, value: titulo, name: "sesion-titulo", placeholder: "Rodaje" });
@@ -940,14 +952,15 @@ function camposSesion(titulo = "", bloquesSesion = [], hora = "") {
 // «Añadir sesión» of a day of today or to come: {item of «⋯», its form}
 function anadirSesion(d) {
   const [titulo, bloquesSesion, lTitulo, lBloques, hora, lHora] = camposSesion();
+  const [tipo, lTipo] = campoTipo();
   const error = cajaError();
   const guardar = el("button", { type: "submit", className: "principal", textContent: "Guardar sesión" });
   const formulario = el("form", { className: "cerrar-incid form-anadir-sesion", hidden: true },
-    el("strong", { textContent: `Nueva sesión el ${diaMes(d.fecha)}` }), lTitulo, lBloques, lHora, error, guardar);
+    el("strong", { textContent: `Nueva sesión el ${diaMes(d.fecha)}` }), lTitulo, lTipo, lBloques, lHora, error, guardar);
   formulario.addEventListener("submit", (evento) => {
     evento.preventDefault();
     enSemana("/api/plan/sesion/anadir", { id: ultimo.plan.id, fecha: d.fecha, titulo: titulo.value, bloques: bloquesSesion.value,
-      hora: hora.value }, error, guardar);
+      hora: hora.value, tipo: tipo.value }, error, guardar);
   });
   return { item: { texto: "Añadir sesión", clase: "anadir-sesion", alHacer: () => alternar(formulario) }, formulario };
 }
@@ -1029,13 +1042,14 @@ function accionesSesion(d, s, r) {
   let formCambiar = null;
   if (viene) {
     const [titulo, bloquesSesion, lTitulo, lBloques, hora, lHora] = camposSesion(s.titulo, s.bloques, s.hora);
+    const [tipo, lTipo] = campoTipo(s.tipo);
     const guardar = el("button", { type: "submit", className: "principal", textContent: "Guardar cambios" });
     formCambiar = el("form", { className: "cerrar-incid form-cambiar-sesion", hidden: true },
-      el("strong", { textContent: `Editar «${s.titulo}»` }), lTitulo, lBloques, lHora, guardar);
+      el("strong", { textContent: `Editar «${s.titulo}»` }), lTitulo, lTipo, lBloques, lHora, guardar);
     formCambiar.addEventListener("submit", (evento) => {
       evento.preventDefault();
-      enSemana("/api/plan/sesion/cambiar", { sesion: r.id, titulo: titulo.value, bloques: bloquesSesion.value, hora: hora.value },
-        error, guardar);
+      enSemana("/api/plan/sesion/cambiar", { sesion: r.id, titulo: titulo.value, bloques: bloquesSesion.value, hora: hora.value,
+        tipo: tipo.value }, error, guardar);
     });
   }
   const [dia, lDia] = campo("Nuevo día", { type: "date", required: true, name: "sesion-dia", value: viene ? d.fecha : (ultimo?.hoy ?? ""),

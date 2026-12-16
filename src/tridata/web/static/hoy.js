@@ -40,6 +40,14 @@
 // Each row is a link to `#fitness/plan/AAAA-MM-DD` (plan.js opens that week with that day in sight). Without a plan in
 // course the card is hidden. The next race and the weight are one line each («Maratón de Valencia · en 23 días»,
 // «78,4 kg · −0,6 en 14 días»), without a big figure nor a chart, still taking to their place.
+// Unit 167 (REC-85, R-496..R-498, R-502..R-505; S-147): Hoy more compact. «Entreno de hoy» folded in one or two lines
+// (`#hoy-entreno-resumen`: «Series 3×5′ · ~56′», «Carrera · 45′ · 420 kcal», «y N más», «Hoy aún no has entrenado»;
+// kcal that did not arrive say «⚠ incompleto», never 0, G-93) and tapping it unfolds in place the detail of always
+// (strip, blocks, foreseen/done, the button of strength); the card no longer navigates, its link does. The movement of
+// the day in its line, also folded. «Ayer: Carrera · 45′ · 420 kcal» (`ayer` of /api/hoy; «Ayer: descanso») takes to
+// that day in Fitness › Plan. The weight in one line inside «Cómo llegas», taking to Balance; the race folded at the
+// end («Próxima carrera · en 23 días»). The macros, a row each: name · bar · «95 de 112–140 g», the bar up to 1,25 ×
+// the top of the objective (fat: 1,5 × its minimum) with the band of the objective (fat: a mark on its minimum).
 
 import { formatoFecha, formatoNumero } from "./formato.js";
 import { lineaZapatilla, preguntaZapatilla } from "./fitness.js";
@@ -69,6 +77,7 @@ let fechaHoy = null; // unit 162: the day painted, for the session of strength
 export function iniciarHoy(opciones) {
   ({ api, alActualizarDia } = opciones);
   $("hoy-actualizar").addEventListener("click", actualizarGarmin);
+  $("hoy-entreno-resumen").addEventListener("click", alternarEntreno); // unit 167: it unfolds, it does not navigate
   const macros = $("hoy-macros"); // unit 099: it opens its weeks, it does not navigate
   macros.addEventListener("click", alternarSemanas);
   macros.addEventListener("keydown", (evento) => {
@@ -99,6 +108,7 @@ function pintarHoy(h) {
   $("hoy-fecha").textContent = fechaLarga.format(new Date(`${h.fecha}T12:00:00`)).replace(",", "");
   pintarComida(h.comida, h.comida_frase);
   if (h.macros) pintarMacros(h.macros, h.grasa_objetivo_g);
+  pintarAyer(h.ayer ?? null);
   pintarEntreno(h.entreno_hecho ?? h.entreno, h.entreno_previsto ?? []);
   pintarSemanaPlan(h.semana_plan ?? null);
   pintarMovimiento(h.movimiento ?? null);
@@ -165,30 +175,46 @@ function nodo(etiqueta, clase, texto) {
   return n;
 }
 
-// Unit 120 (R-372): a bar from 0 to the top of the objective (fat: its minimum), what is eaten filled with the colour
-// of its macro; past the top, full.
-function barra(llevas, tope, color) {
+// Unit 167 (R-502): the bar measures up to 1,25 × the top of the objective (fat: 1,5 × its minimum): what is eaten
+// filled with the colour of its macro (past the end, full) and the band of the objective (a range) or a mark (one
+// number, the fat's minimum) on it, so below, within and above read at a glance.
+function barra(llevas, desde, hasta, color) {
+  const escala = (desde === hasta ? 1.5 : 1.25) * hasta;
+  const pct = (g) => `${Math.max(0, Math.min(100, (g / escala) * 100)).toFixed(2)}%`;
   const b = nodo("div", `barra-macro ${color}`);
+  b.setAttribute("aria-hidden", "true");
+  const objetivo = nodo("span", desde === hasta ? "marca-macro" : "franja-macro");
+  objetivo.style.left = pct(desde);
+  if (desde !== hasta) objetivo.style.width = pct(hasta - desde);
   const lleno = nodo("span", "lleno-macro");
-  lleno.style.width = tope ? `${Math.max(0, Math.min(100, (llevas / tope) * 100))}%` : "0";
-  b.append(lleno);
+  lleno.style.width = pct(llevas);
+  b.append(objetivo, lleno); // the band behind what is eaten; the mark (z-index) on top
   return b;
 }
 
-// «Proteína» · «112 / 112-140 g» · its bar, as the mockup of 2026-12-02 (C-472)
-function filaMacro(nombre, llevas, objetivo, laBarra) {
-  const fila = nodo("li", "macro-fila");
+const estadoMacro = (g, desde, hasta) => (g < desde ? "bajo" : g > hasta ? "encima" : "dentro");
+
+// «Proteína» · its bar · «95 de 112–140 g» in one row (R-372); without a bar, the figure takes its place
+function filaMacro(nombre, texto, laBarra, estado) {
+  const fila = nodo("li", `macro-fila${laBarra ? "" : " sin-barra"}`);
+  if (estado) fila.dataset.estado = estado;
   fila.append(nodo("span", "nombre-macro", nombre));
-  const cifra = nodo("strong", "cifra-macro num");
-  if (llevas !== null) cifra.append(`${llevas} `);
-  cifra.append(nodo("small", "objetivo-macro", objetivo));
+  const cifra = nodo("span", "cifra-macro num");
+  if (laBarra) { // «95» stands out, « de 112–140 g» quieter
+    const corte = texto.indexOf(" ");
+    cifra.append(texto.slice(0, corte), nodo("small", "", texto.slice(corte)));
+    fila.append(laBarra);
+  } else {
+    cifra.textContent = texto;
+  }
   fila.append(cifra);
-  if (laBarra) fila.append(laBarra);
   return fila;
 }
 
 const COLORES = { proteina: "lima", hidratos: "acento" };
 const gramos = (g) => enteras.format(Math.round(g));
+const rangoG = (a, b) => (a === b ? `${a} g` : `${a}–${b} g`);
+const rangoKg = (a, b) => `${decimal.format(a)}–${decimal.format(b)} g/kg`;
 const objetivoGrasa = (g) => (g ? `≥ ${g} g` : "≥ 20 %");
 
 // Unit 101 (R-277, C-341): below 80 % of what is eaten with macros, only its objective: no bars, no grams eaten, no
@@ -196,11 +222,10 @@ const objetivoGrasa = (g) => (g ? `≥ ${g} g` : "≥ 20 %");
 function soloObjetivo(d, grasaG) {
   const filas = MACROS.map(([clave, , titulo]) => {
     const x = d[clave];
-    const [a, b] = x.objetivo_g ?? x.objetivo_g_kg;
-    const rango = x.objetivo_g ? `${a}-${b} g` : `${decimal.format(a)}-${decimal.format(b)} g/kg`;
-    return filaMacro(titulo, null, `objetivo ${rango}`, null);
+    const texto = x.objetivo_g ? rangoG(...x.objetivo_g) : rangoKg(...x.objetivo_g_kg);
+    return filaMacro(titulo, `objetivo ${texto}`, null);
   });
-  filas.push(filaMacro("Grasa", null, `objetivo ${objetivoGrasa(grasaG)}`, null));
+  filas.push(filaMacro("Grasa", `objetivo ${objetivoGrasa(grasaG)}`, null));
   return filas;
 }
 
@@ -216,14 +241,17 @@ function pintarMacros(m, grasaG) {
   const filas = MACROS.map(([clave, , titulo]) => {
     const x = d[clave];
     if (x.objetivo_g) {
-      return filaMacro(titulo, gramos(x.g), `/ ${x.objetivo_g[0]}-${x.objetivo_g[1]} g`,
-        barra(x.g, x.objetivo_g[1], COLORES[clave]));
+      const [a, b] = x.objetivo_g;
+      return filaMacro(titulo, `${gramos(x.g)} de ${rangoG(a, b)}`, barra(x.g, a, b, COLORES[clave]),
+        estadoMacro(x.g, a, b));
     }
-    const [a, b] = x.objetivo_g_kg; // without a weight: only g/kg (R-274, C-347)
-    return filaMacro(titulo, `${gramos(x.g)} g`, `/ ${decimal.format(a)}-${decimal.format(b)} g/kg`,
-      barra(0, 0, COLORES[clave]));
+    // without a weight: only g/kg and no bar (R-274, C-347)
+    return filaMacro(titulo, `${gramos(x.g)} g · ${rangoKg(...x.objetivo_g_kg)}`, null);
   });
-  filas.push(filaMacro("Grasa", gramos(d.grasa.g), `/ ${objetivoGrasa(grasaG)}`, barra(d.grasa.g, grasaG, "amarillo")));
+  filas.push(grasaG
+    ? filaMacro("Grasa", `${gramos(d.grasa.g)} de ${grasaG} g`, barra(d.grasa.g, grasaG, grasaG, "amarillo"),
+      d.grasa.g < grasaG ? "bajo" : "dentro")
+    : filaMacro("Grasa", `${gramos(d.grasa.g)} g · ${objetivoGrasa(grasaG)}`, null));
   $("hoy-macros-barras").replaceChildren(...filas);
   pintarAvisos(d);
   $("hoy-macros-ayer").textContent = `Ayer: ${textoVeredicto(m.ayer)}`;
@@ -277,7 +305,6 @@ function cabezaEntreno(modo) {
   const alPlan = modo === "previsto";
   ir.textContent = alPlan ? "Ver plan ›" : "Ver Fitness ›";
   ir.setAttribute("href", alPlan ? "#fitness/plan" : "#fitness");
-  tarjeta.dataset.ir = alPlan ? "fitness/plan" : "fitness";
 }
 
 const minutosPrevistos = (p) => (p.minutos ? `~${p.minutos}′` : null);
@@ -316,6 +343,8 @@ function sesionPrevista(p) {
 }
 
 const kmTexto = (km) => `${decimal.format(km)} km`;
+// unit 167 (G-93, G-47): kcal Garmin did not give say so, never a 0 nor nothing
+const kcalOIncompleto = (n) => (n === null || n === undefined ? "⚠ incompleto" : kcal(n));
 
 // with a session foreseen, also distance, pace and HR; without one, as it always was (sport and kcal)
 function filaHecha(a, completa) {
@@ -327,19 +356,14 @@ function filaHecha(a, completa) {
   }
   const extra = completa ? [a.km ? kmTexto(a.km) : null, a.ritmo ?? null, a.pulso ? `FC ${a.pulso}` : null] : [];
   const detalle = [a.deporte, ...extra,
-    a.kcal === null || a.kcal === undefined ? null : kcal(a.kcal)].filter(Boolean).join(" · ");
+    kcalOIncompleto(a.kcal)].filter(Boolean).join(" · ");
   fila.append(nodo("strong", "", `${a.nombre} · ${a.minutos} min`), nodo("span", "", detalle));
   return fila;
 }
 
 // Unit 157 (R-461): «Movimiento del día», inside the card of the training; unit 163: only the line
 function pintarMovimiento(m) {
-  let caja = $("hoy-movimiento");
-  if (!caja) {
-    caja = nodo("div", "movimiento-hoy");
-    caja.id = "hoy-movimiento";
-    $("hoy-actividades").after(caja);
-  }
+  const caja = $("hoy-movimiento"); // unit 167: in index.html, after the detail (so it shows folded too)
   if (!m) { caja.replaceChildren(); caja.hidden = true; return; }
   const linea = nodo("p", "linea-movimiento");
   linea.append(nodo("strong", "", "Movimiento del día: "), m.texto);
@@ -364,23 +388,80 @@ function comparar(actividades, previstos) {
   return caja;
 }
 
+// Unit 167 (R-503): a line of the summary, «principal · resto»: a long principal is cut with «…», the rest never
+function lineaEntreno(principal, resto) {
+  const linea = nodo("span", "linea-entreno");
+  linea.append(nodo("span", "nombre-linea", principal));
+  if (resto) linea.append(nodo("span", "resto-linea", ` · ${resto}`));
+  return linea;
+}
+
+// two lines at most: with more, the second says «y N más»
+const dosComoMucho = (lista, linea) => (lista.length <= 2 ? lista.map(linea)
+  : [linea(lista[0]), lineaEntreno(`y ${lista.length - 1} más`)]);
+
+const lineaPrevista = (p) => lineaEntreno(p.titulo, minutosPrevistos(p));
+const lineaHecha = (a) => lineaEntreno(a.deporte, `${a.minutos}′ · ${kcalOIncompleto(a.kcal)}`);
+
+function ponerEntreno(abierto) {
+  $("hoy-entreno-resumen").setAttribute("aria-expanded", String(abierto));
+  $("hoy-actividades").hidden = !abierto;
+  $("hoy-entreno").classList.toggle("abierta", abierto);
+}
+
+function alternarEntreno() {
+  const resumen = $("hoy-entreno-resumen");
+  if (resumen.dataset.vacio === "si") return; // R3: nothing to unfold
+  ponerEntreno(resumen.getAttribute("aria-expanded") !== "true");
+}
+
+// The summary (folded) and the detail of always (unit 131, unchanged), which a tap unfolds; a repaint keeps it as it was
 function pintarEntreno(actividades, previstos) {
+  const resumen = $("hoy-entreno-resumen");
+  const abierto = resumen.getAttribute("aria-expanded") === "true";
+  const lineas = nodo("span", "lineas-entreno");
+  const chev = nodo("span", "chev", "›");
+  chev.setAttribute("aria-hidden", "true");
+  let detalle = [];
   if (!actividades.length && previstos.length) { // R-400: before training, what the plan foresees
     cabezaEntreno("previsto");
-    $("hoy-actividades").replaceChildren(...previstos.map(sesionPrevista));
-    return;
+    lineas.append(...dosComoMucho(previstos, lineaPrevista));
+    detalle = previstos.map(sesionPrevista);
+  } else if (actividades.length) {
+    cabezaEntreno(previstos.length ? "hecho" : null);
+    lineas.append(...dosComoMucho(actividades, lineaHecha));
+    detalle = actividades.map((a) => filaHecha(a, previstos.length > 0));
+    if (previstos.length) detalle.push(comparar(actividades, previstos));
+  } else {
+    cabezaEntreno(null);
+    lineas.append(lineaEntreno("Hoy aún no has entrenado."));
   }
-  cabezaEntreno(actividades.length && previstos.length ? "hecho" : null);
-  const filas = actividades.map((a) => filaHecha(a, previstos.length > 0));
-  if (!filas.length) {
-    const nada = document.createElement("p");
-    nada.className = "suave";
-    nada.textContent = "Hoy aún no has entrenado.";
-    filas.push(nada);
-  } else if (previstos.length) {
-    filas.push(comparar(actividades, previstos));
+  $("hoy-actividades").replaceChildren(...detalle);
+  if (detalle.length) {
+    delete resumen.dataset.vacio;
+    resumen.setAttribute("aria-controls", "hoy-actividades");
+    resumen.replaceChildren(lineas, chev);
+    ponerEntreno(abierto);
+  } else {
+    resumen.replaceChildren(lineas);
+    ponerEntreno(false);
+    resumen.removeAttribute("aria-expanded");
+    resumen.removeAttribute("aria-controls");
+    resumen.dataset.vacio = "si";
   }
-  $("hoy-actividades").replaceChildren(...filas);
+}
+
+// Unit 167 (R-505, G-88, G-47): «Ayer: Carrera · 45′ · 420 kcal · Fuerza · 50′ · 300 kcal», «Ayer: descanso»; the
+// kcal that did not arrive are left out (never 0). Without Garmin data in the app (`ayer` null), no line.
+function pintarAyer(a) {
+  const linea = $("hoy-ayer");
+  linea.hidden = !a;
+  if (!a) return;
+  linea.setAttribute("href", `#fitness/plan/${a.fecha}`);
+  const partes = a.entreno.map((e) => [e.deporte, `${e.minutos}′`,
+    e.kcal === null || e.kcal === undefined ? null : kcal(e.kcal)].filter(Boolean).join(" · "));
+  linea.querySelector(".texto-ayer").replaceChildren(nodo("strong", "", "Ayer:"),
+    ` ${partes.length ? partes.join(" · ") : "descanso"}`);
 }
 
 function horas(segundos) {
@@ -495,11 +576,14 @@ function pintarLinea(id, principal, resto) {
   $(id).replaceChildren(nodo("span", "nombre-linea", principal), nodo("span", "resto-linea", ` · ${resto}`));
 }
 
+// unit 167 (R-496): folded, «Próxima carrera · en 23 días»; open, «Maratón de Valencia · en 23 días»
 function pintarCarrera(c) {
   $("hoy-carrera").hidden = !c;
   if (!c) return;
   const corte = c.texto.lastIndexOf(" · ");
-  pintarLinea("hoy-carrera-texto", c.texto.slice(0, corte), c.texto.slice(corte + 3));
+  const cuando = c.texto.slice(corte + 3);
+  $("hoy-carrera-cuando").textContent = ` · ${cuando}`;
+  pintarLinea("hoy-carrera-texto", c.texto.slice(0, corte), cuando);
 }
 
 function pintarPeso(p) {

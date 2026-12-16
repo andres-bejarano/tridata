@@ -62,9 +62,10 @@ def test_tarjeta_macros_y_sus_ocho_semanas(servidor, abrir, capturar, oscuro):  
     expect(tarjeta).to_contain_text("Macros")
     barras = p.locator("#hoy-macros-barras")
     # unit 120 (R-372, C-472): «eaten / objective in g», the fat too in grams (≥ 20 % of the day's kcal)
-    expect(barras).to_contain_text("95 / 112-140 g")
-    expect(barras).to_contain_text("300 / 420-700 g")
-    expect(barras).to_contain_text(re.compile(r"24 / ≥ \d+ g"))
+    # unit 167 (R-372, R-502, C-632): a row each, «95 de 112–140 g»; the fat «24 de N g», N its minimum
+    expect(barras).to_contain_text("95 de 112–140 g")
+    expect(barras).to_contain_text("300 de 420–700 g")
+    expect(barras).to_contain_text(re.compile(r"24 de \d+ g"))
     expect(p.locator("#hoy-macros-barras .barra-macro")).to_have_count(3)
     expect(p.locator("#hoy-macros-ayer")).to_have_text("Ayer: proteína alto · hidratos bajo · grasa bien")
     expect(p.locator("#hoy-macros-semanas")).to_be_hidden()
@@ -93,7 +94,7 @@ def test_tarjeta_aproximado_y_sin_peso(servidor, abrir, capturar):  # R5, R2 · 
     expect(p.locator("#hoy-macros")).to_contain_text(
         "Macros de solo el 65 % de lo comido · 1 alimento sin macros: pídeselos al equipo")
     expect(p.locator("#hoy-macros")).to_contain_text("apunta tu peso para verlo en gramos")
-    expect(p.locator("#hoy-macros-barras")).to_contain_text("1,6-2,0 g/kg")
+    expect(p.locator("#hoy-macros-barras")).to_contain_text("1,6–2,0 g/kg")  # unit 167: the range with «–»
     expect(p.locator("#hoy-macros-barras .barra-macro")).to_have_count(0)
     expect(p.locator("#hoy-macros-ayer")).to_have_text("Ayer: sin macros")
     capturar(p, "macros-aproximado-sin-peso-claro", completa=True)
@@ -114,8 +115,8 @@ def test_tarjeta_bajo_el_80_solo_el_aviso_y_su_objetivo(servidor, abrir, captura
     expect(aviso).to_have_text("Macros de solo el 24 % de lo comido · 12 alimentos sin macros: pídeselos al equipo")
     barras = p.locator("#hoy-macros-barras")
     expect(barras.locator(".barra-macro")).to_have_count(0)
-    expect(barras).to_contain_text("112-140 g")  # its objective of the day (S-95)
-    expect(barras).to_contain_text("420-700 g")
+    expect(barras).to_contain_text("112–140 g")  # its objective of the day (S-95); unit 167: the range with «–»
+    expect(barras).to_contain_text("420–700 g")
     expect(barras).to_contain_text(re.compile(r"objetivo ≥ \d+ g"))  # unit 120: the fat's objective in grams
     expect(barras).not_to_contain_text(" / ")  # nothing eaten next to its objective
     expect(barras).not_to_contain_text("de las kcal")  # no % of fat
@@ -129,7 +130,7 @@ def test_las_otras_tarjetas_siguen_igual(servidor, abrir):  # «NO debe haber ca
     servidor.dia_de_prueba()
     p = _abrir_hoy(abrir, servidor)
     expect(p.locator("#hoy-comida")).to_contain_text(re.compile(r"760 de [\d.]+ kcal comidas"))  # unit 120: «de» its objective
-    expect(p.locator("section#hoy .tarjeta-hoy")).to_have_count(3)
+    expect(p.locator("section#hoy .tarjeta-hoy")).to_have_count(2)  # unit 167 (C-139): the training unfolds now
     p.locator("#hoy-macros").click()
     expect(p.locator("section#hoy")).to_be_visible()  # the card of the macros does not navigate
     p.locator("#hoy-comida .grande-hoy").click()  # unit 120: the macros are inside the food (they open their weeks)

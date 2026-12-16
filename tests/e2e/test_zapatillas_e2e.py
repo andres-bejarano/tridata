@@ -55,7 +55,9 @@ def test_fitness_lista_las_zapatillas_y_hoy_avisa(servidor, abrir, ir_a, captura
     expect(aviso).to_contain_text("Zapatillas")
     expect(aviso).to_contain_text("Asics Meta Speed Sky Tokyo 350 de 400 km, toca cambiarla pronto")
     expect(aviso).not_to_contain_text("SonicBlast")
-    expect(hoy.locator(".tarjeta-hoy")).to_have_count(3)  # the cards of always are still three
+    # unit 167 (R-98, C-139): «Entreno de hoy» unfolds instead of navigating — two `.tarjeta-hoy` and the card
+    expect(hoy.locator(".tarjeta-hoy")).to_have_count(2)
+    expect(hoy.locator("#hoy-entreno")).to_have_count(1)
     capturar(p, f"hoy-aviso-zapatillas-{'oscuro' if oscuro else 'claro'}")
     ir_a(p, "fitness")
     lista = p.locator("#fitness-zapatillas-lista .zapatilla")
@@ -76,7 +78,9 @@ def test_sin_ninguna_cerca_del_tope_hoy_no_dice_nada(servidor, abrir):  # C-367
     expect(hoy.locator("#hoy-comida")).to_be_visible()
     expect(hoy.locator(".aviso-zapatillas")).to_be_hidden()
     expect(hoy).not_to_contain_text("Zapatillas")
-    expect(hoy.locator(".tarjeta-hoy")).to_have_count(3)
+    # unit 167 (R-98, C-139): «Entreno de hoy» unfolds instead of navigating — two `.tarjeta-hoy` and the card
+    expect(hoy.locator(".tarjeta-hoy")).to_have_count(2)
+    expect(hoy.locator("#hoy-entreno")).to_have_count(1)
 
 
 def test_cambiar_el_tope_y_los_km_en_fitness(servidor, abrir, ir_a, capturar):  # C-365, C-369
@@ -201,7 +205,9 @@ def test_la_pregunta_en_hoy_y_en_fitness(servidor, abrir, ir_a, capturar, oscuro
     expect(aviso).not_to_contain_text("¿Con qué zapatilla")
     aviso.get_by_role("button", name="Elegir").click()
     expect(aviso.locator(".opciones-zapatilla button")).to_have_count(3)
-    expect(hoy.locator(".tarjeta-hoy")).to_have_count(3)  # the cards of always are still three
+    # unit 167 (R-98, C-139): «Entreno de hoy» unfolds instead of navigating — two `.tarjeta-hoy` and the card
+    expect(hoy.locator(".tarjeta-hoy")).to_have_count(2)
+    expect(hoy.locator("#hoy-entreno")).to_have_count(1)
     expect(aviso.locator(".tarjeta-hoy")).to_have_count(0)
     capturar(p, f"hoy-pregunta-zapatilla-{'oscuro' if oscuro else 'claro'}")
     # in Fitness the same question (unit 123, R-383: no «Últimas carreras» any more)
@@ -218,7 +224,9 @@ def test_la_pregunta_en_hoy_y_en_fitness(servidor, abrir, ir_a, capturar, oscuro
     aviso.get_by_role("button", name="Gel Nimbus 28").click()
     expect(aviso).to_contain_text("20/10: 8,1 km con Gel Nimbus 28")
     expect(aviso.get_by_role("button", name="Cambiar")).to_be_visible()
-    expect(hoy.locator(".tarjeta-hoy")).to_have_count(3)
+    # unit 167 (R-98, C-139): «Entreno de hoy» unfolds instead of navigating — two `.tarjeta-hoy` and the card
+    expect(hoy.locator(".tarjeta-hoy")).to_have_count(2)
+    expect(hoy.locator("#hoy-entreno")).to_have_count(1)
     ir_a(p, "fitness")
     expect(_fila(p, "Gel Nimbus 28")).to_contain_text("158 de 700 km")
     expect(pregunta).to_be_hidden()
@@ -287,13 +295,17 @@ def test_la_linea_de_la_carrera_en_hoy_y_en_fitness(servidor, abrir, ir_a, captu
     aviso = hoy.locator(".aviso-zapatillas")
     expect(aviso).to_contain_text("20/10: 12,4 km con SonicBlast")
     expect(aviso.locator(".tarjeta-hoy")).to_have_count(0)
-    expect(hoy.locator(".tarjeta-hoy")).to_have_count(3)  # the cards of always are still three
+    # unit 167 (R-98, C-139): «Entreno de hoy» unfolds instead of navigating — two `.tarjeta-hoy` and the card
+    expect(hoy.locator(".tarjeta-hoy")).to_have_count(2)
+    expect(hoy.locator("#hoy-entreno")).to_have_count(1)
     aviso.get_by_role("button", name="Cambiar").click()
     expect(aviso.locator(".opciones-zapatilla button")).to_have_count(4)  # one per shoe in use
     capturar(p, f"hoy-linea-zapatilla-cambiar-{tema}")
     aviso.get_by_role("button", name="Gel Nimbus 28").click()
     expect(aviso).to_contain_text("20/10: 12,4 km con Gel Nimbus 28")
-    expect(hoy.locator(".tarjeta-hoy")).to_have_count(3)
+    # unit 167 (R-98, C-139): «Entreno de hoy» unfolds instead of navigating — two `.tarjeta-hoy` and the card
+    expect(hoy.locator(".tarjeta-hoy")).to_have_count(2)
+    expect(hoy.locator("#hoy-entreno")).to_have_count(1)
     ir_a(p, "fitness")
     expect(_fila(p, "Gel Nimbus 28")).to_contain_text("162 de 700 km")
     expect(_fila(p, "SonicBlast")).to_contain_text("310 de 700 km")

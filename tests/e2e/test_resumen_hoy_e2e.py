@@ -68,9 +68,12 @@ def test_abre_en_hoy_con_sus_tarjetas(servidor, abrir, capturar, oscuro):  # R1,
     assert _marcada(p) == "Hoy"
     expect(p.locator("section#dia")).to_be_hidden()
     expect(p.locator("#hoy-comida")).to_contain_text(re.compile(r"760 de [\d.]+ kcal comidas"))  # unit 120: «de» its objective
-    expect(p.locator("#hoy-entreno")).to_contain_text("Carrera suave")
-    expect(p.locator("#hoy-entreno")).to_contain_text("45 min")
-    expect(p.locator("#hoy-entreno")).to_contain_text("520 kcal")
+    # unit 167 (R-503, C-636): folded, «Carrera · 45′ · 520 kcal»; its name and «45 min» in the detail, unfolded
+    expect(p.locator("#hoy-entreno-resumen .linea-entreno")).to_have_text("Carrera · 45′ · 520 kcal")
+    p.locator("#hoy-entreno-resumen").click()
+    expect(p.locator("#hoy-actividades")).to_contain_text("Carrera suave")
+    expect(p.locator("#hoy-actividades")).to_contain_text("45 min")
+    expect(p.locator("#hoy-actividades")).to_contain_text("520 kcal")
     llegas = p.locator("#hoy-como-llegas")
     # unit 120 (R-376): the three rings (sleep, HRV as «VFC», form) with the mean of the 7 nights, and the resting HR
     expect(llegas).to_contain_text("Sueño · 7 h 12")
@@ -81,10 +84,11 @@ def test_abre_en_hoy_con_sus_tarjetas(servidor, abrir, capturar, oscuro):  # R1,
     expect(p.locator("#hoy-garmin-hora")).to_have_text("Garmin: sincronizado a las 9:05")
     expect(p.locator("#hoy-actualizar")).to_have_text("↻ Actualizar Garmin")
     expect(p.locator("#hoy-asistente")).to_have_count(0)  # unit 080 (S-27): three cards
-    expect(p.locator("section#hoy .tarjeta-hoy")).to_have_count(3)
+    # unit 167 (R-98, C-139): «Entreno de hoy» unfolds instead of navigating, so two `.tarjeta-hoy` navigate
+    expect(p.locator("section#hoy .tarjeta-hoy")).to_have_count(2)
     expect(p.locator("#entrada")).to_have_count(0)  # unit 080 (S-6): no box nor microphone
     expect(p.locator("#grabar")).to_have_count(0)
-    for t in p.locator("section#hoy .tarjeta-hoy").all():
+    for t in p.locator("section#hoy .tarjeta-hoy, #hoy-entreno").all():
         assert t.bounding_box()["height"] >= 44
     _sin_scroll(p)
     capturar(p, f"hoy-con-datos-{'oscuro' if oscuro else 'claro'}", completa=True)

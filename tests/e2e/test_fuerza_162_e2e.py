@@ -106,6 +106,7 @@ def test_movil_de_hoy_a_apuntar_y_la_progresion(servidor, abrir, capturar, tema)
     p = _abrir_hoy(abrir, servidor, tema=tema)
 
     # R1 · C-591: the row «Fuerza» of today's training opens its session
+    p.locator("#hoy-entreno-resumen").click()  # unit 167 (R-503): the row «Fuerza» is in the unfolded detail
     fila = p.locator("#hoy-actividades .fila-fuerza")
     expect(fila).to_contain_text("Fuerza")
     fila.click()

@@ -67,9 +67,10 @@ def test_semana_del_plan_en_hoy(servidor, abrir, capturar, tema):  # R1 (portant
     tarjeta = p.locator("#hoy-semana-plan")
     expect(tarjeta).to_be_visible()
     expect(tarjeta.locator("h2")).to_have_text("Semana del plan")
-    entreno = p.locator("#hoy-entreno").bounding_box()
-    assert entreno["y"] < tarjeta.bounding_box()["y"]  # under «Entreno de hoy»…
-    assert p.evaluate("document.getElementById('hoy-entreno').nextElementSibling.id") == "hoy-semana-plan"  # just
+    # unit 167 (S-147): under «Esta semana» now (it was under «Entreno de hoy»)
+    semana = p.locator("#hoy-semana").bounding_box()
+    assert semana["y"] < tarjeta.bounding_box()["y"]  # under «Esta semana»…
+    assert p.evaluate("document.getElementById('hoy-semana').nextElementSibling.id") == "hoy-semana-plan"  # just
     filas = _filas(p)
     expect(filas).to_have_count(7)
     expect(filas.locator(".letra-dia")).to_have_text(list("LMXJVSD"))
@@ -137,6 +138,7 @@ def test_carrera_y_peso_en_una_linea(servidor, abrir, ir_a):  # R9, R10, R11 · 
     _plan(servidor)
     p = _abrir_hoy(abrir, servidor)
     carrera, peso = p.locator("#hoy-carrera"), p.locator("#hoy-peso")
+    carrera.locator("summary").click()  # unit 167 (R-496): the race is folded at the end; its line, once open
     expect(carrera.locator(".texto-linea-hoy")).to_have_text("Maratón de Valencia · en 46 días")
     expect(peso.locator(".texto-linea-hoy")).to_have_text("78,4 kg · −0,6 en 14 días")
     for linea in (carrera, peso):
@@ -150,6 +152,8 @@ def test_carrera_y_peso_en_una_linea(servidor, abrir, ir_a):  # R9, R10, R11 · 
     expect(p).to_have_url(f"{servidor.url}/#balance")
     expect(p.locator("section#balance")).to_be_visible()
     ir_a(p, "hoy")
+    if not carrera.evaluate("e => e.open"):
+        carrera.locator("summary").click()
     carrera.locator(".texto-linea-hoy").click()
     expect(p).to_have_url(f"{servidor.url}/#fitness/plan")
     expect(p.locator("#fitness-plan")).to_be_visible()
@@ -163,6 +167,7 @@ def test_carrera_de_nombre_largo_sigue_en_una_linea(servidor, abrir):  # R9, R12
     with __import__("sqlite3").connect(servidor.db) as conn:
         conn.execute("UPDATE plan_carrera SET nombre = 'Maratón Internacional de la Ciudad Inventada'")
     p = _abrir_hoy(abrir, servidor)
+    p.locator("#hoy-carrera summary").click()  # unit 167 (R-496): folded; its line, once open
     texto = p.locator("#hoy-carrera .texto-linea-hoy")
     expect(texto).to_have_text("Maratón Internacional de la Ciudad Inventada · en 46 días")
     resto, caja = p.locator("#hoy-carrera .resto-linea").bounding_box(), texto.bounding_box()

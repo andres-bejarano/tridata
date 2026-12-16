@@ -255,11 +255,12 @@ def test_hoy_completa(servidor, abrir, capturar, tema):  # R3, R4, R5, R6, R7 ·
     expect(macros).to_have_count(3)
     expect(macros.nth(0)).to_contain_text("Proteína")
     expect(macros.nth(0)).to_contain_text("112")
-    expect(macros.nth(0)).to_contain_text(f"/ {api['macros']['hoy']['proteina']['objetivo_g'][0]}-")
+    # unit 167 (R-372, R-502): «112 de 112–140 g», a row each
+    expect(macros.nth(0)).to_contain_text(f"112 de {api['macros']['hoy']['proteina']['objetivo_g'][0]}–")
     expect(macros.nth(1)).to_contain_text("Hidratos")
     expect(macros.nth(1)).to_contain_text("150")
     expect(macros.nth(2)).to_contain_text("Grasa")
-    expect(macros.nth(2)).to_contain_text(f"40 / ≥ {api['grasa_objetivo_g']} g")
+    expect(macros.nth(2)).to_contain_text(f"40 de {api['grasa_objetivo_g']} g")
     expect(p.locator("#hoy-macros-barras .barra-macro")).to_have_count(3)
     expect(p.locator("#hoy-macros-semanas")).to_be_hidden()
     p.locator("#hoy-macros").click()  # the 8 weeks, one tap away
@@ -288,7 +289,8 @@ def test_hoy_completa(servidor, abrir, capturar, tema):  # R3, R4, R5, R6, R7 ·
     expect(p.locator("#hoy-peso")).to_contain_text("71,4 kg · −0,6 en 14 días")
     expect(p.locator("#hoy-peso svg")).to_have_count(0)
 
-    expect(p.locator("section#hoy .tarjeta-hoy")).to_have_count(3)  # the three of always, still navigating
+    # unit 167 (R-98, C-139): «Entreno de hoy» unfolds now; Comida and «Cómo llegas» still navigate
+    expect(p.locator("section#hoy .tarjeta-hoy")).to_have_count(2)
     _sin_scroll(p, f"hoy-{tema}")
     capturar(p, f"120-hoy-{tema}", completa=True)
     capturar(p, f"120-hoy-arriba-{tema}")
@@ -346,12 +348,16 @@ def test_lo_de_al_lado_en_los_dos_temas(servidor, abrir, ir_a, capturar, tema): 
 def test_las_tarjetas_de_hoy_llevan_a_su_sitio(servidor, abrir):  # R8
     _hoy_completa_de_prueba(servidor)
     p = _abrir_hoy(abrir, servidor)
-    for tarjeta, url, visible in (("#hoy-comida", "#dia", "section#dia"), ("#hoy-entreno", "#fitness", "section#fitness"),
-                                  ("#hoy-como-llegas", "#fitness", "section#fitness"),
-                                  ("#hoy-semana", "#fitness/plan", "#fitness-plan"),
-                                  ("#hoy-carrera", "#fitness/plan", "#fitness-plan"),
+    # unit 167 (R-98, C-139, R-496..R-498): «Entreno de hoy» unfolds instead (test_hoy_compacta_167_e2e.py); the race
+    # is opened before tapping its line, and the weight is its own line inside «Cómo llegas»
+    for tarjeta, url, visible in (("#hoy-comida h2", "#dia", "section#dia"),
+                                  ("#hoy-como-llegas h2", "#fitness", "section#fitness"),
+                                  ("#hoy-semana h2", "#fitness/plan", "#fitness-plan"),
+                                  ("#hoy-carrera-linea", "#fitness/plan", "#fitness-plan"),
                                   ("#hoy-peso", "#balance", "section#balance")):
-        p.locator(tarjeta).locator("h2").first.click()
+        if tarjeta == "#hoy-carrera-linea":
+            p.locator("#hoy-carrera summary").click()
+        p.locator(tarjeta).first.click()
         expect(p).to_have_url(f"{servidor.url}/{url}")
         expect(p.locator(visible)).to_be_visible()
         p.locator("nav.pestanas .pestana", has_text="Hoy").click()

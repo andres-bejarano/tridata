@@ -18,6 +18,7 @@
 """
 from __future__ import annotations
 
+import re
 import sqlite3
 import statistics
 import unicodedata
@@ -107,14 +108,35 @@ def minutos_tipicos(store: Any, deporte: str, hoy: date) -> int | None:
     return round(statistics.median(minutos)) if minutos else None
 
 
+# «1h30», «1h 30'», «1 h 30 min», «90'», «90 min», «2h» at the start of a block (ronda 4)
+_TIEMPO_DELANTE = re.compile(r"^\s*(?:(\d+)\s*h(?:oras?)?\s*(?:(\d+)\s*(?:'|′|min)?)?|(\d+)\s*(?:'|′|min\b))",
+                             re.IGNORECASE)
+
+
+def _minutos_que_encabezan(bloques: list[str]) -> int | None:
+    """Ronda 4 (R4): a block with a zone or watts and no series («1h30 en Z2», «90' en Z2», «2h a 200 W») is not
+    translated by the watch, but the time it starts with is its duration. The sum of all of them; None if any block
+    does not start with a time (an unreadable block of series still goes to the title or the median)."""
+    total = 0
+    for bloque in bloques:
+        m = _TIEMPO_DELANTE.match(bloque)
+        if m is None:
+            return None
+        horas, mas, solo = m.groups()
+        total += int(solo) if solo is not None else int(horas) * 60 + int(mas or 0)
+    return total or None
+
+
 def minutos_de_sesion(sesion: Mapping[str, Any], store: Any, hoy: date) -> int:
-    """Its blocks as the watch reads them → its title → the median of its sport → 60 (R4), between 1 and 600."""
+    """Its blocks as the watch reads them → the time each block starts with → its title → the median of its sport →
+    60 (R4), between 1 and 600."""
     from . import reloj
     from .nombre_corto import minutos_del_titulo
 
     deporte = estado_sesiones.deporte_de_sesion(dict(sesion)) or "carrera"
-    segundos = reloj.duracion([str(b) for b in sesion.get("bloques") or []], deporte)
-    minutos = round(segundos / 60) if segundos else None
+    bloques = [str(b) for b in sesion.get("bloques") or []]
+    segundos = reloj.duracion(bloques, deporte)
+    minutos = round(segundos / 60) if segundos else _minutos_que_encabezan(bloques)
     minutos = minutos or minutos_del_titulo(str(sesion.get("titulo") or "")) or minutos_tipicos(store, deporte, hoy)
     return max(1, min(600, int(minutos or MINUTOS_SIN_NADA)))
 

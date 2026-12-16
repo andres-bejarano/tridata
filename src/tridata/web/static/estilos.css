@@ -720,10 +720,41 @@ button.anadir-linea { margin-top: 0; }
 .texto-linea-hoy .nombre-linea { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .texto-linea-hoy .resto-linea { flex: none; white-space: pre; }
 .linea-hoy .chev, .linea-peso-hoy .chev, .linea-carrera .chev, .dia-semana-plan .chev { color: var(--suave); font-size: 1.1rem; }
-/* unit 160 (R-489..R-493, R12): «Semana del plan», a row per day: letter · its short names · › */
+/* unit 160 (R-489..R-493, R12): «Semana del plan», a row per day: letter · its short names · ›
+   unit 168 (R-489, R-506, R-507, R10): the week alive — folded in one line (the word «Semana» is what gets cut, never
+   the dates nor «N de M»); open, ‹ › beside it; each row ≥ 44 px, its link to the day stretched over the whole row
+   and the trainings done above it; four states told apart without the colour (✓, ↻, struck through, the words) */
+#hoy .semana-plan-hoy { padding-top: 0; padding-bottom: 0; }
+#hoy .semana-plan-hoy.abierta { padding-top: 6px; padding-bottom: 8px; }
+.cab-semana-viva { display: flex; align-items: center; gap: 4px; margin: 0; font-size: .95rem; }
+.linea-semana-viva { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0;
+  border: 0; background: none; color: var(--texto); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.linea-semana-viva::after { content: "›"; flex: none; margin-left: auto; color: var(--suave); font-size: 1.1rem; transition: transform .15s; }
+.linea-semana-viva[aria-expanded="true"]::after { transform: rotate(90deg); }
+.texto-semana { flex: 1 1 auto; min-width: 0; display: flex; white-space: nowrap; }
+.texto-semana .palabra-semana { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.texto-semana .fechas-semana, .texto-semana .cuenta-semana { flex: none; white-space: pre; }
+.texto-semana .cuenta-semana { color: var(--suave); }
+/* open, the arrows take room: «N de M» goes under the dates instead of widening the card */
+.abierta .texto-semana { flex-wrap: wrap; }
+.abierta .texto-semana .palabra-semana { display: none; }
+.abierta .texto-semana .cuenta-semana { flex-basis: 100%; font-size: .85rem; font-weight: 500; }
+.semana-plan-hoy { min-width: 0; }
+.flecha-semana-viva { flex: none; width: 44px; height: 44px; border: 1px solid var(--borde); border-radius: 12px; background: var(--tarjeta);
+  color: var(--texto); font-size: 1.3rem; line-height: 1; cursor: pointer; }
+.flecha-semana-viva:disabled { opacity: .35; cursor: default; }
+.flecha-semana-viva[hidden] { display: none; }
 .dias-semana-plan { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; }
-.dia-semana-plan { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 8px; border-radius: 12px;
+.dias-semana-plan[aria-busy="true"] { min-height: 44px; }
+.dia-semana-plan { position: relative; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 8px; border-radius: 12px;
   color: var(--texto); text-decoration: none; }
+.dia-semana-plan .ir-dia { display: flex; align-items: center; gap: 10px; flex: none; color: inherit; text-decoration: none; }
+.dia-semana-plan .ir-dia::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+.dia-semana-plan a.sesion-semana-plan { position: relative; z-index: 1; color: inherit; text-decoration: none;
+  border-bottom: 1px dotted var(--suave); }
+.sesion-semana-plan.cambiada .marca { color: var(--acento); }
+.sesion-semana-plan.fuera { font-style: italic; }
+.sesion-semana-plan.fuera .etiqueta-fuera { color: var(--suave); font-size: .85rem; }
 .dia-semana-plan.hoy { background: var(--pista); box-shadow: inset 3px 0 0 var(--acento); }
 .dia-semana-plan .letra-dia { width: 22px; flex: none; font-weight: 700; color: var(--suave); text-align: center; }
 .dia-semana-plan.hoy .letra-dia { color: var(--texto); }
@@ -731,7 +762,8 @@ button.anadir-linea { margin-top: 0; }
 .sesiones-semana-plan { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: .95rem; }
 .sesion-semana-plan { white-space: nowrap; }
 .sesion-semana-plan .marca { color: var(--bien); font-weight: 700; }
-.sesion-semana-plan.no_hecha { text-decoration: line-through; text-decoration-thickness: 2px; color: var(--suave); }
+.sesion-semana-plan.no_hecha { color: var(--suave); }
+.sesion-semana-plan.no_hecha s { text-decoration: line-through; text-decoration-thickness: 2px; }
 .sesion-semana-plan.vacia { color: var(--suave); }
 .macros-semanas { margin-top: 8px; border-top: 1px solid var(--borde); padding-top: 8px; display: grid; gap: 8px; }
 .macro-semana { display: grid; gap: 2px; font-size: .92rem; }
@@ -1559,6 +1591,7 @@ button.ver-semanas-plan { min-height: 44px; border-radius: 12px; color: var(--ac
 .estado-dia, .en-garmin, .garmin-cambiada { display: inline-flex; align-items: center; min-height: 28px; padding: 3px 10px; border-radius: 999px; font-size: .82rem; font-weight: 600; }
 .estado-dia.no_hecho { color: var(--peligro); background: color-mix(in srgb, var(--peligro) 12%, transparent); }
 .estado-dia.hoy { color: var(--suave); background: var(--pista); font-weight: 500; }
+.estado-dia.cambiada-plan { color: var(--acento); background: var(--acento-suave); } /* unit 168 (S-146): «✓ cambiada» */
 .en-garmin { color: var(--acento); background: var(--acento-suave); }
 .garmin-cambiada { color: var(--alerta); background: var(--alerta-fondo); }
 .estados-dia .mandar-garmin { min-height: 44px; padding: 0 12px; border: 1px solid var(--acento); border-radius: 999px; color: var(--acento); font-size: .85rem; font-weight: 600; text-decoration: none; }

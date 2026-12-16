@@ -66,7 +66,11 @@
                                   of the line «Movimiento del día» of Nutrición › Día)
                                   Unit 160 (R-489..R-493): `semana_plan` (`web/hoy_semana.py`), Monday to Sunday of
                                   the plan in course with a short name per session (G-92) and, on past days, the
-                                  state of Fitness › Plan (G-91); null without a plan in course
+                                  state of Fitness › Plan (G-91). Unit 168 (R-506): `semana_viva`, also «cambiada»,
+                                  today's state once done, what was done out of the plan and `titulo`, `planeadas`,
+                                  `hechas`, `fuera`, `anterior`, `siguiente`; never null (without a plan, what was
+                                  done is out of the plan)
+    GET  /api/hoy/semana?lunes=   Unit 168 (R-507): the same for the week before or after (`web/hoy_semana.py`)
                                   Unit 030 (G-48): «Actualizar Garmin» also takes the routine's lock (`sync.lock`
                                   next to the database): with `tridata sync` running it is the same 409 «en_marcha»,
                                   and it brings at least yesterday and today
@@ -265,7 +269,7 @@ from ..conversaciones import Conversaciones
 from .conversaciones import rutas_coach
 from .recetas import rutas as rutas_recetas
 from .plan import lectura, rutas as rutas_plan
-from .hoy_semana import semana_del_plan
+from .hoy_semana import rutas as rutas_hoy_semana, semana_viva  # unit 168: the week alive
 from ..plan import Planes
 from ..calendario import Calendario
 from .calendario import Despertar, Sincronizacion, rutas as rutas_calendario
@@ -1201,8 +1205,9 @@ def crear_app(
                 # unit 131 (R-400): what the plan foresees today and, once Garmin brings it, what was done
                 "entreno_previsto": _previsto(planes, dia_hoy),
                 "entreno_hecho": _hecho(store, dia_hoy) if store is not None else [],
-                # unit 160 (R-489..R-493): the week of the plan, a short name per session and the marks of 159
-                "semana_plan": semana_del_plan(planes, store, dia_hoy),
+                # unit 160 (R-489..R-493): the week of the plan, a short name per session and the marks of 159;
+                # unit 168 (R-506): the week alive (also «cambiada» and what was out of the plan), never None
+                "semana_plan": semana_viva(planes, store, dia_hoy),
                 # unit 157 (R-461): the steps and the commutes by bike, with the kcal of Nutrición › Día
                 "movimiento": movimiento_del_dia(resumen["gasto"].get("desglose"),
                                                  (resumen["gasto"].get("desglose") or {}).get("pasos_garmin")),
@@ -1352,5 +1357,6 @@ def crear_app(
         *rutas_movimiento(store, ahora),
         *rutas_escritorio(store, ajustes, hoy),
         *rutas_fuerza(store, registro.db_path, planes, hoy, ahora),
+        *rutas_hoy_semana(planes, store, hoy),  # unit 168 (R-507): GET /api/hoy/semana?lunes=
         Mount("/static", StaticFiles(directory=ESTATICOS), name="static"),
     ])

@@ -12,6 +12,13 @@ from here, so the two screens cannot disagree.
   and `no_hecha` if not. Today: `hecha` with an activity of its sport, else `hoy`. After today: `pendiente`.
 - «Fuera del plan»: each activity of a day up to today without any session of its sport that day.
 - Two sessions of the same sport with one activity: both `hecha` (G-91, literal; not paired one to one).
+
+Unit 168 (S-146, G-94): a session done that, after it was put in the plan, was moved to another day or got another
+title or blocks (`plan_sesion.cambiada`, set by `Planes.mover_sesion`, `cambiar_sesion`, `reescribir_sesion` and
+`aplicar_garmin`) is `cambiada` where it would be `hecha`; not done, it is `no_hecha` as always. Without a plan
+(`plan_id` None) there are no sessions: everything done up to today is out of the plan. With `con_actividad`, each
+session carries `actividad` (`{id, deporte}` of the first activity of its sport that day by hour; None if not done),
+for Hoy to take to its detail in Fitness (R-508); without it the shape is the one of unit 159.
 """
 from __future__ import annotations
 
@@ -22,6 +29,7 @@ from typing import Any
 from ..calendario.sincronizar import _DEPORTES, _deporte, _desplazamiento, _icono, _plano
 
 HECHA, NO_HECHA, HOY, PENDIENTE, DESCANSO = "hecha", "no_hecha", "hoy", "pendiente", "descanso"
+CAMBIADA = "cambiada"  # unit 168 (S-146): done, but moved or changed in the plan after it was put there
 _DESCANSO = re.compile(r"\bdescanso\b")
 _CLAVES = {clave for _, _, clave in _DEPORTES}
 _DEL_ICONO = {icono: clave for _, icono, clave in _DEPORTES}
@@ -43,7 +51,12 @@ def _segundos(a: dict[str, Any]) -> int:
     return round(float(a.get("moving_duration_seconds") or a.get("duration_seconds") or 0))
 
 
-def dias(planes: Any, plan_id: int, store: Any, desde: date, hasta: date, hoy: date) -> dict[str, dict[str, Any]]:
+def _hora(a: dict[str, Any]) -> str:
+    return str(a.get("start_time_local") or a.get("start_time_gmt") or "~")
+
+
+def dias(planes: Any, plan_id: int | None, store: Any, desde: date, hasta: date, hoy: date, *,
+         con_actividad: bool = False) -> dict[str, dict[str, Any]]:
     """For each ISO day from `desde` to `hasta`: `{"sesiones": [{id, titulo, deporte, estado, marcada, nota}],
     "fuera_del_plan": [{actividad_id, deporte, nombre, segundos, distancia_m}]}` (R8). Without `store`, every past
     session not marked is `no_hecha` and nothing is out of the plan."""
@@ -58,8 +71,10 @@ def dias(planes: Any, plan_id: int, store: Any, desde: date, hasta: date, hoy: d
             if del_entreno is None or _desplazamiento(a):
                 continue
             entrenos.setdefault(str(a["activity_date"]), []).append((del_entreno[1], a))
+    for lista in entrenos.values():  # unit 168: by hour, so the activity of a session is the first of its sport
+        lista.sort(key=lambda x: _hora(x[1]))
     deportes_del_dia: dict[str, set[str]] = {}
-    for s in planes.sesiones_entre(plan_id, desde, hasta):
+    for s in planes.sesiones_entre(plan_id, desde, hasta) if plan_id is not None else []:
         dia = date.fromisoformat(s["fecha"])
         deporte = deporte_de_sesion(s)
         hechos = {clave for clave, _ in entrenos.get(s["fecha"], [])}
@@ -69,15 +84,20 @@ def dias(planes: Any, plan_id: int, store: Any, desde: date, hasta: date, hoy: d
             marcada = False
         else:
             deportes_del_dia.setdefault(s["fecha"], set()).add(deporte)
+            hecha = CAMBIADA if s.get("cambiada") else HECHA  # unit 168 (S-146)
             if dia < hoy:
-                estado = NO_HECHA if marcada or deporte not in hechos else HECHA
+                estado = NO_HECHA if marcada or deporte not in hechos else hecha
             elif dia == hoy:
-                estado = HECHA if deporte in hechos else HOY
+                estado = hecha if deporte in hechos else HOY
             else:
                 estado = PENDIENTE
-        salida[s["fecha"]]["sesiones"].append({"id": s["id"], "titulo": s["titulo"], "deporte": deporte,
-                                               "estado": estado, "marcada": marcada,
-                                               "nota": s.get("nota") if marcada else None})
+        fila = {"id": s["id"], "titulo": s["titulo"], "deporte": deporte, "estado": estado, "marcada": marcada,
+                "nota": s.get("nota") if marcada else None}
+        if con_actividad:  # unit 168 (R-508): the first activity of its sport that day, by hour
+            a = next((a for clave, a in entrenos.get(s["fecha"], []) if clave == deporte), None) \
+                if estado in (HECHA, CAMBIADA) else None
+            fila["actividad"] = {"id": a.get("activity_id"), "deporte": deporte} if a is not None else None
+        salida[s["fecha"]]["sesiones"].append(fila)
     for fecha, lista in entrenos.items():
         if fecha not in salida:
             continue
@@ -91,4 +111,4 @@ def dias(planes: Any, plan_id: int, store: Any, desde: date, hasta: date, hoy: d
     return salida
 
 
-__all__ = ["DESCANSO", "HECHA", "HOY", "NO_HECHA", "PENDIENTE", "deporte_de_sesion", "dias"]
+__all__ = ["CAMBIADA", "DESCANSO", "HECHA", "HOY", "NO_HECHA", "PENDIENTE", "deporte_de_sesion", "dias"]

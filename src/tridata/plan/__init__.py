@@ -225,6 +225,10 @@ _DEPORTE = (("deporte", "TEXT"), ("garmin_revisado", "TEXT"))
 _NO_HECHA = (("no_hecha", "INTEGER"), ("nota_no_hecha", "TEXT"))
 # unit 166 (R-494): the short name the team gave a session for the week of Hoy, NULL: the one of the rule (G-92)
 _NOMBRE_CORTO = (("nombre_corto", "TEXT"),)
+# unit 168 (S-146): 1 once a session was moved to another day or got another title or blocks after it was put in the plan
+# (by hand, by a card of the team or by «Garmin manda»); NULL/0: never. The hour, the short name, the sport and «no
+# hecha» do not count. What changed before this unit is not known (NULL)
+_CAMBIADA = (("cambiada", "INTEGER"),)
 _COLUMNAS_GARMIN = {"titulo", "bloques", "fecha", "garmin_workout_id", "garmin_schedule_id", "garmin_actualizado",
                     "garmin_texto", "deporte", "garmin_revisado"}
 # unit 044: the columns of a live incident, added to an older base without them
@@ -341,7 +345,7 @@ class Planes:
             conn.executescript(_AL_BORRAR_SESION)
             # unit 166: after the 138, so a rebuild that fails leaves the base exactly as it was
             tiene = {f["name"] for f in conn.execute("PRAGMA table_info(plan_sesion)")}
-            for columna, tipo in _NOMBRE_CORTO:
+            for columna, tipo in (*_NOMBRE_CORTO, *_CAMBIADA):  # unit 168: `cambiada`, the same way
                 if columna not in tiene:
                     conn.execute(f"ALTER TABLE plan_sesion ADD COLUMN {columna} {tipo}")
 
@@ -566,8 +570,13 @@ class Planes:
                     else:
                         valores["garmin_fecha"] = valores["fecha"]
                 if valores:
-                    conn.execute(f"UPDATE plan_sesion SET {', '.join(f'{c} = ?' for c in valores)} "  # noqa: S608
-                                 "WHERE id = ? AND plan_id = ?", (*valores.values(), ident, plan_id))
+                    # unit 168 (S-146): Garmin moved it or changed its title or blocks: `cambiada`
+                    cambia = " OR ".join(f"{c} IS NOT ?" for c in ("fecha", "titulo", "bloques") if c in valores)
+                    marca = (f", cambiada = CASE WHEN {cambia} THEN 1 ELSE cambiada END" if cambia else "")
+                    conn.execute(f"UPDATE plan_sesion SET {', '.join(f'{c} = ?' for c in valores)}{marca} "  # noqa: S608
+                                 "WHERE id = ? AND plan_id = ?",
+                                 (*valores.values(), *(valores[c] for c in ("fecha", "titulo", "bloques")
+                                                       if c in valores), ident, plan_id))
             if cambios.anadir:
                 orden = orden_nuevo_de_sesion(conn, plan_id)
                 fila = conn.execute("SELECT apartado FROM plan_sesion WHERE plan_id = ? ORDER BY orden DESC LIMIT 1",
@@ -833,9 +842,11 @@ class Planes:
         with self._connect() as conn:
             fila = self._fila_sesion(conn, ident)
             _no_pasado(fila["fecha"], hoy)
-            conn.execute("UPDATE plan_sesion SET titulo = ?, bloques = ?, hora = ? WHERE id = ?",
+            cambiada = fila["titulo"] != limpio or json.loads(fila["bloques"]) != lineas  # unit 168 (S-146)
+            conn.execute("UPDATE plan_sesion SET titulo = ?, bloques = ?, hora = ?, "
+                         "cambiada = CASE WHEN ? THEN 1 ELSE cambiada END WHERE id = ?",
                          (limpio, json.dumps(lineas, ensure_ascii=False),
-                          fila["hora"] if hora is CONSERVA else a_la, ident))
+                          fila["hora"] if hora is CONSERVA else a_la, cambiada, ident))
 
     def mover_sesion(self, ident: int, fecha: str, hoy: date) -> None:
         """That session to another day, with its blocks, in ONE `UPDATE` of its row: its `orden` stays, so Google
@@ -846,8 +857,9 @@ class Planes:
         with self._connect() as conn:
             fila = self._fila_sesion(conn, ident)
             conn.execute("UPDATE plan_sesion SET fecha = ?, garmin_fecha = CASE WHEN garmin_workout_id IS NULL "
-                         "THEN garmin_fecha ELSE COALESCE(garmin_fecha, ?) END WHERE id = ?",
-                         (dia, fila["fecha"], ident))
+                         "THEN garmin_fecha ELSE COALESCE(garmin_fecha, ?) END, "
+                         "cambiada = CASE WHEN fecha != ? THEN 1 ELSE cambiada END WHERE id = ?",  # unit 168
+                         (dia, fila["fecha"], dia, ident))
 
     def borrar_sesion(self, ident: int, hoy: date) -> None:
         """That session out of the plan (R-202); not one of a day that is over (R-207). Garmin is not touched here:
@@ -861,13 +873,15 @@ class Planes:
 
     def sesiones_entre(self, plan_id: int, desde: date, hasta: date) -> list[dict[str, Any]]:
         """`[{id, fecha, titulo, deporte, no_hecha, nota}]` of the sessions of a plan from `desde` to `hasta`, in its
-        order (`deporte` as saved, None without one; `no_hecha` whether the athlete marked it, with its `nota`)."""
+        order (`deporte` as saved, None without one; `no_hecha` whether the athlete marked it, with its `nota`). Unit
+        168 (S-146): `cambiada: True` too when it was moved or changed after it was put in the plan."""
         with self._connect() as conn:
-            filas = conn.execute("SELECT id, fecha, titulo, deporte, no_hecha, nota_no_hecha FROM plan_sesion "
+            filas = conn.execute("SELECT id, fecha, titulo, deporte, no_hecha, nota_no_hecha, cambiada FROM plan_sesion "
                                  "WHERE plan_id = ? AND fecha BETWEEN ? AND ? ORDER BY orden",
                                  (plan_id, desde.isoformat(), hasta.isoformat())).fetchall()
         return [{"id": f["id"], "fecha": f["fecha"], "titulo": f["titulo"], "deporte": f["deporte"],
-                 "no_hecha": bool(f["no_hecha"]), "nota": f["nota_no_hecha"] if f["no_hecha"] else None}
+                 "no_hecha": bool(f["no_hecha"]), "nota": f["nota_no_hecha"] if f["no_hecha"] else None,
+                 **({"cambiada": True} if f["cambiada"] else {})}  # unit 168: only when it is
                 for f in filas]
 
     @staticmethod
@@ -971,10 +985,13 @@ class Planes:
         if solo_si is not None:
             donde += " AND plan_id = ? AND fecha = ? AND titulo = ?"
             valores += solo_si
+        nuevos = json.dumps(list(bloques), ensure_ascii=False)
         with self._connect() as conn:
-            return conn.execute(f"UPDATE plan_sesion SET titulo = COALESCE(?, titulo), bloques = ?, "  # noqa: S608
-                                f"hora = COALESCE(?, hora) WHERE {donde}",
-                                (titulo, json.dumps(list(bloques), ensure_ascii=False), hora, *valores)).rowcount > 0
+            # unit 168 (S-146): another title or other blocks make it `cambiada` (the hour alone does not)
+            return conn.execute(f"UPDATE plan_sesion SET cambiada = CASE WHEN titulo IS NOT COALESCE(?, titulo) "  # noqa: S608
+                                f"OR bloques IS NOT ? THEN 1 ELSE cambiada END, titulo = COALESCE(?, titulo), "
+                                f"bloques = ?, hora = COALESCE(?, hora) WHERE {donde}",
+                                (titulo, nuevos, titulo, nuevos, hora, *valores)).rowcount > 0
 
     def quitar_sesion_si(self, ident: int, plan_id: int, fecha: str, titulo: str) -> bool:
         """That session out of the plan only if it is still that one (its plan, day and title); whether it went."""

@@ -91,20 +91,28 @@ def test_el_titulo_largo_no_cambia_en_el_plan(tmp_path):  # R4 · C-614: Fitness
     assert semana["dias"][3]["sesiones"][0]["bloques"] == ["65'"]
 
 
-# -- R2 · R-489, C-618: without a plan in course, no card --------------------------------------------------------------
+# -- R2 · R-489, C-618 (modified by unit 168, R8): without a plan in course the week still is, with what was done -----
 
-def test_sin_plan_no_hay_semana(tmp_path):  # R2 · C-618
+def test_sin_plan_la_semana_sale_con_lo_hecho(tmp_path):  # R2 · C-618 modified by unit 168 (R8)
     e = Entorno(tmp_path)
+    e.store.save_activities([Activity(activity_id="mar", activity_date=LUNES + timedelta(days=1),
+                                      activity_type="running", name="Carrera inventada", duration_seconds=2400,
+                                      moving_duration_seconds=2400, distance_meters=8000)])
     h = e.hoy_api()
-    assert h["semana_plan"] is None
+    s = h["semana_plan"]
+    assert (s["lunes"], s["planeadas"], s["fuera"]) == ("2026-10-19", 0, 1)  # «Semana … · 1 fuera del plan»
+    assert all(d["sesiones"] == [] for d in s["dias"])
+    assert [a["actividad_id"] for a in s["dias"][1]["fuera_del_plan"]] == ["mar"]
     assert h["semana"]["deportes"]  # the rest of Hoy as before
     assert h["entreno_previsto"] == []
 
 
-def test_semana_sin_nada_del_plan_no_sale(tmp_path):  # R2: never an empty card (a plan that has nothing this week)
+def test_semana_sin_nada_del_plan_sale_vacia(tmp_path):  # R2 → unit 168 (R8): never None, nothing planned
     e = Entorno(tmp_path)
     e.plan([("2026-11-20", "Rodaje 45′", [])])
-    assert e.hoy_api()["semana_plan"] is None
+    s = e.hoy_api()["semana_plan"]
+    assert (s["planeadas"], s["hechas"], s["fuera"]) == (0, 0, 0)
+    assert _nombres(s) == [[]] * 7
 
 
 # -- R5 · G-92: the day of a race --------------------------------------------------------------------------------------
@@ -137,9 +145,10 @@ def test_estado_de_los_dias_pasados_igual_que_fitness_plan(tmp_path):  # R7 · C
     e.planes.marcar_no_hecha(lunes_id, "me dolía", date(2026, 10, 22))  # done in Garmin, marked «no hecha»
     s = e.hoy_api()["semana_plan"]
     estados = [[x["estado"] for x in d["sesiones"]] for d in s["dias"]]
-    assert estados == [["no_hecha"], ["hecha"], ["no_hecha"], [None], [], [None], []]  # today and after: no mark
+    # unit 168 (R3): today, once done, with its state; after today, no mark
+    assert estados == [["no_hecha"], ["hecha"], ["no_hecha"], ["hecha"], [], [None], []]
     plan = e.cliente.get(f"/api/plan/semana/1?id={ident}").json()
-    for d_hoy, d_plan in zip(s["dias"][:3], plan["dias"][:3], strict=True):  # the same as Fitness › Plan
+    for d_hoy, d_plan in zip(s["dias"][:4], plan["dias"][:4], strict=True):  # the same as Fitness › Plan
         assert [x["estado"] for x in d_hoy["sesiones"]] == [x["estado"] for x in d_plan["sesiones"]]
 
 

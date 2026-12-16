@@ -124,10 +124,26 @@
       <!-- unit 160 (R-489..R-493): Monday to Sunday of the plan in course, a short name per session (G-92), today marked
            and the marks of Fitness › Plan on the past days; each day takes to it in Fitness › Plan (the card itself
            does not navigate: it is not a `.tarjeta-ir`). Hidden without a plan in course. Unit 167 (S-147): after
-           «Esta semana», still open (unit 168 folds it) -->
-      <article id="hoy-semana-plan" class="tarjeta semana-plan-hoy" hidden>
-        <div class="cab-hoy"><h2>Semana del plan</h2><a class="ver-mas" href="#fitness/plan">Ver plan ›</a></div>
-        <ol id="hoy-semana-plan-dias" class="dias-semana-plan"></ol>
+           «Esta semana», still open (unit 168 folds it). Unit 168 (R-489, R-506..R-508): the week alive, folded in one
+           line («Semana 14–20 dic · 3 de 5 hechas») that opens in place; open, ‹ › to the week before and after (only
+           those) and the seven days with what was planned and what was done (done ✓, changed ↻, not done struck
+           through, out of the plan); a day takes to it in Fitness › Plan, a training done to its detail in Fitness.
+           Always there (without a plan, what was done is out of the plan) -->
+      <article id="hoy-semana-plan" class="tarjeta semana-plan-hoy">
+        <h2 class="cab-semana-viva">
+          <button id="hoy-semana-plan-anterior" type="button" class="flecha-semana-viva" aria-label="Semana anterior"
+                  hidden>‹</button>
+          <button id="hoy-semana-plan-linea" type="button" class="linea-semana-viva" aria-expanded="false"
+                  aria-controls="hoy-semana-plan-cuerpo"><span class="texto-semana"><span
+                  class="palabra-semana">Semana</span><span class="fechas-semana"></span><span
+                  class="cuenta-semana"></span></span></button>
+          <button id="hoy-semana-plan-siguiente" type="button" class="flecha-semana-viva" aria-label="Semana siguiente"
+                  hidden>›</button>
+        </h2>
+        <div id="hoy-semana-plan-cuerpo" class="cuerpo-semana-viva" hidden>
+          <p id="hoy-semana-plan-aviso" class="aviso" role="status" aria-live="polite" hidden></p>
+          <ol id="hoy-semana-plan-dias" class="dias-semana-plan"></ol>
+        </div>
       </article>
       <!-- unit 167 (R-496, R-498): the next race of the plan in course, folded at the end («Próxima carrera · en 23
            días»); open, «Maratón de Valencia · en 23 días», taking to Fitness › Plan. Hidden without one -->

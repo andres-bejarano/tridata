@@ -311,6 +311,21 @@ def test_get_plan_lleva_lo_mismo(con_plan):  # R4: `get_plan` reads it the same 
     assert del_get_plan["fuera_del_plan"] == plan["fuera_del_plan"]
 
 
+def test_una_cambiada_y_hecha_sigue_hecha_para_el_equipo(con_plan):  # unit 168 (S-146; R-210, R-211)
+    """A session moved or changed after it was put in the plan, and done, is «cambiada» in Fitness › Plan and Hoy; the
+    team still reads it «hecha» (that it sees «cambiada» is out of the scope of unit 168)."""
+    for fecha in ("2026-11-25", "2026-12-01"):  # by a card of the team: other blocks
+        assert con_plan.planes.reescribir_sesion(con_plan.id_de(fecha), ["50' suave"])
+    dias = estado_sesiones.dias(con_plan.planes, con_plan.plan_id, con_plan.store, date(2026, 11, 25),
+                                date(2026, 12, 1), HOY_PLAN)
+    assert {d["sesiones"][0]["estado"] for f, d in dias.items() if f in ("2026-11-25", "2026-12-01")} == {"cambiada"}
+    for plan in (con_plan.plan(), con_plan.get_plan(con_plan.plan_id)):
+        sesiones = _por_fecha(plan)
+        assert sesiones["2026-11-25"]["estado"] == "hecha"
+        assert sesiones["2026-12-01"]["estado"] == "hecha"
+        assert sesiones["2026-11-24"]["estado"] == "no_hecha"  # the rest, as before
+
+
 def test_plan_futuro_plan_pasado_y_sin_store(con_plan):  # R8
     planes = con_plan.planes
     futuro = planes.crear(_plan("Plan Futuro", [_sesion("2027-03-01", "Rodaje 40'", ["40'"]),

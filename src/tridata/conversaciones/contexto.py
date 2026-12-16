@@ -548,8 +548,9 @@ def _dias_pasados_y_nombres(planes: Planes | None, plan: dict, store: DataStore 
     estado_de = {x["id"]: x for fecha, d in dias.items() if fecha < hoy.isoformat() for x in d["sesiones"]}
     for s in sesiones:
         e = estado_de.get(s["id"])
-        if e is not None and e["estado"] in (estado_sesiones.HECHA, estado_sesiones.NO_HECHA):
-            s["estado"] = e["estado"]
+        if e is not None and e["estado"] in (estado_sesiones.HECHA, estado_sesiones.CAMBIADA, estado_sesiones.NO_HECHA):
+            # unit 168: «cambiada» (S-146) is still «hecha» for the team (R-210, R-211 of `preguntar-equipo`)
+            s["estado"] = estado_sesiones.HECHA if e["estado"] == estado_sesiones.CAMBIADA else e["estado"]
             if e["nota"]:
                 s["nota"] = e["nota"]
     return [_limpio({"fecha": fecha, "dia": _dia(fecha), "id": a["actividad_id"], "deporte": a["deporte"],

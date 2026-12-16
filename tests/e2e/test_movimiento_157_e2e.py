@@ -5,6 +5,8 @@
   commutes with «Desplazamiento»; the week counts 1,5 h.
 - R5 (C-584): «Fue entrenamiento» on the commute of today moves it to the training of today, and the week of bike
   goes up 25 min.
+- Unit 163 (R-461, R-463 of the plans v69): Hoy has no row per commute and no buttons of class; the correction is made in
+  the detail of the ride in Fitness, and Hoy shows it.
 
 Every value is invented (the server's «today» is Wednesday 21/10/2026, `conftest.HOY`).
 """
@@ -65,9 +67,9 @@ def test_hoy_corregir_y_fitness(servidor, abrir, ir_a, capturar):  # E2E-34 · R
     tarjeta = p.locator("#hoy-entreno")
     movimiento = tarjeta.locator("#hoy-movimiento")
     expect(movimiento.locator(".linea-movimiento")).to_contain_text("Movimiento del día: 7.900 pasos + bici 25 min")
-    expect(movimiento.locator(".desplazamiento-hoy")).to_have_count(1)
-    expect(movimiento.locator(".desplazamiento-hoy")).to_contain_text("Desplazamiento")
-    expect(movimiento.get_by_role("button", name="Fue entrenamiento")).to_be_visible()
+    expect(movimiento.locator(".desplazamiento-hoy")).to_have_count(0)  # unit 163 (R1): only the line
+    expect(tarjeta.get_by_role("button", name="Fue entrenamiento")).to_have_count(0)
+    expect(tarjeta.get_by_role("button", name="Fue desplazamiento")).to_have_count(0)
     hechas = tarjeta.locator("#hoy-actividades .actividad-hoy")
     expect(hechas).to_have_count(1)
     expect(hechas.first.locator("strong")).to_have_text("Rodaje inventado · 45 min")
@@ -90,20 +92,20 @@ def test_hoy_corregir_y_fitness(servidor, abrir, ir_a, capturar):  # E2E-34 · R
     semana.scroll_into_view_if_needed()
     capturar(p, "157-semana-de-bici-con-desplazamientos", completa=True)
 
-    # R5: «Fue entrenamiento» on the commute of today, in Hoy
+    # R5 · unit 163 (R3): «Fue entrenamiento» on the commute of today, in its detail in Fitness; Hoy shows it
+    semana.locator('button.actividad-semana[data-id="bici-hoy"]').click()
+    p.locator("#fitness-sesion").get_by_role("button", name="Fue entrenamiento").click()
+    expect(semana.locator("li.desplazamiento")).to_have_count(1)
+    expect(p.locator("#fitness-semana-totales")).to_contain_text("1,9 h")  # 1 h 55: up 25 min
+
     p = _abrir_hoy(abrir, servidor)
     tarjeta = p.locator("#hoy-entreno")
-    tarjeta.locator("#hoy-movimiento").get_by_role("button", name="Fue entrenamiento").click()
     expect(tarjeta.locator("#hoy-actividades .actividad-hoy")).to_have_count(2)
     expect(tarjeta.locator("#hoy-movimiento .desplazamiento-hoy")).to_have_count(0)
     expect(tarjeta.locator("#hoy-movimiento .linea-movimiento")).not_to_contain_text("bici")
-    expect(tarjeta.get_by_role("button", name="Fue desplazamiento")).to_be_visible()
+    expect(tarjeta.get_by_role("button", name="Fue desplazamiento")).to_have_count(0)  # unit 163 (R2)
     tarjeta.scroll_into_view_if_needed()
     capturar(p, "157-hoy-tras-fue-entrenamiento")
-
-    semana = _semana_de_bici(p, ir_a)
-    expect(semana.locator("li.desplazamiento")).to_have_count(1)
-    expect(p.locator("#fitness-semana-totales")).to_contain_text("1,9 h")  # 1 h 55: up 25 min
 
 
 def test_detalle_de_un_desplazamiento_fue_entrenamiento(servidor, abrir, ir_a):  # R10 · C-589

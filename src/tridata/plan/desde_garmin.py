@@ -26,19 +26,15 @@ Garmin can be scheduled again, and that copy must not take an old session away f
 """
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 from ..nutricion.recetas import normalizar
 from . import texto_sesion
-from .reloj import NoTraducible, _firma, a_garmin, de_garmin
+from .reloj import ZonasDelDia, _firma, a_garmin, de_garmin, deporte_de_sesion
 
 YA_NO_ESTA = "Ya no está en tu Garmin"
-_DEPORTES = ((re.compile(r"\b(bici\w*|rodillo|ciclismo|btt|mtb)\b"), "bici"),
-             (re.compile(r"\b(natacion|nadar|piscina|aguas abiertas|crol)\b"), "natacion"),
-             (re.compile(r"\b(fuerza|gimnasio|gym|pesas)\b"), "fuerza"))
 _DE_GARMIN = {"running": "carrera", "trail_running": "carrera", "treadmill_running": "carrera",
               "indoor_running": "carrera", "cycling": "bici", "road_biking": "bici", "indoor_cycling": "bici",
               "mountain_biking": "bici", "gravel_cycling": "bici", "virtual_ride": "bici", "swimming": "natacion",
@@ -68,12 +64,6 @@ class Cambios:
     actualizar: dict[int, dict[str, Any]] = field(default_factory=dict)
     anadir: list[dict[str, Any]] = field(default_factory=list)
     avisos: dict[int, str | None] = field(default_factory=dict)
-
-
-def deporte_de_sesion(titulo: str) -> str:
-    """`carrera`, `bici`, `natacion` or `fuerza`, from the title (as the icon of Google Calendar is chosen)."""
-    plano = normalizar(titulo)
-    return next((deporte for patron, deporte in _DEPORTES if patron.search(plano)), "carrera")
 
 
 def programado(item: Mapping[str, Any], detalle: Mapping[str, Any] | None = None,
@@ -116,17 +106,19 @@ def _mismo(a: str, b: str) -> bool:
     return " ".join(normalizar(a).split()) == " ".join(normalizar(b).split())
 
 
-def _el_mismo(titulo: str, bloques: list[str], p: Programado) -> bool:
+def _el_mismo(titulo: str, bloques: list[str], p: Programado, zonas: ZonasDelDia | None = None) -> bool:
     """Whether Garmin's says the same workout as that title and blocks: the same title, and the same blocks or the
-    same steps for the watch (`a_garmin`), as «10'» and «10' suave» are."""
+    same steps for the watch (`a_garmin`), as «10'» and «10' suave» are — on a bike (unit 172), «en Z3» and «pulso
+    141-152» with the zones of that day. Read with Garmin's sport; any error is «not the same», never a broken pass."""
     if titulo != p.titulo:
         return False
     if list(bloques) == list(p.bloques):
         return True
+    comun = {"fecha": p.fecha, "deporte": p.deporte}
     try:
-        return _firma(a_garmin({"titulo": titulo, "bloques": bloques})) == _firma(
-            a_garmin({"titulo": p.titulo, "bloques": list(p.bloques)}))
-    except NoTraducible:
+        return _firma(a_garmin({"titulo": titulo, "bloques": bloques, **comun}, zonas)) == _firma(
+            a_garmin({"titulo": p.titulo, "bloques": list(p.bloques), **comun}, zonas))
+    except (ValueError, TypeError, KeyError):  # NoTraducible, a target it cannot say…
         return False
 
 
@@ -159,9 +151,11 @@ def _deporte(s: Mapping[str, Any]) -> str:
     return str(s.get("deporte") or deporte_de_sesion(str(s["titulo"])))
 
 
-def cambios(sesiones: Sequence[Mapping[str, Any]], programados: Sequence[Programado]) -> Cambios:
+def cambios(sesiones: Sequence[Mapping[str, Any]], programados: Sequence[Programado],
+            zonas: ZonasDelDia | None = None) -> Cambios:
     """What changes in the sessions of the window (`Planes.sesiones_garmin`) for the workouts scheduled in Garmin.
-    The sessions marked `fuera` (out of the window, with ids) are only paired by their ids (unit 113)."""
+    The sessions marked `fuera` (out of the window, with ids) are only paired by their ids (unit 113). `zonas`: the
+    heart-rate zones of the bike by day (`reloj.zonas_bici`), for a bike sent with «en Z3» (unit 172)."""
     ventana = [s for s in sesiones if not s.get("fuera")]
     salida = Cambios(avisos={int(s["id"]): None for s in ventana})
     por_id = {int(s["id"]): s for s in ventana}
@@ -184,7 +178,7 @@ def cambios(sesiones: Sequence[Mapping[str, Any]], programados: Sequence[Program
         campos: dict[str, Any] = {}
         if not p.leido:  # unit 113: read today already, only its day, ids and sport
             pass
-        elif s.get("garmin_actualizado") is None and _el_mismo(*_como_se_mando(s), p):  # as it was sent
+        elif s.get("garmin_actualizado") is None and _el_mismo(*_como_se_mando(s), p, zonas):  # as it was sent
             campos["garmin_actualizado"] = p.actualizado
         elif s.get("garmin_actualizado") is None:  # sent from TriData and changed in Garmin since
             campos = _todo(p)

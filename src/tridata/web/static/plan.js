@@ -1145,7 +1145,7 @@ async function pedirTarjeta(id, caja, boton) {
   caja.append(tarjetaReloj(id, datos.tarjeta, caja));
 }
 
-function tarjetaReloj(id, t, caja, nota = null, fallo = null) {
+function tarjetaReloj(id, t, caja, nota = null, fallo = null, fichero = true) {
   const confirmar = el("button", { type: "button", className: "principal", textContent: "Confirmar" });
   const descartar = el("button", { type: "button", textContent: "Descartar" });
   const poner = (...args) => tarjeta.replaceWith(tarjetaReloj(id, ...args));
@@ -1154,7 +1154,7 @@ function tarjetaReloj(id, t, caja, nota = null, fallo = null) {
     const { ok, estado, datos } = await api(`/api/plan/sesion/${id}/garmin/confirmar`, { tarjeta: t });
     if (ok) { if (semanaVista !== null) abrirSemana(semanaVista); return; }
     if (estado === 409 && datos.tarjeta) { poner(datos.tarjeta, caja, datos.error); return; }
-    poner(t, caja, null, datos.error ?? "No ha llegado a tu Garmin.");
+    poner(t, caja, null, datos.error ?? "No ha llegado a tu Garmin.", datos.fichero !== false);
   });
   descartar.addEventListener("click", async () => {
     confirmar.disabled = descartar.disabled = true;
@@ -1168,7 +1168,8 @@ function tarjetaReloj(id, t, caja, nota = null, fallo = null) {
     el("ul", { className: "lineas" }, ...t.lineas.map((l) => el("li", { textContent: l }))),
     ...t.avisos.map((a) => el("p", { className: "suave aviso-cambio", textContent: a.charAt(0).toUpperCase() + a.slice(1) })),
     fallo ? el("p", { className: "aviso", role: "alert", textContent: fallo }) : null,
-    fallo ? el("a", { className: "bajar-fit", href: `/api/plan/sesion/${id}.fit`, download: "", textContent: "Bajar fichero" }) : null,
+    // unit 172 (R7): the file is only for a run; a bike says why in `fallo`, with its blocks
+    fallo && fichero ? el("a", { className: "bajar-fit", href: `/api/plan/sesion/${id}.fit`, download: "", textContent: "Bajar fichero" }) : null,
     el("div", { className: "acciones" }, confirmar, descartar));
   return tarjeta;
 }

@@ -87,7 +87,7 @@ from ..nutricion.asistente import Accion, Contexto, NoValida, Peticion, TarjetaM
 from ..nutricion.recetas import normalizar
 from . import ABIERTA, NO_HECHA_SOLO_PASADO, con_hora, eventos, hora_de, orden_nuevo_de_sesion, texto_sesion, titulo_incidencia
 from .estrategia_reloj import COMO, EstrategiaMal, pasos
-from .reloj import GarminNoLlega, NoTraducible, a_garmin, lineas, mandar, quitar
+from .reloj import GarminNoLlega, NoTraducible, a_garmin, deporte, lineas, mandar, quitar, sin_fichero, zonas_bici
 
 SIN_PLAN = "No tienes ningún plan de entrenamiento: impórtalo en Fitness › Plan"
 YA_PASO = "Ese día ya pasó: lo hecho lo trae Garmin"
@@ -280,7 +280,7 @@ def _aplicar_sesion(que: str) -> Any:
             planes.sesion_de_tarjeta(plan_id, fecha, parametros["nuevo_titulo"], parametros["bloques"],
                                      hora=parametros.get("hora"))
             hecho = f"el {dia} tienes en el plan «{parametros['nuevo_titulo']}»"
-            return f"{hecho}. {OFRECER_RELOJ}" if _sabe_guiarla(parametros) else hecho
+            return f"{hecho}. {OFRECER_RELOJ}" if _sabe_guiarla(parametros, ctx) else hecho
         # by its id, and only if it is still the session of the card (the redone card always carries it)
         clave = (int(parametros["sesion"]), plan_id, fecha, parametros["titulo"])
         if que == "quitar":
@@ -422,10 +422,18 @@ def _aplicar_nombre_corto(parametros: dict, ctx: Contexto) -> str:
     return f"el {dia} «{parametros['titulo']}» sale en Hoy con el nombre de la app"
 
 
-def _sabe_guiarla(parametros: dict) -> bool:
-    """Whether the watch can follow the session added (unit 114, R2): `a_garmin` translates it. Never talks to Garmin."""
+def _zonas(ctx: Any) -> Any:
+    """Unit 172 (R3): the heart-rate zones of the bike by day, from the database of the plans (as other modules read
+    it, `planes._db_path`)."""
+    return zonas_bici(getattr(ctx.planes, "_db_path", None))
+
+
+def _sabe_guiarla(parametros: dict, ctx: Contexto) -> bool:
+    """Whether the watch can follow the session added (unit 114, R2): `a_garmin` translates it (a run or, unit 172, a
+    bike with intervals). Never talks to Garmin."""
     try:
-        a_garmin({"titulo": parametros["nuevo_titulo"], "bloques": list(parametros.get("bloques") or [])})
+        a_garmin({"titulo": parametros["nuevo_titulo"], "bloques": list(parametros.get("bloques") or []),
+                  "fecha": parametros.get("fecha")}, _zonas(ctx))
     except NoTraducible:
         return False
     return True
@@ -550,7 +558,7 @@ def _rehacer_garmin(parametros: dict, valores: dict, ctx: Contexto, peticion: Pe
     if dia < peticion.fecha:
         return no(YA_PASO)
     try:
-        bloques = lineas(sesion)
+        bloques = lineas(sesion, _zonas(ctx))
     except NoTraducible as exc:
         return no(f"No puedo mandarla a tu Garmin: {exc}")
     avisos = []
@@ -573,12 +581,16 @@ def _aplicar_garmin(parametros: dict, ctx: Contexto) -> str:
     dia = dia_corto(fecha_de(sesion["fecha"]))
     try:
         workout_id, schedule_id = mandar(sesion, planes.garmin,
-                                         al_quitar=lambda: planes.marcar_garmin(sesion["id"], None, None))
+                                         al_quitar=lambda: planes.marcar_garmin(sesion["id"], None, None),
+                                         zonas=_zonas(ctx))
     except (GarminNoLlega, NoTraducible) as exc:
+        motivo = sin_fichero(sesion)  # unit 172 (R7): the file is only for a run
+        if motivo is not None:
+            raise NoValida(f"No ha llegado a tu Garmin: {exc}. {motivo}") from None
         raise NoValida(f"No ha llegado a tu Garmin: {exc}. Puedes bajarla como fichero e importarla a mano: "
                        f"Fitness › Plan, la sesión del {dia}, «Bajar fichero».") from None
     planes.marcar_garmin(sesion["id"], workout_id, schedule_id, datetime.now(),
-                         texto_sesion(sesion["titulo"], sesion["bloques"]))
+                         texto_sesion(sesion["titulo"], sesion["bloques"]), deporte=deporte(sesion))
     return f"la sesión del {dia} está en tu Garmin: el reloj la coge al sincronizar"
 
 
@@ -1407,9 +1419,13 @@ ACCIONES = [
            f"{_PLAN}.", _proponer_fase("cambiar"), _rehacer_fase("cambiar"), _aplicar_fase("cambiar")),
     Accion("plan_quitar_fase", "quitar una fase de un plan (sus semanas se quedan). objeto: el nombre de la fase; "
            f"{_PLAN}.", _proponer_fase("quitar"), _rehacer_fase("quitar"), _aplicar_fase("quitar")),
-    Accion("mandar_a_garmin", "mandar a su reloj Garmin una sesión de carrera a pie de un plan, de hoy o de un "
-           "día que aún no ha llegado, para que el reloj le guíe bloque a bloque (si la cambias, primero la cambias "
-           f"en el plan). dia: el día de la sesión; {_OBJETO}; {_PLAN}.",
+    Accion("mandar_a_garmin", "mandar a su reloj Garmin una sesión de un plan, de hoy o de un día que aún no ha "
+           "llegado, para que el reloj le guíe bloque a bloque (si la cambias, primero la cambias en el plan). Se "
+           "mandan carrera a pie (por tiempo o distancia, con su ritmo o sin ritmo) y bici con intervalos por "
+           "tiempo, cada intervalo con sus vatios (un valor o un rango en W) o su pulso (un rango en ppm, o su zona "
+           "de pulso de bici) y la recuperación entre paréntesis. No se mandan: un rodaje de bici a ritmo constante "
+           "(un solo bloque o sin objetivo), la potencia en zonas o en porcentaje del FTP (pide los vatios), la bici "
+           f"por distancia, la natación ni el gimnasio. dia: el día de la sesión; {_OBJETO}; {_PLAN}.",
            _proponer_garmin, _rehacer_garmin, _aplicar_garmin),
     Accion("estrategia_al_reloj", "mandar a su reloj Garmin la estrategia por tramos guardada en una carrera de un plan, "
            "como un entreno con un paso por tramo, guardado en el plan el día de la carrera (si ya la mandó, la "

@@ -72,6 +72,7 @@
 import { formatoFecha, formatoNumero, sinMiles, sinPunto } from "./formato.js";
 import { CAPAS_ZONA, conSignoForma, delDeporte, graficaFormaFatiga, graficaFrescura, graficaPulso, graficaSemanas,
   leyendaSemanas, marcarDia, valorSemana, zonasSemana } from "./grafica.js";
+import { abrirFuerza, cargarFuerza, enFuerza, iniciarFuerza } from "./fuerza.js"; // unit 162: the session of strength
 
 const $ = (id) => document.getElementById(id);
 const enteras = formatoNumero({ maximumFractionDigits: 0, useGrouping: "always" });
@@ -149,6 +150,7 @@ export function iniciarFitness(opciones) {
   // itself, opens the screen of Tu forma
   $("fitness-carga").addEventListener("click", abrirTuForma);
   iniciarTuForma();
+  iniciarFuerza({ api }); // unit 162: `#fitness/fuerza/AAAA-MM-DD[/ID]`
   $("fitness-semanas-abrir").addEventListener("click", () => abrirTusSemanas());
   $("fitness-volver").addEventListener("click", volverAFitness);
   window.addEventListener("hashchange", pintarVista);
@@ -202,7 +204,8 @@ export function iniciarFitness(opciones) {
   $("fitness-semana-siguiente").addEventListener("click", () => moverSemana(1));
   $("fitness-semana-lista").addEventListener("click", (evento) => {
     const boton = evento.target.closest("button.actividad-semana");
-    if (boton) alternarSesion(boton.dataset.id);
+    if (boton?.dataset.deporte === "Fuerza") abrirFuerza(boton.dataset.fecha, boton.dataset.id); // unit 162 (R1)
+    else if (boton) alternarSesion(boton.dataset.id);
   });
 }
 
@@ -213,6 +216,11 @@ const enTuForma = () => location.hash.startsWith("#fitness/forma");
 
 function pintarVista() {
   const caja = $("fitness-forma");
+  if (enFuerza()) { // unit 162 (R1): the session of strength, a screen of its own like Tu forma
+    caja.dataset.vista = "fuerza";
+    cargarFuerza();
+    return;
+  }
   const vista = enTuForma() ? "forma" : enTusSemanas() ? "semanas" : "resumen";
   if (caja.dataset.vista === vista) return;
   caja.dataset.vista = vista;
@@ -1093,6 +1101,7 @@ function filaActividad(a) {
     el("span", { className: `${apagada}num duracion-actividad`, textContent: a.duracion_s ? duracionCorta(a.duracion_s) : "" }),
     el("span", { className: "chev", textContent: "›", ariaHidden: "true" }));
   boton.dataset.id = a.actividad_id;
+  Object.assign(boton.dataset, { deporte: a.deporte, fecha: a.fecha }); // unit 162: strength opens its own session
   boton.setAttribute("aria-controls", "fitness-sesion");
   const li = el("li", {}, boton);
   if (a.desplazamiento) li.classList.add("desplazamiento");
@@ -1184,7 +1193,8 @@ function iniciarTuForma() {
   }
   $("forma-actividades").addEventListener("click", (evento) => {
     const boton = evento.target.closest("button.actividad-forma");
-    if (boton) alternarSesionForma(boton.dataset.id);
+    if (boton?.dataset.deporte === "Fuerza") abrirFuerza(boton.dataset.fecha, boton.dataset.id); // unit 162 (R1)
+    else if (boton) alternarSesionForma(boton.dataset.id);
   });
 }
 
@@ -1278,6 +1288,7 @@ function filaActividadForma(a) {
     el("span", { className: "num carga-actividad", textContent: `carga ${enteras.format(Math.round(a.carga))}` }),
     el("span", { className: "chev", textContent: "›", ariaHidden: "true" }));
   boton.dataset.id = a.actividad_id;
+  Object.assign(boton.dataset, { deporte: a.deporte, fecha: a.fecha ?? diaElegido() }); // unit 162
   boton.setAttribute("aria-controls", "forma-sesion");
   return el("li", {}, boton);
 }
@@ -1423,13 +1434,23 @@ function tiempoLargo(segundos) {
   return r >= 3600 ? `${Math.floor(r / 3600)}:${String(Math.floor(r / 60) % 60).padStart(2, "0")}:${String(r % 60).padStart(2, "0")}` : mmss(r);
 }
 
-function curvaPulso(curva, ancho, lista, analisis = null) {
+// Unit 162 (decision of Andrés, 16-12): the session of strength paints the same curve of the HR as Tus semanas, with
+// this same code; false when Garmin gave no series second by second (the screen then leaves the card out)
+export async function pulsoDeSesion(id, caja) {
+  const { ok, datos } = await api(`/api/actividad/${encodeURIComponent(id)}`);
+  if (!ok || !datos.curva || !caja.isConnected) return false;
+  caja.replaceChildren(curvaPulso(datos.curva, caja.clientWidth - 30, null, datos.analisis, { sinVueltas: true, sinRitmo: true }));
+  return true;
+}
+
+function curvaPulso(curva, ancho, lista, analisis = null, { sinVueltas = false, sinRitmo = false } = {}) {
   const grafica = el("div", { className: "grafica grafica-pulso" });
   let elegida = null, eje = "t", cursor = null;
   const serie = analisis?.serie ?? null;
   const campos = {};
   const lectura = serie ? el("dl", { className: "lectura-pulso", ariaLive: "polite" },
     ...[["x", "Minuto"], ["pulso", "Pulso"], ["ritmo", analisis.unidad_ritmo === "km/h" ? "Velocidad" : "Ritmo"], ["zona", "Zona"]]
+      .filter(([clave]) => !(sinRitmo && clave === "ritmo")) // unit 162: strength has no pace
       .map(([clave, titulo]) => {
         const dt = el("dt", { textContent: titulo });
         campos[clave] = el("dd", { textContent: "—" });
@@ -1443,7 +1464,7 @@ function curvaPulso(curva, ancho, lista, analisis = null) {
     campos.titulo.textContent = eje === "km" ? "Km" : "Minuto";
     campos.x.textContent = eje === "km" && km !== null ? `${dosDecimales.format(km)} km` : tiempoLargo(serie.t[i]);
     campos.pulso.textContent = p === null ? "—" : `${enteras.format(Math.round(p))} ppm`;
-    campos.ritmo.textContent = textoRitmo(serie.ritmo[i], analisis.unidad_ritmo);
+    if (campos.ritmo) campos.ritmo.textContent = textoRitmo(serie.ritmo[i], analisis.unidad_ritmo);
     campos.zona.textContent = z ? `Z${z}` : "—";
     campos.zona.className = z ? `zona-vuelta z${z}` : "";
   };
@@ -1493,7 +1514,9 @@ function curvaPulso(curva, ancho, lista, analisis = null) {
     nodos.push(el("p", { className: "suave pista-curva",
       textContent: `Toca o arrastra sobre la curva.${analisis.bloques ? " Las cajas punteadas son lo que pedía el plan en cada bloque." : ""}` }));
   }
-  nodos.push(el("p", { className: "leyenda-grafica leyenda-pulso", textContent: "Bandas: tus zonas de ese día · franja de abajo: cada vuelta en el color de su zona" }));
+  // unit 162: a session of strength has no laps worth reading, so its legend says only the bands
+  nodos.push(el("p", { className: "leyenda-grafica leyenda-pulso", textContent: sinVueltas ? "Bandas: tus zonas de ese día"
+    : "Bandas: tus zonas de ese día · franja de abajo: cada vuelta en el color de su zona" }));
   nodos.push(curva.limites ? zonasSesion(curva.zonas_s)
     : el("p", { className: "suave", textContent: "Sin zonas confirmadas ese día: el tiempo en cada zona sale al confirmarlas en Ajustes." }));
   return el("section", { className: "curva-pulso" }, ...nodos);

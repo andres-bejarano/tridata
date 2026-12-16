@@ -277,6 +277,7 @@ from .zapatillas import rutas as rutas_zapatillas
 from .movimiento import rutas as rutas_movimiento  # unit 157: «Fue entrenamiento» / «Fue desplazamiento»
 from ..movimiento import del_dia as movimiento_del_dia
 from .escritorio import rutas as rutas_escritorio  # unit 140: TriData on the computer
+from .fuerza import rutas as rutas_fuerza  # unit 162: the gym in the app
 
 log = logging.getLogger(__name__)
 
@@ -1346,5 +1347,6 @@ def crear_app(
         *rutas_zapatillas(zapatillas, strava, hoy, ahora),
         *rutas_movimiento(store, ahora),
         *rutas_escritorio(store, ajustes, hoy),
+        *rutas_fuerza(store, registro.db_path, planes, hoy, ahora),
         Mount("/static", StaticFiles(directory=ESTATICOS), name="static"),
     ])

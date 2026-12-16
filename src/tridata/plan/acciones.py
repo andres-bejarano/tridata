@@ -60,6 +60,14 @@ Unit 159 (REC-82, R-481, R-207 v67, C-604, C-605): `plan_quitar_sesion` also tak
 says so), and `plan_no_hecha` marks one «no hecha» with its note, «Voy a marcar como no hecha: lun 24/11 · Rodaje ·
 resfriado» (only a day that is over). Changing or adding a session on a day that is over is still `YA_PASO`.
 
+Unit 166 (R-494, R-490, C-620): `plan_nombre_corto`, the short name a session of the plan shows in the week of Hoy,
+«Voy a cambiar el nombre corto en Hoy: sáb 20/12 · Social run» with before the one Hoy shows now
+(`plan.nombre_corto.nombre_en_hoy`, the same count) and after the new one, or «el de la app (Easy Run)» with `texto`
+null (removing it). Any day of the plan, also one that is over: it does not change the training. Cleaned to one space
+between words, at most 20 characters; the same as Hoy shows, or removing one that is not set, is a «no». Confirming
+writes only that column of its row (`Planes.poner_nombre_corto`, only if it is still that session with the same name
+set: G-41); title, blocks, the watch and Google Calendar do not change.
+
 Unit 132 (REC-69, R-409, C-517): `evento_anadir`, `evento_cambiar` and `evento_quitar`, the athlete's own events of a
 day (`plan.eventos`: the trip to a race), «Voy a añadir un evento: vie 30/10 · 15:45–16:55 · Vuelo» with its note and
 race; the start in `hora`, the end in `campo` (both «HH:MM»; neither, all day), «título | nota | carrera» in `texto`
@@ -349,6 +357,69 @@ def _aplicar_no_hecha(parametros: dict, ctx: Contexto) -> str:
     if not hecho:
         raise TarjetaMal(NO_ESTA.lower())
     return f"el {dia_corto(fecha_de(parametros['fecha']))} «{parametros['titulo']}» queda como no hecha"
+
+
+# -- unit 166 (R-494, C-620): plan_nombre_corto ---------------------------------------------------------------------
+
+MAXIMO_NOMBRE_CORTO = 20
+NOMBRE_LARGO = f"Un nombre corto tiene como mucho {MAXIMO_NOMBRE_CORTO} caracteres"
+
+
+def _proponer_nombre_corto(cambio: Any, ctx: Contexto, peticion: Peticion) -> dict:
+    plan = _plan(ctx, peticion, cambio)
+    if isinstance(plan, str):
+        return no(plan)
+    if cambio.dia is None:
+        return no("No sé qué día del plan es")
+    nombre = " ".join(cambio.texto.split()) if isinstance(cambio.texto, str) else ""
+    if len(nombre) > MAXIMO_NOMBRE_CORTO:
+        return no(f"{NOMBRE_LARGO}: «{nombre}» tiene {len(nombre)}")
+    elegida = _la_sesion(cambio, ctx, plan, cambio.dia)
+    if isinstance(elegida, str):
+        return no(elegida)
+    return _rehacer_nombre_corto({"plan_id": plan["id"], "fecha": cambio.dia.isoformat(),
+                                  "titulo": elegida[0]["titulo"], "sesion": elegida[1], "nombre": nombre or None},
+                                 {}, ctx, peticion)
+
+
+def _rehacer_nombre_corto(parametros: dict, valores: dict, ctx: Contexto, peticion: Peticion) -> dict:
+    from .nombre_corto import nombre_en_hoy
+
+    plan = ctx.planes.leer(parametros["plan_id"]) if ctx.planes is not None else None
+    if plan is None:
+        return no(SIN_PLAN)
+    sesion = _sesion_de(parametros, ctx)
+    if isinstance(sesion, str):
+        return no(sesion)
+    nombre = parametros.get("nombre") or None
+    if nombre is not None and len(nombre) > MAXIMO_NOMBRE_CORTO:
+        return no(NOMBRE_LARGO)
+    parametros = {**parametros, "fecha": sesion["fecha"], "titulo": sesion["titulo"], "sesion": sesion["id"],
+                  "puesto": sesion.get("nombre_corto")}
+    carreras = {c["fecha"] for c in plan.get("carreras") or [] if c.get("fecha")}
+    ahora = nombre_en_hoy(sesion, carreras)  # what Hoy shows now
+    de_la_app = nombre_en_hoy(sesion, carreras, regla=True)
+    if nombre is None and not sesion.get("nombre_corto"):
+        return no(f"Ya sale el de la app: {ahora}")
+    if nombre == ahora:
+        return no(f"Ya se llama así: {ahora}")
+    dia = fecha_de(parametros["fecha"])
+    return tarjeta(accion="plan_nombre_corto", parametros=parametros, peticion=peticion,
+                   texto=f"Voy a cambiar el nombre corto en Hoy: {dia_corto(dia)} · {sesion['titulo']}", antes=ahora,
+                   despues=nombre if nombre is not None else f"el de la app ({de_la_app})", dia=dia,
+                   donde="en Hoy › Semana del plan", lineas=[])
+
+
+def _aplicar_nombre_corto(parametros: dict, ctx: Contexto) -> str:
+    if ctx.planes is None:
+        raise TarjetaMal("no hay planes")
+    clave = (parametros["plan_id"], parametros["fecha"], parametros["titulo"], parametros.get("puesto"))
+    if not ctx.planes.poner_nombre_corto(int(parametros["sesion"]), parametros.get("nombre"), solo_si=clave):
+        raise TarjetaMal(NO_ESTA.lower())
+    dia = dia_corto(fecha_de(parametros["fecha"]))
+    if parametros.get("nombre"):
+        return f"el {dia} «{parametros['titulo']}» sale en Hoy como «{parametros['nombre']}»"
+    return f"el {dia} «{parametros['titulo']}» sale en Hoy con el nombre de la app"
 
 
 def _sabe_guiarla(parametros: dict) -> bool:
@@ -1311,6 +1382,10 @@ ACCIONES = [
     Accion("plan_no_hecha", "marcar como no hecha una sesión de un día que ya pasó (se queda en el plan y en lo previsto, "
            f"tachada). dia: el día de la sesión; {_OBJETO}; texto: por qué no la hizo, en sus palabras, o null; "
            f"{_PLAN}.", _proponer_no_hecha, _rehacer_no_hecha, _aplicar_no_hecha),
+    Accion("plan_nombre_corto", "cambiar el nombre corto con el que sale una sesión del plan en la semana de Hoy "
+           "(Easy Run, Long Run…; el título y los bloques no cambian), de cualquier día. dia: el día de la sesión; "
+           f"{_OBJETO}; texto: el nombre corto nuevo, de pocas letras, o null para volver al que pone la app; "
+           f"{_PLAN}.", _proponer_nombre_corto, _rehacer_nombre_corto, _aplicar_nombre_corto),
     Accion("plan_objetivo_carrera", "cambiar el objetivo de una carrera de un plan (p. ej. un tiempo). objeto: "
            f"el nombre de la carrera; texto: el objetivo nuevo; {_PLAN}.",
            _proponer_objetivo, _rehacer_objetivo, _aplicar_objetivo),

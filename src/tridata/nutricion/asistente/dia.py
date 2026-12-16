@@ -37,6 +37,13 @@ maintenance for a race: those are asked one by one, as before). One «sí» save
 `ObjetivosDia.cambiar_varios`, or none. Every card of the levels or the % says where the objective of the day comes
 from (`margen.origen_del_objetivo`). Without `hasta`, or with `hasta` the same day, the card of one day as before.
 
+Unit 171 (R-524..R-526): `entreno_previsto` also takes a sport («gimnasio», «bici», «natación», «carrera» and their
+synonyms) when `objeto` is not the id of an activity and no day is said: minutes × the median kcal/min of that sport in
+90 days (`plan.previsto_sesion.kcal_por_minuto`), saved with `deporte` instead of an activity. Gym or bike with a plan
+in course that covers the day offer its session in the same card (field «Crear también la sesión en el plan»: sí, only
+the session is created and its planned training comes from it; no, only the planned training). A sport that already
+has its session that day is a «no» that says to change the session, also when named by an activity of that sport.
+
 Bug 086 (R-229): `hora_seccion` puts the hour of a section of a day that has food (the same `poner_hora_seccion` as
 the app); kcal, foods and margin do not change. «Sin sección» has no hour; a section with nothing that day is a `no`.
 """
@@ -966,36 +973,180 @@ def _previstos_texto(previstos: list[dict]) -> str:
 
 
 def _misma_actividad(a: dict, b: dict) -> bool:
-    """Unit 047: the same activity is Garmin's same `tipo` (a run and a run); without a `tipo`, the same activity."""
+    """Unit 047: the same activity is Garmin's same `tipo` (a run and a run); without a `tipo`, the same activity.
+    Unit 171: a planned training by sport (`deporte`, no activity) is the same as another of its sport."""
+    from ...plan.previsto_sesion import deporte_de_previsto
+
     if a.get("tipo") and b.get("tipo"):
         return bool(a["tipo"] == b["tipo"])
+    if not a.get("actividad_id") or not b.get("actividad_id"):
+        deporte = deporte_de_previsto(a)
+        return deporte is not None and deporte == deporte_de_previsto(b)
     return bool(a.get("actividad_id") == b.get("actividad_id"))
 
 
 def _con_el_nuevo(previstos: list[dict], previsto: dict) -> tuple[list[dict], dict | None]:
-    """The planned trainings with `previsto`: in place of the one of its same activity (returned), else added."""
+    """The planned trainings with `previsto`: in place of the one of its same activity (returned), else added.
+    Unit 171: the ones of the sessions of the plan are never replaced (they go by themselves with their session)."""
     for i, p in enumerate(previstos):
-        if _misma_actividad(p, previsto):
+        if p.get("origen") != "plan" and _misma_actividad(p, previsto):
             return [*previstos[:i], previsto, *previstos[i + 1:]], p
     return [*previstos, previsto], None
 
 
+# -- unit 171 (R-524, R-525, R-526): a planned training by sport, and the session it may bring ------------------------
+
+_NOMBRE_DEPORTE = {"carrera": "Carrera", "bici": "Bici", "natacion": "Natación", "fuerza": "Gimnasio"}
+_DE_LA_MEDIANA = {"carrera": "tus carreras", "bici": "tus bicis", "natacion": "tus nados",
+                  "fuerza": "tus sesiones de fuerza"}
+_OFRECE_SESION = ("fuerza", "bici")  # R-525: only gym and bike offer to create the session
+CREAR_SESION = "Crear también la sesión en el plan"
+
+
+def _el_dia(dia: date, hoy: date) -> str:
+    """«Hoy», «Mañana» or «El 18-12», to start a sentence."""
+    return "Hoy" if dia == hoy else "Mañana" if dia == hoy + timedelta(days=1) else f"El {corta(dia)}"
+
+
+def _sesion_del_deporte(ctx: Contexto, dia: date, deporte: str | None) -> dict | None:
+    """The session of that sport that day in the plan in course (today or after), or None (R-526)."""
+    from ...plan.previsto_sesion import sesiones_del_dia
+    from ...plan.estado_sesiones import deporte_de_sesion
+
+    if deporte is None:
+        return None
+    return next((s for s in sesiones_del_dia(ctx.planes, dia, ctx.hoy()) if deporte_de_sesion(dict(s)) == deporte),
+                None)
+
+
+def _ya_tiene_sesion(ctx: Contexto, dia: date, deporte: str | None) -> dict | None:
+    """R9 (R-526, C-678): the «no» when that sport already has its session that day, with what it counts; or None."""
+    from ...plan.previsto_sesion import previsto_de
+
+    sesion = _sesion_del_deporte(ctx, dia, deporte)
+    if sesion is None:
+        return None
+    previsto = previsto_de(sesion, ctx.store, ctx.hoy()) or {"minutos": 0, "kcal": 0}
+    return no(f"{_el_dia(dia, ctx.hoy())} ya tiene «{sesion['titulo']}» en el plan, que cuenta su entreno previsto "
+              f"({numero(previsto['minutos'])} min, ~{numero(round(previsto['kcal']))} kcal): para cambiarlo, cambia la "
+              "sesión")
+
+
+def _plan_que_cubre(ctx: Contexto, dia: date) -> int | None:
+    """The plan in course if one of its weeks covers `dia` (R-525), else None."""
+    if ctx.planes is None:
+        return None
+    ident = ctx.planes.en_curso(ctx.hoy())
+    plan = ctx.planes.leer(ident) if ident is not None else None
+    if plan is None:
+        return None
+    iso = dia.isoformat()
+    return int(ident) if any(s["desde"] <= iso <= s["hasta"] for s in plan["semanas"]) else None
+
+
+def _si_o_no(valor: Any) -> str | None:
+    texto = normalizar(valor) if isinstance(valor, str) else ""
+    return "sí" if texto in ("si", "s", "vale", "yes") else "no" if texto in ("no", "n") else None
+
+
+def _rehacer_por_deporte(parametros: dict, valores: dict, ctx: Contexto, peticion: Peticion) -> dict:
+    """R7, R8, R9: the planned training of a sport (no activity of Garmin), with the offer of its session."""
+    from ...plan.acciones import dia_corto
+    from ...plan.previsto_sesion import kcal_por_minuto
+
+    dia, error = _dia_corregido(parametros, valores)
+    deporte = parametros["deporte"]
+    if deporte not in _NOMBRE_DEPORTE:
+        return no(NO_ENCUENTRO)
+    ya = _ya_tiene_sesion(ctx, dia, deporte)
+    if ya is not None:
+        return ya
+    minutos = _como_numero(valores.get("minutos", parametros["minutos"]))
+    por_minuto, sin_historial = kcal_por_minuto(ctx.store, deporte, ctx.hoy())
+    kcal = 0.0
+    if isinstance(minutos, bool) or not isinstance(minutos, (int, float)) or not 1 <= minutos <= 600:
+        error = error or "los minutos del entreno previsto tienen que estar entre 1 y 600"
+    else:
+        kcal = round(por_minuto * minutos, 1)
+    if dia < peticion.fecha:
+        error = YA_PASO_PLAN
+    nombre = _NOMBRE_DEPORTE[deporte]
+    previsto: dict[str, Any] = {"deporte": deporte, "nombre": nombre, "minutos": minutos, "kcal": kcal}
+    if sin_historial:
+        previsto["estimado"] = "sin historial"
+    antes = (ctx.objetivos.del_dia(dia) or {}).get("previstos") or []
+    lista, sustituido = _con_el_nuevo(antes, previsto)
+    if error is None and len([p for p in lista if p.get("origen") != "plan"]) > PREVISTOS_MAX:
+        return no(f"El {corta(dia)} ya tiene {PREVISTOS_MAX} entrenos previstos, que es el máximo de un día")
+    nuevos = {**parametros, "dia": dia.isoformat(), "minutos": minutos, "previsto": previsto}
+    campos = [campo("minutos", "Minutos", "numero", minutos), campo("dia", "Día", "fecha", dia.isoformat())]
+    plan_id = _plan_que_cubre(ctx, dia) if deporte in _OFRECE_SESION else None
+    crear = None
+    if plan_id is not None:  # R8 (R-525): the session of that sport, with one «sí»
+        crear = _si_o_no(valores.get("crear_sesion", parametros.get("crear_sesion", "sí")))
+        if crear is None:
+            error = error or f"«{CREAR_SESION}» es sí o no"
+            crear = "sí"
+        titulo = f"{nombre} {numero(minutos)}′"
+        nuevos.update(crear_sesion=crear, sesion={"plan_id": plan_id, "titulo": titulo})
+        campos.append(campo("crear_sesion", CREAR_SESION, "texto", crear))
+    else:
+        nuevos.pop("crear_sesion", None)
+        nuevos.pop("sesion", None)
+    como = ("estimado sin historial" if sin_historial
+            else f"estimadas con la mediana de {_DE_LA_MEDIANA[deporte]}")
+    verbo = "sumar al" if antes and sustituido is None else "poner de"
+    texto = (f"Voy a {verbo} entreno previsto del {corta(dia)}: {numero(minutos)} min de {nombre} "
+             f"({numero(round(kcal))} kcal, {como})")
+    if crear == "sí":
+        texto += f" y añadir en el plan: {dia_corto(dia)} · {nuevos['sesion']['titulo']}"
+    if sustituido is not None:
+        avisos = [f"sustituye al previsto del mismo deporte que tenías: {_previsto_texto(sustituido)}"]
+    elif antes:
+        avisos = [f"se suma a lo que ya tenías previsto: {_previstos_texto(antes)}"]
+    else:
+        avisos = []
+    return tarjeta(accion="entreno_previsto", parametros=nuevos, peticion=peticion, texto=texto,
+                   antes=_previstos_texto(antes), despues=_previstos_texto(lista) if error is None else None, dia=dia,
+                   donde="solo ese día; suma al gasto estimado" + ("; la sesión, en Fitness › Plan" if crear == "sí"
+                                                                     else ""),
+                   avisos=avisos, lineas=_efecto(ctx, dia, previstos=lista, previsto=lista[0]) if error is None else [],
+                   campos=campos, error=error)
+
+
 def _proponer_entreno(cambio: Any, ctx: Contexto, peticion: Peticion) -> dict:
+    """Unit 171 (R7, R-210): the id of an activity, or one that matches what he names, is that activity, as before;
+    if none does, a word that names a sport («gimnasio», «bici»…) is a planned training of that sport."""
+    from ...plan.previsto_sesion import deporte_de_texto
+
     if cambio.cantidad is None:
         return no("No sé cuántos minutos quieres de entreno previsto")
+    dia = cambio.dia or peticion.fecha
     actividad = _parecida(cambio, ctx)
+    deporte = deporte_de_texto(cambio.objeto) if actividad is None else None
+    if deporte is not None:
+        parametros = {"dia": dia.isoformat(), "deporte": deporte, "minutos": cambio.cantidad}
+        if _si_o_no(cambio.texto) == "no":  # said from the PC: the planned training only, no session
+            parametros["crear_sesion"] = "no"
+        return _rehacer_por_deporte(parametros, {}, ctx, peticion)
     if actividad is None:
         return no(NO_ENCUENTRO)
-    dia = cambio.dia or peticion.fecha
     return _rehacer_entreno({"dia": dia.isoformat(), "actividad_id": actividad.get("activity_id"),
                              "minutos": cambio.cantidad}, {}, ctx, peticion)
 
 
 def _rehacer_entreno(parametros: dict, valores: dict, ctx: Contexto, peticion: Peticion) -> dict:
+    from ...plan.previsto_sesion import deporte_de_previsto
+
+    if "deporte" in parametros and "actividad_id" not in parametros:  # unit 171: by sport
+        return _rehacer_por_deporte(parametros, valores, ctx, peticion)
     dia, error = _dia_corregido(parametros, valores)
     actividad = next((a for a in ctx.recientes() if a.get("activity_id") == parametros["actividad_id"]), None)
     if actividad is None:
         return no(NO_ENCUENTRO)
+    ya = _ya_tiene_sesion(ctx, dia, deporte_de_previsto({"tipo": actividad.get("activity_type")}))
+    if ya is not None:  # unit 171 (R-526): that sport already counts by its session
+        return ya
     minutos = _como_numero(valores.get("minutos", parametros["minutos"]))
     kcal = 0.0
     try:
@@ -1010,7 +1161,7 @@ def _rehacer_entreno(parametros: dict, valores: dict, ctx: Contexto, peticion: P
     if error is None and sustituido and sustituido.get("actividad_id") == previsto["actividad_id"] \
             and sustituido.get("minutos") == minutos and sustituido.get("kcal") == kcal:
         return no(f"El entreno previsto del {corta(dia)} ya es {_previsto_texto(sustituido)}")
-    if error is None and len(lista) > PREVISTOS_MAX:
+    if error is None and len([p for p in lista if p.get("origen") != "plan"]) > PREVISTOS_MAX:
         return no(f"El {corta(dia)} ya tiene {PREVISTOS_MAX} entrenos previstos, que es el máximo de un día")
     de = corta(date.fromisoformat(actividad["activity_date"])) if actividad.get("activity_date") else "reciente"
     despues = _previstos_texto(lista) if error is None else f"{minutos} min de {previsto['nombre']}"
@@ -1035,6 +1186,15 @@ def _rehacer_entreno(parametros: dict, valores: dict, ctx: Contexto, peticion: P
 
 def _aplicar_entreno(parametros: dict, ctx: Contexto) -> str:
     dia = fecha_de(parametros["dia"])
+    if parametros.get("crear_sesion") == "sí" and isinstance(parametros.get("sesion"), dict):
+        # unit 171 (R8, R-525): only the session; its planned training comes from it (nothing in Nutrición)
+        if ctx.planes is None:
+            raise TarjetaMal("no hay planes")
+        sesion = parametros["sesion"]
+        ctx.planes.sesion_de_tarjeta(int(sesion["plan_id"]), dia.isoformat(), str(sesion["titulo"]), [],
+                                     deporte=parametros["deporte"])
+        return (f"el {corta(dia)} tienes en el plan «{sesion['titulo']}», y su entreno previsto "
+                f"({_previsto_texto(parametros['previsto'])}) cuenta en el gasto")
     antes = (ctx.objetivos.del_dia(dia) or {}).get("previstos") or []
     lista, _ = _con_el_nuevo(antes, parametros["previsto"])  # unit 047: added, or in place of its same activity
     guardado = ctx.objetivos.cambiar(dia, previstos=lista)
@@ -1085,7 +1245,11 @@ ACCIONES = [
            _proponer_objetivo, _rehacer_objetivo, _aplicar_objetivo),
     Accion("entreno_previsto", "poner un entreno previsto de hoy o de un día que aún no ha llegado (se suma a los que "
            "ya haya; solo sustituye al de la misma actividad) como uno de los últimos días («hoy además tantos minutos de bici como el del domingo»). objeto: qué entreno es, como lo "
-           "dice, o el id de la actividad si hay dos que se llaman igual; cantidad: los minutos; fecha: el día del entreno parecido si lo dice; dia: el día del que habla, o "
-           "null.",
+           "dice, o el id de la actividad si hay dos que se llaman igual, o el tipo de deporte (gimnasio, bici, natación "
+           "o carrera) aunque ninguna actividad reciente se llame así; cantidad: los minutos; fecha: el día del entreno "
+           "parecido si lo dice; dia: el día del que habla, o null. Si ese día ya tiene una sesión de ese deporte en el "
+           "plan, su entreno previsto ya cuenta: se cambia cambiando la sesión (plan_cambiar_sesion). Con gimnasio o "
+           "bici y un plan que cubre ese día, lo que se prepara ofrece también crear la sesión («Crear también la sesión en el "
+           "plan: sí»); texto: «no» si solo quiere el entreno previsto, sin la sesión.",
            _proponer_entreno, _rehacer_entreno, _aplicar_entreno),
 ]

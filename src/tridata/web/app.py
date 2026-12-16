@@ -41,7 +41,10 @@
                                   trainings a day (at most 10), one of these at a time: "previsto_anadir":
                                   {"actividad_id", "minutos"} adds one, "previsto_cambiar": {"posicion", "minutos",
                                   "actividad_id"?} changes that one, "previsto_quitar": posicion removes it (positions
-                                  from 0 in `previstos`); "previsto" (object: only that one; null: none) as before
+                                  from 0 in `previstos`); "previsto" (object: only that one; null: none) as before.
+                                  Unit 171 (R5): `previstos` ends with the ones of the sessions of the plan
+                                  (`origen: "plan"`, `sesion_id`), which are changed in Fitness › Plan: changing or
+                                  removing one of them, or adding by hand a sport that day has a session of, is 400
     GET  /api/actividades-recientes  activities of the last 14 days, to choose the planned training
     POST /api/simular             {"alimentos": [...]} reviewed list -> margins and bar if eaten, and
                                   how much of each food fits; saves NOTHING (R-17, REC-2)
@@ -271,6 +274,7 @@ from .recetas import rutas as rutas_recetas
 from .plan import lectura, rutas as rutas_plan
 from .hoy_semana import rutas as rutas_hoy_semana, semana_viva  # unit 168: the week alive
 from ..plan import Planes
+from ..plan.previsto_sesion import ObjetivosConPlan, deporte_de_previsto
 from ..calendario import Calendario
 from .calendario import Despertar, Sincronizacion, rutas as rutas_calendario
 from .cabeceras import Cabeceras
@@ -449,7 +453,12 @@ def crear_app(
     """
     recetario = recetario or Recetario(registro.db_path)
     pesos = pesos or RegistroPeso(registro.db_path)
-    objetivos = objetivos or ObjetivosDia(registro.db_path)
+    # unit 040/021: the plans live in the same SQLite (before the objectives: unit 171 reads their sessions)
+    planes = Planes(registro.db_path)
+    # unit 171 (R-522, G-97): every day read with the planned trainings of the sessions of the plan
+    if not isinstance(objetivos, ObjetivosConPlan):
+        objetivos = ObjetivosConPlan(objetivos._db_path if objetivos is not None else registro.db_path, planes, store,
+                                     hoy)
     cierres = cierres or Cierres(registro.db_path, ajustes=ajustes, pesos=pesos, objetivos=objetivos, store=store,
                                  registro=registro)
     cerrojo_garmin = threading.Lock()
@@ -461,9 +470,8 @@ def crear_app(
         dia_hoy = hoy()  # today's own activities already count as done: they are not offered
         return store.activities_between(dia_hoy - timedelta(days=DIAS_RECIENTES), dia_hoy - timedelta(days=1))
 
-    # unit 021: what the cards read and change, the same repositories as the screens by hand; unit 080: only the card
-    # of the watch is confirmed in the app now (`web/plan.py`); the coach makes the rest from the PC
-    planes = Planes(registro.db_path)
+    # unit 021: what the cards read and change, the same repositories as the screens by hand (`planes`, above); unit
+    # 080: only the card of the watch is confirmed in the app now (`web/plan.py`); the coach makes the rest from the PC
     # unit 043: the sessions of the plan in Google Calendar, a pass at start and every 10 minutes (`ciclo`)
     if calendario is None:
         cliente = os.environ.get("TRIDATA_GOOGLE_CLIENTE", "").strip()
@@ -1044,6 +1052,21 @@ def crear_app(
             raise ValueError(f"no hay entreno previsto en la posición {valor!r}")
         return valor
 
+    def _no_del_plan(previsto: dict) -> dict:
+        """Unit 171 (R5): the planned training of a session is changed in its session, never here."""
+        if previsto.get("origen") == "plan":
+            raise ValueError(f"«{previsto.get('nombre') or 'ese entreno'}» sale de la sesión del plan: se cambia o se "
+                             "quita en Fitness › Plan")
+        return previsto
+
+    def _sin_sesion(fecha: date, previsto: dict) -> dict:
+        """Unit 171 (R5, R-526): a planned training by hand of a sport that day already has in the plan is not saved."""
+        sesion = objetivos.sesion_del_deporte(fecha, deporte_de_previsto(previsto))
+        if sesion is not None:
+            raise ValueError(f"ese día ya tiene «{sesion['titulo']}» en el plan, que cuenta su entreno previsto: "
+                             "cámbiala en Fitness › Plan")
+        return previsto
+
     def _previstos_por_posicion(fecha: date, campos: dict) -> None:
         """Unit 047: `previsto_anadir`, `previsto_cambiar` or `previsto_quitar` -> the whole list in `previstos`.
 
@@ -1059,16 +1082,17 @@ def crear_app(
         valor = campos.pop(clave)
         lista = list((objetivos.del_dia(fecha) or {}).get("previstos") or [])
         if clave == "previsto_quitar":
-            lista.pop(_posicion(valor, lista))
+            _no_del_plan(lista[_posicion(valor, lista)])
+            lista.pop(valor)
         elif not isinstance(valor, dict):
             raise ValueError("el entreno previsto tiene que ser un objeto")
         elif clave == "previsto_anadir":
-            if len(lista) >= PREVISTOS_MAX:
+            if len([p for p in lista if p.get("origen") != "plan"]) >= PREVISTOS_MAX:
                 raise ValueError(f"como mucho {PREVISTOS_MAX} entrenos previstos en un día")
-            lista.append(_previsto_elegido(valor.get("actividad_id"), valor.get("minutos")))
+            lista.append(_sin_sesion(fecha, _previsto_elegido(valor.get("actividad_id"), valor.get("minutos"))))
         else:
             i = _posicion(valor.get("posicion"), lista)
-            actual = lista[i]
+            actual = _no_del_plan(lista[i])
             otra = valor.get("actividad_id")
             if otra is not None and otra != actual.get("actividad_id"):
                 lista[i] = _previsto_elegido(otra, valor.get("minutos"))
@@ -1095,8 +1119,8 @@ def crear_app(
             return _error("No hay nada que cambiar en el objetivo del día.", 400)
         try:
             if isinstance(campos.get("previsto"), dict):
-                campos["previsto"] = _previsto_elegido(campos["previsto"].get("actividad_id"),
-                                                       campos["previsto"].get("minutos"))
+                campos["previsto"] = _sin_sesion(fecha, _previsto_elegido(campos["previsto"].get("actividad_id"),
+                                                                          campos["previsto"].get("minutos")))
             _previstos_por_posicion(fecha, campos)
         except ValueError as exc:
             return _error(f"No se ha cambiado nada: {exc}.", 400)

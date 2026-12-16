@@ -216,6 +216,8 @@ def _deporte_sesion(sesion: dict[str, Any]) -> str | None:
     from .calendario.sincronizar import _DEPORTES, _icono, _plano
 
     guardado = sesion.get("deporte")
+    if guardado == "descanso":  # unit 171 (G-98): the type chosen, whatever its title says («Rest» in Hoy)
+        return None
     if guardado in _CLAVE_SESION:
         return _CLAVE_SESION[guardado]
     titulo = str(sesion.get("titulo") or "")

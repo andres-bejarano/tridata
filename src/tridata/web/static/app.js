@@ -698,7 +698,7 @@ function pintarConPlaneado(dia) {
 
 // The objective of the day in one line; "" when the day has none.
 function textoObjetivo(o, gasto) {
-  if (!o) return "";
+  if (!o || !o.creado) return ""; // unit 171: a day with only the planned trainings of the plan has nothing saved
   const partes = [`Objetivo del día: ${o.tipo ?? "sin tipo"}`];
   if (o.porcentaje !== null) partes[0] += ` ${signo(o.porcentaje)} %`;
   if (o.pasos !== null) partes.push(`${numero.format(o.pasos)} pasos previstos`);
@@ -881,13 +881,23 @@ function pintarPrevistos(dia, esHoy) {
   const minutos = previstos.reduce((suma, p) => suma + Number(p.minutos), 0);
   $("previsto-valor").textContent = previstos.length === 0 ? "—"
     : `${previstos.length > 1 ? `${previstos.length} · ` : ""}${numero.format(minutos)} min`;
+  const aMano = previstos.filter((p) => p.origen !== "plan").length; // unit 171: the plan's go by themselves
   $("previsto-actual").textContent = previstos.length === 0 ? "Sin entreno previsto."
-    : previstos.length === 1 ? "Quítalo cuando ya esté hecho." : "Quita cada uno cuando ya esté hecho.";
+    : aMano === 0 ? "Sale de tu plan: deja de contar al hacerlo."
+      : previstos.length === 1 ? "Quítalo cuando ya esté hecho." : "Quita cada uno cuando ya esté hecho.";
   $("previsto-lista").replaceChildren(...previstos.map((p, i) => filaPrevisto(p, i, esHoy)));
   $("abrir-previsto").textContent = previstos.length ? "Añadir otro" : "Añadir";
 }
 
 function filaPrevisto(p, posicion, esHoy) {
+  // unit 171 (R5, C-679): the planned training of a session of the plan is changed in Fitness › Plan, never here
+  if (p.origen === "plan") {
+    return el("li", { className: "previsto-fila previsto-del-plan" },
+      el("div", { className: "dato-fila" },
+        el("span", { textContent: `${p.nombre ?? "entreno"} · ${numero.format(p.minutos)} min` }),
+        el("strong", { className: "num", textContent: kcal(p.kcal) })),
+      el("small", { className: "suave", textContent: "del plan · se cambia en Fitness › Plan" }));
+  }
   const editor = el("div", { className: "desplegable previsto-editor", hidden: true });
   const cambiar = el("button", { type: "button", className: "boton previsto-cambiar", textContent: "Cambiar" });
   const quitar = el("button", { type: "button", className: "boton previsto-quitar-fila", textContent: esHoy ? "Ya hecho" : "Quitar" });

@@ -223,5 +223,5 @@ def test_sin_serie_y_sin_gps(servidor, abrir, ir_a, capturar, oscuro):  # R5 · 
     expect(sesion.get_by_role("button", name="Km")).to_have_count(0)  # without GPS, only the time axis
     expect(svg.locator("text.titulo-eje-x")).to_have_text("minutos")
     _tocar(p, svg, 600)
-    expect(sesion.locator('.lectura-pulso [data-campo="ritmo"]')).to_have_text("—")
+    expect(sesion.locator('.lectura-pulso [data-campo="ritmo"]')).to_have_count(0)  # unit 162: no pace in strength
     expect(sesion.locator('.lectura-pulso [data-campo="pulso"]')).to_have_text("110 ppm")

@@ -1439,17 +1439,18 @@ function tiempoLargo(segundos) {
 export async function pulsoDeSesion(id, caja) {
   const { ok, datos } = await api(`/api/actividad/${encodeURIComponent(id)}`);
   if (!ok || !datos.curva || !caja.isConnected) return false;
-  caja.replaceChildren(curvaPulso(datos.curva, caja.clientWidth - 30, null, datos.analisis, { sinVueltas: true }));
+  caja.replaceChildren(curvaPulso(datos.curva, caja.clientWidth - 30, null, datos.analisis, { sinVueltas: true, sinRitmo: true }));
   return true;
 }
 
-function curvaPulso(curva, ancho, lista, analisis = null, { sinVueltas = false } = {}) {
+function curvaPulso(curva, ancho, lista, analisis = null, { sinVueltas = false, sinRitmo = false } = {}) {
   const grafica = el("div", { className: "grafica grafica-pulso" });
   let elegida = null, eje = "t", cursor = null;
   const serie = analisis?.serie ?? null;
   const campos = {};
   const lectura = serie ? el("dl", { className: "lectura-pulso", ariaLive: "polite" },
     ...[["x", "Minuto"], ["pulso", "Pulso"], ["ritmo", analisis.unidad_ritmo === "km/h" ? "Velocidad" : "Ritmo"], ["zona", "Zona"]]
+      .filter(([clave]) => !(sinRitmo && clave === "ritmo")) // unit 162: strength has no pace
       .map(([clave, titulo]) => {
         const dt = el("dt", { textContent: titulo });
         campos[clave] = el("dd", { textContent: "—" });
@@ -1463,7 +1464,7 @@ function curvaPulso(curva, ancho, lista, analisis = null, { sinVueltas = false }
     campos.titulo.textContent = eje === "km" ? "Km" : "Minuto";
     campos.x.textContent = eje === "km" && km !== null ? `${dosDecimales.format(km)} km` : tiempoLargo(serie.t[i]);
     campos.pulso.textContent = p === null ? "—" : `${enteras.format(Math.round(p))} ppm`;
-    campos.ritmo.textContent = textoRitmo(serie.ritmo[i], analisis.unidad_ritmo);
+    if (campos.ritmo) campos.ritmo.textContent = textoRitmo(serie.ritmo[i], analisis.unidad_ritmo);
     campos.zona.textContent = z ? `Z${z}` : "—";
     campos.zona.className = z ? `zona-vuelta z${z}` : "";
   };

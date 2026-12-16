@@ -188,6 +188,15 @@ def test_descanso_por_titulo_tampoco_tiene_previsto(mundo):  # R3
     ("Fuerza tren inferior", [], "gimnasio", 50),  # the median of its sport in 90 days
     ("Fuerza", ["cosas que no se leen"], "gimnasio", 50),  # unreadable and no title: the median (R11)
     ("Natación técnica", [], "natacion", 60),  # nothing at all: 60
+    # ronda 4: blocks with a zone or watts and no series (the watch does not translate them): the time they start with
+    ("Rodillo", ["1h30 en Z2"], "bici", 90),
+    ("Rodillo", ["90' en Z2"], "bici", 90),
+    ("Rodillo", ["2h a 200 W"], "bici", 120),
+    ("Rodillo", ["1h 30' en Z2"], "bici", 90),
+    ("Rodillo", ["45' suave", "1h en Z2"], "bici", 105),
+    ("Rodaje largo", ["1h en Z2"], None, 60),
+    ("Rodaje largo", ["1h10 en Z2"], None, 70),  # not the median of the runs (60)
+    ("Bici 1 h 30", ["30' en Z2", "cosas que no se leen"], "bici", 90),  # one unreadable block: the title, as before
 ])
 def test_minutos_de_una_sesion(mundo, titulo, bloques, tipo, minutos):  # R4
     sesion = {"id": 1, "titulo": titulo, "bloques": bloques, "deporte": ps.tipo_valido(tipo)}

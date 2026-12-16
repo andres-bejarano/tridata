@@ -54,6 +54,7 @@
             <div class="filtro-deporte" role="group" aria-label="Deporte">
               <button type="button" class="pastilla elegida" data-deporte="correr">Correr</button>
               <button type="button" class="pastilla" data-deporte="bici">Bici</button>
+              <button type="button" class="pastilla" data-deporte="fuerza">Fuerza</button>
               <button type="button" class="pastilla" data-deporte="todo">Todo</button>
             </div>
             <select id="periodo" class="pastilla" aria-label="Periodo">
@@ -133,6 +134,46 @@
             <p class="aviso-bloques" hidden></p>
             <ol></ol>
           </section>
+        </section>
+
+        <!-- unit 162 (R10, C-630): a session of strength, painted by escritorio-fuerza.js instead of #sesion -->
+        <section class="fuerza-escritorio" id="fuerza-escritorio" aria-live="polite" hidden>
+          <header class="fe-cab">
+            <div>
+              <div class="fe-meta"></div>
+              <h2 class="fe-titulo">FUERZA</h2>
+            </div>
+            <a class="fe-apuntar" href="/#fitness">Apuntar</a>
+          </header>
+          <p class="fe-aviso" hidden></p>
+          <div class="fe-cuerpo">
+            <div class="fe-rej">
+              <div class="fe-principal">
+                <div class="tarjeta">
+                  <div class="fe-cifras"></div>
+                  <p class="fe-fuente"></p>
+                </div>
+                <section class="tarjeta">
+                  <h3>Lo que hiciste</h3>
+                  <p class="fe-vacio" hidden></p>
+                  <table class="fe-tabla">
+                    <thead><tr><th>Ejercicio</th><th>Series</th><th>Kg</th><th>Vs. la anterior</th><th>Últimas 6</th></tr></thead>
+                    <tbody></tbody>
+                  </table>
+                </section>
+                <section class="tarjeta fe-tarjeta-grafica">
+                  <div class="fe-pestanas" role="group" aria-label="Ejercicio de la gráfica"></div>
+                  <div class="fe-grafica"></div>
+                  <p class="fe-aviso-grafica" hidden></p>
+                  <div class="fe-leyenda"></div>
+                </section>
+              </div>
+              <aside class="fe-lado">
+                <section class="tarjeta fe-mes"></section>
+                <section class="tarjeta fe-semana" hidden></section>
+              </aside>
+            </div>
+          </div>
         </section>
       </div>
     </main>

@@ -35,7 +35,7 @@ def _gym(ident: str, dia: str, nombre: str, minutos: int, hora: str, pulso: floa
 
 
 def _sembrar(servidor, *, hoy_apuntado: bool = False) -> None:
-    """Three sessions written down (Monday 12, Thursday 15 and Monday 19: Sentadilla 55 → 57,5 → 60, Dominadas at
+    """Four sessions written down (Thursday 8, Monday 12, Thursday 15 and Monday 19: Sentadilla 55 → 57,5 → 60, Dominadas at
     body weight, Peso muerto, Remo), today a «Fuerza» of Garmin of 55 min not written down, and a plan with the gym."""
     servidor.store.save_activities([
         _gym("g-12", "2026-10-12", "Fuerza pierna", 50, "19:00", 104),
@@ -44,13 +44,16 @@ def _sembrar(servidor, *, hoy_apuntado: bool = False) -> None:
         _gym("g-hoy", "2026-10-21", "Fuerza", 55, "18:40", 112, 310),
     ])
     f = Fuerza(servidor.db)
+    f.guardar(date(2026, 10, 8), None, [  # «sin actividad de Garmin»: the best Dominadas so far (7)
+        {"nombre": "Dominadas", "series": [{"reps": 7}, {"reps": 6}, {"reps": 5}], "peso_corporal": True}],
+        RELOJ, origen="andres")
     f.guardar(date(2026, 10, 12), "g-12", [
         {"nombre": "Sentadilla", "series": 4, "reps": 8, "kg": 55},
-        {"nombre": "Dominadas", "series": [{"reps": 5}, {"reps": 5}, {"reps": 4}], "peso_corporal": True}],
+        {"nombre": "Dominadas", "series": [{"reps": 6}, {"reps": 5}, {"reps": 5}], "peso_corporal": True}],
         RELOJ, origen="andres")
     f.guardar(date(2026, 10, 15), "g-15", [
         {"nombre": "Sentadilla", "series": 4, "reps": 8, "kg": 57.5},
-        {"nombre": "Dominadas", "series": [{"reps": 6}, {"reps": 6}, {"reps": 5}], "peso_corporal": True},
+        {"nombre": "Dominadas", "series": [{"reps": 7}, {"reps": 6}, {"reps": 5}], "peso_corporal": True},
         {"nombre": "Peso muerto", "series": 3, "reps": 6, "kg": 75}], RELOJ, origen="andres")
     f.guardar(date(2026, 10, 19), "g-19", [
         {"nombre": "Sentadilla", "series": 4, "reps": 8, "kg": 60},
@@ -176,18 +179,18 @@ def test_movil_de_hoy_a_apuntar_y_la_progresion(servidor, abrir, capturar, tema)
     filas.nth(0).click()
     hoja = p.locator("#fuerza-hoja")
     expect(hoja).to_be_visible()
-    expect(hoja.locator("#hoja-titulo")).to_have_text("Sentadilla")
-    expect(hoja.locator("#hoja-grande")).to_have_text("62,5 kg")
-    expect(hoja.locator("#hoja-cambio")).to_have_text("+7,5 kg en 9 días")
-    expect(hoja.locator("#hoja-grafica svg circle.punto-record")).to_have_count(1)
-    expect(hoja.locator("#hoja-grafica svg path.relleno")).to_have_count(1)
-    veces = hoja.locator("#hoja-veces tr")
+    expect(hoja.locator("#fh-titulo")).to_have_text("Sentadilla")
+    expect(hoja.locator("#fh-grande")).to_have_text("62,5 kg")
+    expect(hoja.locator("#fh-cambio")).to_have_text("+7,5 kg en 9 días")
+    expect(hoja.locator("#fh-grafica svg circle.punto-record")).to_have_count(1)
+    expect(hoja.locator("#fh-grafica svg path.relleno")).to_have_count(1)
+    veces = hoja.locator("#fh-veces tr")
     expect(veces).to_have_count(4)
     expect(veces.first).to_contain_text("Mié 21/10")
     expect(veces.first).to_contain_text("62,5 kg")
     _sin_scroll(p, "hoja")
     capturar(p, f"{CAPTURA}-movil-5-hoja-sentadilla-{tema}")
-    hoja.locator("#hoja-cerrar").click()
+    hoja.locator("#fh-cerrar").click()
     expect(hoja).to_be_hidden()
 
     # R7 · C-629: Dominadas (Thursday 15) by repetitions, with its axis «reps»
@@ -197,9 +200,9 @@ def test_movil_de_hoy_a_apuntar_y_la_progresion(servidor, abrir, capturar, tema)
     expect(dominadas.locator(".etiqueta.sube")).to_have_text("+1 rep")
     dominadas.click()
     expect(hoja).to_be_visible()
-    expect(hoja.locator("#hoja-grande")).to_have_text("7 reps")
-    expect(hoja.locator("#hoja-aviso")).to_have_text("A peso corporal se sigue por repeticiones: tu mejor serie")
-    expect(hoja.locator("#hoja-grafica svg .eje-unidad")).to_have_text("reps")
+    expect(hoja.locator("#fh-grande")).to_have_text("7 reps")
+    expect(hoja.locator("#fh-aviso")).to_have_text("A peso corporal se sigue por repeticiones: tu mejor serie")
+    expect(hoja.locator("#fh-grafica svg .eje-unidad")).to_have_text("reps")
     capturar(p, f"{CAPTURA}-movil-6-hoja-dominadas-{tema}")
     p.keyboard.press("Escape")
     expect(hoja).to_be_hidden()
@@ -213,25 +216,27 @@ def test_movil_de_hoy_a_apuntar_y_la_progresion(servidor, abrir, capturar, tema)
 def test_movil_plan_con_lo_hecho_y_fitness(servidor, abrir, capturar, tema):  # R1 · R5 · C-596
     _sembrar(servidor)
     p = _abrir_hoy(abrir, servidor, tema=tema)
+    # today, gym in the plan and nothing written down: «Apuntar lo hecho ›»
+    p.evaluate("location.hash = '#fitness/plan/2026-10-21'")
+    hoy = p.locator('.dia-plan[data-fecha="2026-10-21"]')
+    expect(hoy.locator(".apuntar-fuerza")).to_have_text("Apuntar lo hecho ›")
+    p.evaluate("location.hash = '#hoy'")  # a new day of the plan is opened from Hoy (unit 160), as Andrés does
+    expect(p.locator("section#hoy")).to_be_visible()
     p.evaluate("location.hash = '#fitness/plan/2026-10-15'")
     jueves = p.locator('.dia-plan[data-fecha="2026-10-15"]')
     expect(jueves).to_be_visible()
     hecho = jueves.locator(".fuerza-hecha")
     expect(hecho).to_contain_text("Lo hecho:")
     expect(hecho).to_contain_text("Sentadilla 4 × 8 · 57,5 kg")
-    hoy = p.locator('.dia-plan[data-fecha="2026-10-21"]')
-    p.evaluate("location.hash = '#fitness/plan/2026-10-21'")
-    expect(hoy.locator(".apuntar-fuerza")).to_have_text("Apuntar lo hecho ›")
-    p.evaluate("location.hash = '#fitness/plan/2026-10-15'")
-    expect(hecho).to_be_visible()
     _bien(p, "plan")
     hecho.scroll_into_view_if_needed()
     capturar(p, f"{CAPTURA}-movil-7-plan-{tema}")
     hecho.click()
     expect(p).to_have_url(f"{servidor.url}/#fitness/fuerza/2026-10-15/g-15")
     expect(p.locator("#fuerza-hecho .ej")).to_have_count(3)
-    p.locator("#fuerza-volver").click()
-    expect(p).to_have_url(f"{servidor.url}/#fitness/plan/2026-10-15")
+    p.locator("#fuerza-volver").click()  # back to the week of the plan, where it was
+    expect(jueves.locator(".fuerza-hecha")).to_be_visible()
+    expect(p.locator("#fitness-fuerza")).to_be_hidden()
 
     # Fitness › Tus semanas: the strength session of the week opens its session, not the laps
     p.evaluate("location.hash = '#fitness'")

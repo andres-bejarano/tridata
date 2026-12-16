@@ -51,7 +51,7 @@ def test_volumen_suma_reps_por_kg_y_el_peso_corporal_no_suma():  # R1 · R10
     assert v.volumen_kg(ej("Remo", None, no_hecho=True)) == 0
 
 
-@pytest.mark.parametrize(("kg", "texto"), [(820, ("820", "kg")), (6200, ("6,2", "t")), (11800, ("11,8", "t")),
+@pytest.mark.parametrize(("kg", "texto"), [(820, ("820", "kg")), (2000, ("2,0", "t")), (6200, ("6,2", "t")), (11800, ("11,8", "t")),
                                            (0, ("0", "kg"))])
 def test_texto_del_volumen(kg, texto):  # R1 (maqueta: «6,2 t»)
     assert v.texto_volumen(kg) == {"valor": texto[0], "unidad": texto[1]}

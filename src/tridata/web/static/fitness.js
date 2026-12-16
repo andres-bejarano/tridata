@@ -72,6 +72,7 @@
 import { formatoFecha, formatoNumero, sinMiles, sinPunto } from "./formato.js";
 import { CAPAS_ZONA, conSignoForma, delDeporte, graficaFormaFatiga, graficaFrescura, graficaPulso, graficaSemanas,
   leyendaSemanas, marcarDia, valorSemana, zonasSemana } from "./grafica.js";
+import { abrirFuerza, cargarFuerza, enFuerza, iniciarFuerza } from "./fuerza.js"; // unit 162: the session of strength
 
 const $ = (id) => document.getElementById(id);
 const enteras = formatoNumero({ maximumFractionDigits: 0, useGrouping: "always" });
@@ -149,6 +150,7 @@ export function iniciarFitness(opciones) {
   // itself, opens the screen of Tu forma
   $("fitness-carga").addEventListener("click", abrirTuForma);
   iniciarTuForma();
+  iniciarFuerza({ api }); // unit 162: `#fitness/fuerza/AAAA-MM-DD[/ID]`
   $("fitness-semanas-abrir").addEventListener("click", () => abrirTusSemanas());
   $("fitness-volver").addEventListener("click", volverAFitness);
   window.addEventListener("hashchange", pintarVista);
@@ -202,7 +204,8 @@ export function iniciarFitness(opciones) {
   $("fitness-semana-siguiente").addEventListener("click", () => moverSemana(1));
   $("fitness-semana-lista").addEventListener("click", (evento) => {
     const boton = evento.target.closest("button.actividad-semana");
-    if (boton) alternarSesion(boton.dataset.id);
+    if (boton?.dataset.deporte === "Fuerza") abrirFuerza(boton.dataset.fecha, boton.dataset.id); // unit 162 (R1)
+    else if (boton) alternarSesion(boton.dataset.id);
   });
 }
 
@@ -213,6 +216,11 @@ const enTuForma = () => location.hash.startsWith("#fitness/forma");
 
 function pintarVista() {
   const caja = $("fitness-forma");
+  if (enFuerza()) { // unit 162 (R1): the session of strength, a screen of its own like Tu forma
+    caja.dataset.vista = "fuerza";
+    cargarFuerza();
+    return;
+  }
   const vista = enTuForma() ? "forma" : enTusSemanas() ? "semanas" : "resumen";
   if (caja.dataset.vista === vista) return;
   caja.dataset.vista = vista;
@@ -1093,6 +1101,7 @@ function filaActividad(a) {
     el("span", { className: `${apagada}num duracion-actividad`, textContent: a.duracion_s ? duracionCorta(a.duracion_s) : "" }),
     el("span", { className: "chev", textContent: "›", ariaHidden: "true" }));
   boton.dataset.id = a.actividad_id;
+  Object.assign(boton.dataset, { deporte: a.deporte, fecha: a.fecha }); // unit 162: strength opens its own session
   boton.setAttribute("aria-controls", "fitness-sesion");
   const li = el("li", {}, boton);
   if (a.desplazamiento) li.classList.add("desplazamiento");
@@ -1184,7 +1193,8 @@ function iniciarTuForma() {
   }
   $("forma-actividades").addEventListener("click", (evento) => {
     const boton = evento.target.closest("button.actividad-forma");
-    if (boton) alternarSesionForma(boton.dataset.id);
+    if (boton?.dataset.deporte === "Fuerza") abrirFuerza(boton.dataset.fecha, boton.dataset.id); // unit 162 (R1)
+    else if (boton) alternarSesionForma(boton.dataset.id);
   });
 }
 
@@ -1278,6 +1288,7 @@ function filaActividadForma(a) {
     el("span", { className: "num carga-actividad", textContent: `carga ${enteras.format(Math.round(a.carga))}` }),
     el("span", { className: "chev", textContent: "›", ariaHidden: "true" }));
   boton.dataset.id = a.actividad_id;
+  Object.assign(boton.dataset, { deporte: a.deporte, fecha: a.fecha ?? diaElegido() }); // unit 162
   boton.setAttribute("aria-controls", "forma-sesion");
   return el("li", {}, boton);
 }

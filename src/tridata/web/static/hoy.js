@@ -43,6 +43,7 @@
 
 import { formatoFecha, formatoNumero } from "./formato.js";
 import { botonClaseBici, lineaZapatilla, preguntaZapatilla } from "./fitness.js";
+import { abrirFuerza } from "./fuerza.js"; // unit 162 (R1): the row «Fuerza» and the gym foreseen open its session
 
 const $ = (id) => document.getElementById(id);
 const enteras = formatoNumero({ maximumFractionDigits: 0, useGrouping: "always" });
@@ -63,6 +64,7 @@ let alActualizarDia = () => {}; // app.js repaints Nutrición › Día with the 
 let motivos = {}; // the routine's words for each failure of the button (from /api/hoy)
 let enMarcha = false;
 let peticion = 0; // drops a late answer
+let fechaHoy = null; // unit 162: the day painted, for the session of strength
 
 export function iniciarHoy(opciones) {
   ({ api, alActualizarDia } = opciones);
@@ -93,6 +95,7 @@ export async function cargarHoy() {
 }
 
 function pintarHoy(h) {
+  fechaHoy = h.fecha;
   $("hoy-fecha").textContent = fechaLarga.format(new Date(`${h.fecha}T12:00:00`)).replace(",", "");
   pintarComida(h.comida, h.comida_frase);
   if (h.macros) pintarMacros(h.macros, h.grasa_objetivo_g);
@@ -303,6 +306,12 @@ function sesionPrevista(p) {
   caja.append(nodo("strong", "titulo-131 num", p.titulo));
   if (p.tira.length) caja.append(tiraPrevista(p));
   caja.append(lineas);
+  if (p.deporte === "gimnasio" && fechaHoy) { // unit 162 (R1): the day of the gym, before Garmin brings it
+    const abrir = nodo("button", "abrir-fuerza enlace-boton", "Abrir la sesión de fuerza ›");
+    abrir.type = "button";
+    abrir.addEventListener("click", () => abrirFuerza(fechaHoy));
+    caja.append(abrir);
+  }
   return caja;
 }
 
@@ -310,7 +319,12 @@ const kmTexto = (km) => `${decimal.format(km)} km`;
 
 // with a session foreseen, also distance, pace and HR; without one, as it always was (sport and kcal)
 function filaHecha(a, completa) {
-  const fila = nodo("div", "actividad-hoy");
+  const fuerza = a.deporte === "Fuerza" && fechaHoy; // unit 162 (R1): a button that opens its session of strength
+  const fila = nodo(fuerza ? "button" : "div", fuerza ? "actividad-hoy fila-fuerza" : "actividad-hoy");
+  if (fuerza) {
+    fila.type = "button";
+    fila.addEventListener("click", () => abrirFuerza(fechaHoy, a.actividad_id));
+  }
   const extra = completa ? [a.km ? kmTexto(a.km) : null, a.ritmo ?? null, a.pulso ? `FC ${a.pulso}` : null] : [];
   const detalle = [a.deporte, ...extra,
     a.kcal === null || a.kcal === undefined ? null : kcal(a.kcal)].filter(Boolean).join(" · ");

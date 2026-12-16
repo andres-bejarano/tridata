@@ -53,6 +53,7 @@
 
 import { diasCortos, diasLargos, mesesCortos, formatoNumero, valorCampo } from "./formato.js";
 import { filaVuelta } from "./fitness.js"; // unit 107: the laps painted as in Fitness
+import { abrirFuerza } from "./fuerza.js"; // unit 162 (R5): the session of strength of a day
 
 const $ = (id) => document.getElementById(id);
 const enteras = formatoNumero({ maximumFractionDigits: 0, useGrouping: "always" });
@@ -791,7 +792,7 @@ function leyendaZonas() {
     ...ZONAS.map(([clase, texto]) => el("span", {}, el("i", { className: `muestra ${clase}` }), texto)));
 }
 
-function lineaHecha(a) {
+function lineaHecha(a, dia) {
   // unit 159 (R-478): done in Garmin without a session of its sport that day
   const fuera = a.fuera_del_plan ? el("small", { className: "estado-dia fuera-del-plan", textContent: "fuera del plan" }) : null;
   const datos = [a.distancia_m ? (a.distancia_m >= 1000 ? km(a.distancia_m / 1000) : `${enteras.format(a.distancia_m)} m`) : null,
@@ -800,6 +801,10 @@ function lineaHecha(a) {
   const boton = el("button", { type: "button", className: "hecha", ariaExpanded: "false" },
     el("span", { textContent: `✓ ${[a.nombre, ...datos].join(" · ")}` }), fuera, el("span", { className: "chev", textContent: "›" }));
   const detalle = el("div", { className: "detalle-sesion", hidden: true });
+  if (a.deporte === "Fuerza") { // unit 162 (R5): its session of strength, not laps
+    boton.addEventListener("click", () => irAFuerza(dia, a.actividad_id));
+    return [boton];
+  }
   boton.addEventListener("click", () => alternarDetalle(a.actividad_id, boton, detalle));
   return [boton, detalle];
 }
@@ -878,7 +883,7 @@ function filaDia(d) {
     cuerpo.append(el("ul", { className: "sesiones-dia eventos-dia" }, ...propios.map((p) => p.fila)));
     debajo.append(...propios.map((p) => p.formulario));
   }
-  for (const a of d.actividades) cuerpo.append(...lineaHecha(a));
+  for (const a of d.actividades) cuerpo.append(...lineaHecha(a, d.fecha));
   for (const n of d.notas ?? []) cuerpo.append(el("p", { className: "nota-dia", textContent: `📝 ${n}` }));
   if (diaQueViene(d)) {
     const anadir = anadirSesion(d);
@@ -1186,6 +1191,42 @@ function pintarSemana(s) {
     el("ul", { className: "dias-plan" }, ...s.dias.map(filaDia)),
     el("p", { className: "suave nota-plan", textContent: "Un día pasado sin nada en Garmin dice «no hecho», nunca un 0." }),
   ].filter(Boolean));
+  pintarFuerza(s);
+}
+
+// -- unit 162 (R-475, R5 · C-596): what was done in the gym, under the sessions of each day --------------------------
+
+// the week stays the address of «‹»: back from the session of strength, this week again with that day in sight
+function irAFuerza(dia, actividad) {
+  history.replaceState(null, "", `#fitness/plan/${dia}`);
+  abrirFuerza(dia, actividad);
+}
+
+// «Lo hecho: Sentadilla 4 × 8 · 60 kg» (the skipped struck through), or «Apuntar lo hecho ›» on a day gone (or today)
+// with gym in the plan and nothing written down; one call per week painted
+async function pintarFuerza(s) {
+  const n = semanaVista;
+  const { ok, datos } = await api(`/api/fuerza/dias?desde=${s.desde}&hasta=${s.hasta}`);
+  if (!ok || semanaVista !== n) return;
+  for (const [dia, f] of Object.entries(datos.dias)) {
+    const cuerpo = $("plan-semana").querySelector(`.dia-plan[data-fecha="${dia}"] .cuerpo-dia`);
+    if (!cuerpo) continue;
+    cuerpo.querySelector(".fuerza-plan")?.remove();
+    let nodo = null;
+    if (f.lineas.length) {
+      nodo = el("button", { type: "button", className: "fuerza-plan fuerza-hecha" },
+        el("span", { className: "lineas-fuerza" }, el("strong", { textContent: "Lo hecho:" }),
+          ...f.lineas.map((l) => (l.no_hecho ? el("s", { textContent: l.texto }) : el("span", { textContent: l.texto })))),
+        el("span", { className: "chev", textContent: "›" }));
+    } else if (f.gimnasio && dia <= datos.hoy) {
+      nodo = el("button", { type: "button", className: "fuerza-plan apuntar-fuerza", textContent: "Apuntar lo hecho ›" });
+    }
+    if (!nodo) continue;
+    nodo.addEventListener("click", () => irAFuerza(dia, f.actividad));
+    const hecha = cuerpo.querySelector(":scope > button.hecha");
+    if (hecha) hecha.before(nodo);
+    else cuerpo.append(nodo);
+  }
 }
 
 async function alternarDetalle(id, boton, caja) {

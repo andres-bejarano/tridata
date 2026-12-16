@@ -324,6 +324,70 @@
           <ul id="fitness-retiradas-lista" class="lista-zapatillas"></ul>
         </details>
       </section>
+      <!-- unit 162 (REC-81 of `apuntar-fuerza`, R-470..R-477, R-499): the session of strength on a screen of its own
+           (`#fitness/fuerza/AAAA-MM-DD[/ID]`, data-vista="fuerza"), painted by fuerza.js from GET /api/fuerza/sesion:
+           what Garmin brought, what was done with its labels, what the plan foresaw; «Apuntar» (the form) and the
+           sheet of the progression of an exercise. -->
+      <section id="fitness-fuerza" class="fuerza-pantalla solo-fuerza" aria-labelledby="fuerza-titulo">
+        <div id="fuerza-sesion">
+          <button id="fuerza-volver" type="button" class="volver-fuerza">‹ Fitness</button>
+          <p id="fuerza-fecha" class="dia-fuerza"></p>
+          <h2 id="fuerza-titulo" class="titulo-fuerza">Fuerza</h2>
+          <p id="fuerza-aviso" class="aviso" role="status" hidden></p>
+          <div id="fuerza-elegir" class="elegir-fuerza" role="group" aria-label="Elige la sesión de Garmin" hidden></div>
+          <article id="fuerza-caja-sesion" class="tarjeta tarjeta-fuerza">
+            <h3>La sesión</h3>
+            <div id="fuerza-cifras" class="cifras-fuerza"></div>
+            <p id="fuerza-fuente" class="fuente-fuerza"></p>
+          </article>
+          <article id="fuerza-hecho" class="tarjeta tarjeta-fuerza">
+            <h3>Lo que hiciste <span id="fuerza-quien" class="quien-fuerza"></span></h3>
+            <p id="fuerza-vacio" class="vacio-fuerza"></p>
+            <div id="fuerza-lista" class="lista-fuerza"></div>
+          </article>
+          <article id="fuerza-caja-previsto" class="tarjeta tarjeta-fuerza" hidden>
+            <h3>Lo previsto en el plan</h3>
+            <div id="fuerza-previsto"></div>
+          </article>
+          <div id="fuerza-botones" class="botones-fuerza">
+            <button id="fuerza-repetir" type="button">Repetir la última</button>
+            <button id="fuerza-apuntar" type="button" class="principal">Apuntar</button>
+          </div>
+        </div>
+        <form id="fuerza-form" class="form-fuerza" hidden>
+          <button id="fuerza-cancelar" type="button" class="volver-fuerza">‹ Cancelar</button>
+          <h2 class="titulo-fuerza">Apuntar · Fuerza</h2>
+          <p id="fuerza-ligado" class="dia-fuerza"></p>
+          <p id="fuerza-copiado" class="copiado-fuerza" role="status" hidden></p>
+          <div id="fuerza-ejercicios" class="ejercicios-fuerza"></div>
+          <button id="fuerza-mas" type="button" class="mas-fuerza">+ Ejercicio <span>(te propone los que ya usaste)</span></button>
+          <div id="fuerza-elegir-form" class="tarjeta elegir-fuerza" role="group" aria-label="¿En qué sesión de Garmin?" hidden></div>
+          <div id="fuerza-confirmar" class="tarjeta confirmar-fuerza" role="alert" hidden>
+            <p class="fuerte">Sin ejercicios se quita todo lo apuntado de esta sesión.</p>
+            <button id="fuerza-quitar-si" type="button" class="peligro">Quitar lo apuntado</button>
+          </div>
+          <p id="fuerza-form-error" class="aviso" role="alert" hidden></p>
+          <div class="botones-fuerza"><button id="fuerza-guardar" type="submit" class="principal">Guardar</button></div>
+        </form>
+        <dialog id="fuerza-hoja" class="hoja hoja-fuerza" aria-labelledby="fh-titulo">
+          <div class="hoja-in">
+            <div class="asa" aria-hidden="true"></div>
+            <div class="cab-hoja-fuerza">
+              <button id="fh-cerrar" type="button" class="volver-subpantalla" aria-label="Cerrar">‹</button>
+              <h3 id="fh-titulo" class="titulo-fuerza"></h3>
+              <span id="fh-record" class="etiqueta record" hidden></span>
+            </div>
+            <div class="grande-fuerza"><span id="fh-grande" class="num"></span><span id="fh-cambio" class="etiqueta" hidden></span></div>
+            <p id="fh-sub" class="dia-fuerza"></p>
+            <div id="fh-grafica" class="tarjeta tarjeta-fuerza grafica-hoja"></div>
+            <p id="fh-aviso" class="aviso-hoja" hidden></p>
+            <article id="fh-veces-caja" class="tarjeta tarjeta-fuerza" hidden>
+              <h3>Tus últimas veces</h3>
+              <table class="veces"><tbody id="fh-veces"></tbody></table>
+            </article>
+          </div>
+        </dialog>
+      </section>
       </div>
       <div id="fitness-plan" class="plan" hidden>
         <p id="plan-aviso" role="status" aria-live="polite" hidden></p>

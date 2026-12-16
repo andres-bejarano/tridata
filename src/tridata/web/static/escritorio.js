@@ -14,6 +14,7 @@ import { coma, crearGrafica, crearVista, hms, marcaTiempo, mmss } from "./escrit
 import { montarNutricion } from "./escritorio-nutricion.js";
 import { montarPrediccion } from "./escritorio-prediccion.js";
 import { montarTendencias } from "./escritorio-tendencias.js";
+import { abrirFuerzaEscritorio } from "./escritorio-fuerza.js"; // unit 162: a session of strength
 
 const DIAS = diasLargos();
 const MESES = mesesLargos();
@@ -77,8 +78,9 @@ async function cargarLista() {
   const lista = $("#lista-sesiones");
   lista.setAttribute("aria-busy", "true");
   try {
-    const datos = await pedir(`/api/escritorio/sesiones?dias=${estado.dias}&deporte=${estado.deporte}`);
-    estado.sesiones = datos.sesiones;
+    const fuerza = estado.deporte === "fuerza"; // unit 162: «Fuerza» is «Todo» with only the strength
+    const datos = await pedir(`/api/escritorio/sesiones?dias=${estado.dias}&deporte=${fuerza ? "todo" : estado.deporte}`);
+    estado.sesiones = fuerza ? datos.sesiones.filter((s) => s.deporte === "fuerza") : datos.sesiones;
   } catch (e) {
     estado.sesiones = [];
     $(".lista-vacia").textContent = `No se han podido leer las sesiones: ${e.message}`;
@@ -110,7 +112,9 @@ function pintarLista() {
     b.setAttribute("role", "listitem");
     if (s.actividad_id === estado.elegida) b.classList.add("elegida");
     const arriba = nuevo("div", "fila-arriba");
-    arriba.append(nuevo("b", null, s.nombre), nuevo("span", `chip-deriva deriva-${s.color}`, pct(s.deriva)));
+    const nombre = nuevo("b", null, s.nombre);
+    if (s.deporte === "fuerza") nombre.prepend(nuevo("span", "ico-fuerza", "F")); // unit 162: the purple «F»
+    arriba.append(nombre, s.deporte === "fuerza" ? "" : nuevo("span", `chip-deriva deriva-${s.color}`, pct(s.deriva)));
     const partes = [fechaCorta(s.fecha)];
     if (s.km) partes.push(`${coma(s.km, 1)} km`);
     if (s.duracion_s) partes.push(duracionCorta(s.duracion_s));
@@ -138,6 +142,8 @@ function marcarElegida() {
 
 function vaciarSesion() {
   estado.elegida = null;
+  $("#fuerza-escritorio").hidden = true; // unit 162
+  $("#sesion").hidden = false;
   estado.datos = null;
   estado.grafica?.destruir();
   estado.grafica = null;
@@ -158,6 +164,14 @@ async function abrir(id) {
   estado.elegida = id;
   marcarElegida();
   const yo = ++estado.peticion;
+  // unit 162 (R10): a session of strength has its own view; the others, #sesion as always
+  const fuerza = estado.sesiones.find((s) => s.actividad_id === id && s.deporte === "fuerza");
+  $("#fuerza-escritorio").hidden = !fuerza;
+  $("#sesion").hidden = Boolean(fuerza);
+  if (fuerza) {
+    abrirFuerzaEscritorio($("#fuerza-escritorio"), fuerza);
+    return;
+  }
   let datos;
   try {
     datos = await pedir(`/api/escritorio/sesion/${encodeURIComponent(id)}`);
@@ -519,7 +533,7 @@ function leerEnlace() {
     $("#periodo").value = String(dias);
   }
   const deporte = q.get("deporte");
-  if (["correr", "bici", "todo"].includes(deporte)) {
+  if (["correr", "bici", "fuerza", "todo"].includes(deporte)) {
     estado.deporte = deporte;
     for (const o of document.querySelectorAll(".filtro-deporte button")) {
       o.classList.toggle("elegida", o.dataset.deporte === deporte);

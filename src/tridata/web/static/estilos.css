@@ -1623,3 +1623,142 @@ button.ver-semanas-plan { min-height: 44px; border-radius: 12px; color: var(--ac
 .fila-131 .etiqueta-131 { color: var(--texto); opacity: 1; }
 .fila-131 > :last-child { text-align: right; overflow-wrap: anywhere; }
 .fila-131 .hecho-131 { color: var(--alerta); }
+
+/* -- unit 162 (REC-81 of `apuntar-fuerza`, R-470..R-477, R-499): the session of strength (`#fitness/fuerza/…`,
+   fuerza.js + fuerza-grafica.js), as the approved mockup of 16-12: big condensed figures, white cards, the blue of the
+   app, and one colour per thing that matters — green up, grey equal, orange down or skipped, purple a record. Every
+   label is text on its own soft fill, legible in light and dark (4,5:1 or more). ------------------------------------ */
+:root {
+  --fz-hueco: #f3f5f8;
+  --fz-sube: #3f6b0c; --fz-sube-fondo: #eef6dc;
+  --fz-igual: #4a5568; --fz-igual-fondo: #eef1f5;
+  --fz-baja: #a8480c; --fz-baja-fondo: #fdf1e4;
+  --fz-record: #6a3fbf; --fz-record-fondo: #f1ebfb; --fz-record-punto: #7a4fc9;
+  --fz-volumen: #dbe5fb;
+}
+:root[data-tema="oscuro"] {
+  --fz-hueco: #1a1e24;
+  --fz-sube: #c6f432; --fz-sube-fondo: #1a2509;
+  --fz-igual: #c3cad4; --fz-igual-fondo: #1f242b;
+  --fz-baja: #ffb366; --fz-baja-fondo: #2a1d0c;
+  --fz-record: #c9b3ff; --fz-record-fondo: #241a3a; --fz-record-punto: #b79cff;
+  --fz-volumen: #1c2a47;
+}
+#fitness-forma:not([data-vista="fuerza"]) .solo-fuerza { display: none !important; }
+#fitness-forma[data-vista="fuerza"] > :not(.solo-fuerza) { display: none !important; }
+#fitness:has(#fitness-forma[data-vista="fuerza"]:not([hidden])) > .titulo-pantalla,
+#fitness:has(#fitness-forma[data-vista="fuerza"]:not([hidden])) > #fitness-partes { display: none; }
+.fuerza-pantalla { min-width: 0; }
+.fuerza-pantalla .volver-fuerza { min-height: 44px; padding: 0 2px; border: 0; background: transparent; color: var(--acento); font-size: .95rem; font-weight: 600; }
+.fuerza-pantalla .dia-fuerza { margin: 2px 0 0; color: var(--suave); font-size: .87rem; }
+.fuerza-pantalla .titulo-fuerza { margin: 4px 0 12px; font-family: var(--letra-cifra); font-weight: 700; font-size: 2.15rem; line-height: 1; text-transform: uppercase; letter-spacing: .01em; overflow-wrap: anywhere; }
+.fuerza-pantalla .tarjeta-fuerza { display: block; border-radius: 22px; padding: 14px 16px; margin-bottom: 12px; }
+.fuerza-pantalla .tarjeta-fuerza h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 0 10px; font-size: .75rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--suave); }
+.fuerza-pantalla .quien-fuerza { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: .78rem; text-align: right; }
+.fuerza-pantalla .nota-garmin { margin: 0 0 10px; padding: 9px 12px; border-radius: 14px; background: var(--fz-hueco); color: var(--suave); font-size: .87rem; }
+.cifras-fuerza { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.cifra-fuerza small { display: block; color: var(--suave); font-size: .74rem; }
+.cifra-fuerza b { font-family: var(--letra-cifra); font-size: 1.9rem; font-weight: 700; line-height: 1.05; white-space: nowrap; }
+.cifra-fuerza b i { margin-left: 2px; font-style: normal; font-size: .95rem; font-weight: 600; color: var(--suave); }
+.fuente-fuerza { margin: 8px 0 0; color: var(--suave); font-size: .76rem; line-height: 1.35; }
+.vacio-fuerza { margin: 2px 0; color: var(--suave); font-size: .92rem; }
+.lista-fuerza { display: grid; }
+.fuerza-pantalla button.ej {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 10px; align-items: center; width: 100%;
+  min-height: 52px; padding: 11px 0; border: 0; border-top: 1px solid var(--borde); border-radius: 0;
+  background: transparent; color: var(--texto); font-weight: 400; text-align: left; cursor: pointer;
+}
+.fuerza-pantalla button.ej:first-child { border-top: 0; padding-top: 2px; }
+.fuerza-pantalla .ej .nom { grid-column: 1; font-weight: 650; font-size: 1rem; overflow-wrap: anywhere; }
+.fuerza-pantalla .ej.saltado .nom { color: var(--suave); text-decoration: line-through; }
+.fuerza-pantalla .ej .delta { grid-column: 2; grid-row: 1 / 3; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.fuerza-pantalla .ej .delta b { font-family: var(--letra-cifra); font-size: 1.65rem; font-weight: 700; line-height: 1; }
+.fuerza-pantalla .ej .series { grid-column: 1; display: flex; flex-wrap: wrap; gap: 5px; }
+.fuerza-pantalla .chip { display: inline-block; padding: 3px 9px; border-radius: 999px; background: var(--fz-hueco); color: var(--texto); font-size: .8rem; font-weight: 600; white-space: nowrap; }
+.fuerza-pantalla .chip.kg { background: var(--acento-suave); color: var(--acento); }
+.fuerza-pantalla .ej .nota { grid-column: 1 / -1; margin: 2px 0 0; padding: 5px 10px; border-radius: 10px; background: var(--fz-baja-fondo); color: var(--fz-baja); font-size: .82rem; }
+.fuerza-pantalla .etiqueta { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .74rem; font-weight: 700; white-space: nowrap; }
+.fuerza-pantalla .etiqueta.sube { background: var(--fz-sube-fondo); color: var(--fz-sube); }
+.fuerza-pantalla .etiqueta.igual, .fuerza-pantalla .etiqueta.primera { background: var(--fz-igual-fondo); color: var(--fz-igual); }
+.fuerza-pantalla .etiqueta.baja, .fuerza-pantalla .etiqueta.no_hecho { background: var(--fz-baja-fondo); color: var(--fz-baja); }
+.fuerza-pantalla .etiqueta.record { background: var(--fz-record-fondo); color: var(--fz-record); }
+.previsto-fuerza { margin: 0; color: var(--suave); font-size: .9rem; line-height: 1.5; }
+.previsto-fuerza b { color: var(--texto); }
+.botones-fuerza { display: flex; gap: 8px; margin: 4px 0 12px; }
+.botones-fuerza button { flex: 1; min-height: 50px; border-radius: 14px; }
+.elegir-fuerza { display: grid; gap: 8px; margin: 0 0 12px; }
+.elegir-fuerza p { margin: 0; }
+.opcion-fuerza { width: 100%; text-align: left; border-color: var(--acento); color: var(--acento); border-radius: 14px; }
+/* «Apuntar»: a card per exercise, Series · Reps · Kg in big figures */
+.form-fuerza { display: grid; gap: 0; }
+.form-fuerza > .volver-fuerza { justify-self: start; }
+.copiado-fuerza { margin: 0 0 12px; padding: 12px 14px; border-radius: 18px; background: var(--acento-suave); color: var(--acento); font-weight: 600; font-size: .9rem; }
+.ejercicios-fuerza { display: grid; gap: 12px; margin-bottom: 12px; }
+.fuerza-pantalla .ej-form { display: grid; gap: 8px; margin: 0; border-radius: 22px; padding: 12px 14px; }
+.cab-ej-form { display: flex; align-items: center; gap: 6px; }
+.fuerza-pantalla .ej-nombre { flex: 1; min-width: 0; min-height: 46px; font-weight: 650; font-size: 1.05rem; background: var(--tarjeta); }
+.fuerza-pantalla .ej-form.saltado .ej-nombre { color: var(--suave); text-decoration: line-through; }
+.ej-quitar, .quitar-serie { flex: none; width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--suave); font-size: 1.4rem; font-weight: 500; }
+.fuerza-pantalla .ej-ultima { justify-self: start; }
+.sugerencias { display: flex; flex-wrap: wrap; gap: 6px; }
+.sugerencias:empty { display: none; }
+.sugerencia { min-height: 44px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--acento-suave); color: var(--acento); font-size: .92rem; }
+.ej-cuerpo { display: grid; gap: 8px; }
+.ej-iguales { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.campo-grande { display: grid; gap: 2px; min-width: 0; }
+.campo-grande small { color: var(--suave); font-size: .74rem; }
+.fuerza-pantalla .entrada-grande { min-height: 52px; padding: 6px 8px; border-radius: 14px; background: var(--tarjeta); font-family: var(--letra-cifra); font-size: 1.55rem; font-weight: 700; text-align: center; }
+.fuerza-pantalla .ej-kg, .fuerza-pantalla .serie-kg { color: var(--acento); }
+.fuerza-pantalla .ej-form.sin-kg .ej-kg, .fuerza-pantalla .ej-form.sin-kg .serie-kg { visibility: hidden; }
+.ej-filas { display: grid; gap: 6px; }
+.serie-fila { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; gap: 8px; align-items: end; }
+.ej-distintas-caja { display: grid; gap: 6px; }
+.otra-serie { justify-self: start; min-height: 44px; border-style: dashed; color: var(--acento); }
+.ej-opciones { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.enlace-fuerza { min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: var(--acento); font-size: .87rem; font-weight: 600; }
+.interruptor-fuerza { min-height: 44px; padding: 0 14px; border-radius: 999px; font-size: .87rem; font-weight: 600; color: var(--suave); }
+.ej-corporal[aria-pressed="true"] { background: var(--acento-suave); border-color: var(--acento); color: var(--acento); }
+.ej-no-hecho[aria-pressed="true"] { background: var(--fz-baja-fondo); border-color: var(--fz-baja); color: var(--fz-baja); }
+.fuerza-pantalla .ej-nota { min-height: 44px; font-size: .92rem; background: var(--tarjeta); }
+.fuerza-pantalla .ej-form.saltado .ej-nota { border-color: var(--fz-baja); background: var(--fz-baja-fondo); color: var(--fz-baja); }
+.fuerza-pantalla .ej-error { margin: 0; }
+.mas-fuerza { width: 100%; min-height: 56px; margin-bottom: 12px; border: 1.5px dashed var(--borde); border-radius: 22px; background: transparent; color: var(--suave); }
+.mas-fuerza span { font-weight: 400; }
+.confirmar-fuerza { margin-bottom: 12px; }
+/* the sheet of the progression */
+.hoja-fuerza .hoja-in { padding-top: 10px; }
+.hoja-fuerza .asa { width: 42px; height: 5px; margin: 0 auto 10px; cursor: pointer; }
+.cab-hoja-fuerza { display: flex; align-items: center; gap: 10px; }
+.cab-hoja-fuerza .titulo-fuerza { flex: 1; min-width: 0; margin: 0; font-size: 1.9rem; }
+.grande-fuerza { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin: 10px 0 2px; }
+#fh-grande { font-family: var(--letra-cifra); font-size: 3rem; font-weight: 700; line-height: 1; }
+#fh-grande i { font-style: normal; font-size: 1.35rem; color: var(--suave); }
+.grafica-hoja { padding: 12px 8px 6px; margin-top: 10px; }
+.aviso-hoja { margin: 0 4px 12px; color: var(--suave); font-size: .88rem; }
+.fuerza-pantalla table.veces { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.veces td { padding: 8px 2px; border-top: 1px solid var(--borde); }
+.veces tr:first-child td { border-top: 0; }
+.veces td:last-child { text-align: right; font-weight: 700; }
+/* the charts (fuerza-grafica.js), with the app's colours */
+.grafica-fuerza { display: block; overflow: visible; }
+.grafica-fuerza text { font-family: var(--letra); }
+.grafica-fuerza .rejilla line { stroke: var(--borde); stroke-width: 1; }
+.grafica-fuerza .eje-y text, .grafica-fuerza .eje-x text { fill: var(--suave); font-size: 10px; }
+.grafica-fuerza .eje-unidad { fill: var(--suave); font-size: 10px; font-weight: 600; }
+.grafica-fuerza .relleno { fill: var(--acento); opacity: .1; }
+.grafica-fuerza .linea { stroke: var(--acento); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.grafica-fuerza .punto { fill: var(--tarjeta); stroke: var(--acento); stroke-width: 2.5; }
+.grafica-fuerza .punto-record { fill: var(--fz-record-punto); stroke: var(--tarjeta); stroke-width: 2; }
+.grafica-fuerza .etiqueta-record rect { fill: var(--texto); }
+.grafica-fuerza .etiqueta-record text { fill: var(--fondo); font-size: 11px; font-weight: 700; }
+.grafica-fuerza .volumen { fill: var(--fz-volumen); }
+/* Hoy (the row «Fuerza» and the gym foreseen) and the plan («Lo hecho» and «Apuntar lo hecho ›») */
+button.fila-fuerza { display: grid; gap: 2px; width: 100%; min-height: 48px; padding: 0 22px 0 0; border: 0; border-radius: 0; background: transparent; color: var(--texto); font-weight: 400; text-align: left; position: relative; }
+button.fila-fuerza::after { content: "›"; position: absolute; right: 2px; top: 50%; transform: translateY(-50%); color: var(--suave); font-size: 1.3rem; }
+.previsto-131 .abrir-fuerza { justify-self: start; text-decoration: none; font-weight: 650; }
+button.fuerza-plan { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px 10px; border-radius: 10px; text-align: left; font-size: .85rem; font-weight: 500; }
+button.fuerza-hecha { border: 0; background: color-mix(in srgb, var(--objetivo-peso) 12%, transparent); color: var(--texto); }
+.fuerza-hecha .lineas-fuerza { flex: 1; min-width: 0; display: grid; gap: 1px; overflow-wrap: anywhere; }
+.fuerza-hecha .lineas-fuerza s { color: var(--suave); }
+.fuerza-hecha .chev { color: var(--suave); }
+button.apuntar-fuerza { border: 1px dashed var(--acento); background: transparent; color: var(--acento); font-weight: 650; }

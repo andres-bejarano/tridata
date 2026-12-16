@@ -81,9 +81,9 @@ def volumen_kg(ej: dict[str, Any]) -> float:
 
 
 def texto_volumen(kg: float) -> dict[str, str]:
-    """«820 kg», «6,2 t»."""
+    """«820 kg», «6,2 t», «2,0 t» (in tonnes, always one decimal, as the mockup)."""
     if kg >= 1000:
-        return {"valor": cifra(round(kg / 1000, 1)), "unidad": "t"}
+        return {"valor": f"{kg / 1000:.1f}".replace(".", ","), "unidad": "t"}
     return {"valor": cifra(round(kg)), "unidad": "kg"}
 
 

@@ -5,6 +5,8 @@
 // bars at the bottom. `minigrafica` is the small line of «Últimas 6». The colours are the app's variables (classes in
 // estilos.css / escritorio.css), so light and dark come by themselves. The server does every number; this only draws.
 
+import { decimales } from "./formato.js";
+
 const SVG = "http://www.w3.org/2000/svg";
 
 function nodo(etiqueta, atributos = {}, texto = null) {
@@ -14,7 +16,7 @@ function nodo(etiqueta, atributos = {}, texto = null) {
   return e;
 }
 
-const coma = (n) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100).replace(".", ","));
+const coma = (n) => decimales(n, { max: 2 }); // «62,5», «57,5», «7» (unit 153: formato.js)
 const diaMes = (iso) => { const [, m, d] = iso.split("-").map(Number); return `${d}/${m}`; };
 
 // a tidy scale: from a bit under the smallest to a bit over the biggest, in steps of 1, 2, 2,5, 5, 10, 20…

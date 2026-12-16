@@ -8,6 +8,7 @@
 // from the bottom its progression (a <dialog>: the chart of fuerza-grafica.js and its last times). The server
 // writes every text and number; this only paints.
 
+import { valorCampo } from "./formato.js"; // unit 153: every number through formato.js
 import { graficaProgresion } from "./fuerza-grafica.js";
 
 const $ = (id) => document.getElementById(id);
@@ -73,6 +74,7 @@ export function iniciarFuerza(opciones) {
   $("fh-cerrar").addEventListener("click", () => hoja.close());
   hoja.querySelector(".asa").addEventListener("click", () => hoja.close());
   hoja.addEventListener("click", (evento) => { if (evento.target === hoja) hoja.close(); }); // a tap outside
+  window.addEventListener("hashchange", () => { if (!enFuerza() && hoja.open) hoja.close(); }); // it lives outside the screen
 }
 
 function volver() {
@@ -213,7 +215,7 @@ function cerrarFormulario() {
 }
 
 const ultimaDe = (nombre) => nombres.find((n) => normal(n.nombre) === normal(nombre))?.ultima ?? null;
-const textoNumero = (n) => (n === null || n === undefined ? "" : String(n).replace(".", ","));
+const textoNumero = (n) => valorCampo(n); // 57.5 → «57,5» (unit 153: formato.js)
 
 function campoGrande(clase, etiqueta, valor, modo = "numeric") {
   const entrada = el("input", { className: `${clase} entrada-grande num`, value: valor, inputMode: modo,

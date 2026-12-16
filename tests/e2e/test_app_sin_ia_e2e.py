@@ -52,7 +52,9 @@ def test_cuatro_pestanas_y_hoy_sin_caja(servidor, abrir, capturar, oscuro):  # R
     expect(p.locator("section#hoy")).to_be_visible()
     assert [t.strip() for t in p.locator("nav.pestanas .pestana").all_inner_texts()] == [
         "Hoy", "Nutrición", "Fitness", "Ajustes"]
-    expect(p.locator("section#hoy .tarjeta-hoy")).to_have_count(3)
+    # unit 167 (R-98, C-139): «Entreno de hoy» unfolds instead of navigating — two `.tarjeta-hoy` and the card
+    expect(p.locator("section#hoy .tarjeta-hoy")).to_have_count(2)
+    expect(p.locator("#hoy-entreno")).to_have_count(1)
     expect(p.locator("#hoy-asistente")).to_have_count(0)
     expect(p.locator("#texto")).to_have_count(0)
     expect(p.locator("#grabar")).to_have_count(0)

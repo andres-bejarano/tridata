@@ -291,7 +291,7 @@ def test_el_resto_del_contexto_no_cambia(tmp_path):  # bug 052 · R3
     mundo = Mundo(tmp_path)
     d = _datos(mundo.contexto(hoy=MIERCOLES, planes=mundo.plan()))
     sesion = next(s for s in d["plan"]["sesiones"] if s["fecha"] == "2026-10-28")
-    assert set(sesion) == {"id", "fecha", "dia", "titulo", "bloques", "clave"}
+    assert set(sesion) == {"id", "fecha", "dia", "titulo", "bloques", "clave", "nombre_corto"}  # unit 165 (R-494)
     semana = next(s for s in d["plan"]["semanas"] if s["n"] == 10)
     assert set(semana) - {"desde_dia", "hasta_dia"} == {"n", "desde", "hasta", "previsto_s", "clave", "hoy", "hecho"}
 

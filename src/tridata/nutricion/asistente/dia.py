@@ -1249,7 +1249,7 @@ ACCIONES = [
            "o carrera) aunque ninguna actividad reciente se llame así; cantidad: los minutos; fecha: el día del entreno "
            "parecido si lo dice; dia: el día del que habla, o null. Si ese día ya tiene una sesión de ese deporte en el "
            "plan, su entreno previsto ya cuenta: se cambia cambiando la sesión (plan_cambiar_sesion). Con gimnasio o "
-           "bici y un plan que cubre ese día, la tarjeta ofrece también crear la sesión («Crear también la sesión en el "
+           "bici y un plan que cubre ese día, lo que se prepara ofrece también crear la sesión («Crear también la sesión en el "
            "plan: sí»); texto: «no» si solo quiere el entreno previsto, sin la sesión.",
            _proponer_entreno, _rehacer_entreno, _aplicar_entreno),
 ]

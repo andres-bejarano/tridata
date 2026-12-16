@@ -1442,7 +1442,7 @@ ACCIONES = [
            f"llegado. dia: el día de la sesión; {_OBJETO}; {_SESION}; {_HORA}; {_PLAN}.",
            _proponer_sesion("cambiar"), _rehacer_sesion("cambiar"), _aplicar_sesion("cambiar")),
     Accion("plan_anadir_sesion", "añadir una sesión a un plan, hoy o un día que aún no ha llegado (su entreno previsto "
-           "se pone solo: sale de la sesión, y la tarjeta dice cuál es). dia: el día; "
+           "se pone solo: sale de la sesión, y lo que se prepara dice cuál es). dia: el día; "
            f"{_SESION}; {_HORA}; {_PLAN}. Si el «Hecho» termina con «{OFRECER_RELOJ}», ofrécele mandarla a su reloj y, "
            "si dice que sí, prepárala con mandar_a_garmin.", _proponer_sesion("anadir"), _rehacer_sesion("anadir"),
            _aplicar_sesion("anadir")),

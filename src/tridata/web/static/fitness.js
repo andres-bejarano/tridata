@@ -1439,11 +1439,11 @@ function tiempoLargo(segundos) {
 export async function pulsoDeSesion(id, caja) {
   const { ok, datos } = await api(`/api/actividad/${encodeURIComponent(id)}`);
   if (!ok || !datos.curva || !caja.isConnected) return false;
-  caja.replaceChildren(curvaPulso(datos.curva, caja.clientWidth - 30, null, datos.analisis));
+  caja.replaceChildren(curvaPulso(datos.curva, caja.clientWidth - 30, null, datos.analisis, { sinVueltas: true }));
   return true;
 }
 
-function curvaPulso(curva, ancho, lista, analisis = null) {
+function curvaPulso(curva, ancho, lista, analisis = null, { sinVueltas = false } = {}) {
   const grafica = el("div", { className: "grafica grafica-pulso" });
   let elegida = null, eje = "t", cursor = null;
   const serie = analisis?.serie ?? null;
@@ -1513,7 +1513,9 @@ function curvaPulso(curva, ancho, lista, analisis = null) {
     nodos.push(el("p", { className: "suave pista-curva",
       textContent: `Toca o arrastra sobre la curva.${analisis.bloques ? " Las cajas punteadas son lo que pedía el plan en cada bloque." : ""}` }));
   }
-  nodos.push(el("p", { className: "leyenda-grafica leyenda-pulso", textContent: "Bandas: tus zonas de ese día · franja de abajo: cada vuelta en el color de su zona" }));
+  // unit 162: a session of strength has no laps worth reading, so its legend says only the bands
+  nodos.push(el("p", { className: "leyenda-grafica leyenda-pulso", textContent: sinVueltas ? "Bandas: tus zonas de ese día"
+    : "Bandas: tus zonas de ese día · franja de abajo: cada vuelta en el color de su zona" }));
   nodos.push(curva.limites ? zonasSesion(curva.zonas_s)
     : el("p", { className: "suave", textContent: "Sin zonas confirmadas ese día: el tiempo en cada zona sale al confirmarlas en Ajustes." }));
   return el("section", { className: "curva-pulso" }, ...nodos);

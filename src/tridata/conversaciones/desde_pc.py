@@ -90,7 +90,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from ..calendario import Calendario
-from ..nutricion import Ajustes, Alimento, Cierres, ObjetivosDia, Recetario, RegistroComidas, RegistroPeso
+from ..nutricion import Ajustes, Alimento, Cierres, Recetario, RegistroComidas, RegistroPeso
 from ..nutricion.asistente import (Cambiado, Contexto as ContextoAsistente, NoValida, Peticion, TarjetaMal,
                                    confirmar, descripcion_alimento, numero, proponer)
 from ..nutricion.ajustes import DESDE_SIEMPRE
@@ -101,6 +101,7 @@ from ..nutricion.suplementacion import (FALTA_HORA_O_MINUTO, FALTA_LA_HORA, Supl
                                         validar_hora)
 from ..garmin_client import GarminRateLimitError
 from ..plan import Planes
+from ..plan.previsto_sesion import ObjetivosConPlan
 from ..plan.acciones import OFRECER_RELOJ, plan_dicho
 from ..plan import rutas as perfiles
 from ..plan.importar import ErrorPlan, apartados_del_coach, confirmar as confirmar_plan, proponer_ordenado
@@ -150,8 +151,8 @@ def montar_equipo(db_path: Path | str, *, store: DataStore | None, medicos_dir: 
     registro = RegistroComidas(db_path)
     ajustes = Ajustes(db_path)
     pesos = RegistroPeso(db_path)
-    objetivos = ObjetivosDia(db_path)
     planes = Planes(db_path)
+    objetivos = ObjetivosConPlan(db_path, planes, store, hoy)  # unit 171 (R-522): the days with their sessions
 
     def recientes() -> list[dict]:
         if store is None:

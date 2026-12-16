@@ -51,9 +51,9 @@ def _actividad(ident: str, hace: int, tipo: str, minutos: int, kcal: float, nomb
 
 
 HISTORIAL = [
-    *[_actividad(f"bici-{i}", 3 + 7 * i, "cycling", 60, 480, "Bici de entreno") for i in range(3)],
+    *[_actividad(f"bici-{i}", 3 + 7 * i, "cycling", 60, 480, "Salida en carretera") for i in range(3)],
     *[_actividad(f"ida-{i}", 2 + 7 * i, "cycling", 12, 60, "Ida al trabajo") for i in range(5)],
-    *[_actividad(f"fuerza-{i}", 4 + 7 * i, "strength_training", 50, 300, "Fuerza") for i in range(3)],
+    *[_actividad(f"fuerza-{i}", 4 + 7 * i, "strength_training", 50, 300, "Pesas") for i in range(3)],
     _actividad("bici-vieja", 120, "cycling", 60, 900, "Bici de hace mucho"),  # out of the 90 days
 ]
 
@@ -449,4 +449,4 @@ def test_web_anadir_a_mano_un_deporte_con_sesion_no_guarda(web):  # R5
     r = web.post("/api/dia/objetivo", fecha=MANANA.isoformat(), previsto_anadir={"actividad_id": "fuerza-0",
                                                                                  "minutos": 50})
     assert r.status_code == 200, r.text
-    assert [p["nombre"] for p in web.previstos(MANANA)] == ["Fuerza", "Bici 1 h"]
+    assert [p["nombre"] for p in web.previstos(MANANA)] == ["Pesas", "Bici 1 h"]

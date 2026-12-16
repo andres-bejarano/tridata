@@ -112,6 +112,7 @@ from ..plan import semanas as semanas_del_plan
 from ..storage import DataStore
 from ..sync import ALL_SPORT_TYPES, CYCLING_TYPES, RUNNING_TYPES, SWIMMING_TYPES
 from ..plan import estado_sesiones
+from ..plan.previsto_sesion import ObjetivosConPlan
 from ..plan.nombre_corto import nombre_corto
 from ..zapatillas import (carreras_para_el_contexto, leer_sin_crear as zapatillas_sin_crear, para_el_contexto,
                           pendientes_sin_crear)
@@ -189,7 +190,8 @@ los lees enteros con la herramienta get_plan; \
 cuenta antes de proponerle cualquier sesión; las cerradas de su plan en curso, con su lección; cada una con sus \
 visitas al fisio o al médico (fecha, quién y qué le dijo); las que no dicen estado vienen de su .md; \
 "entrenos_previstos", los entrenos previstos que tiene apuntados (con «entreno previsto») de hoy a 14 días, \
-cada día con su nombre, sus minutos y sus kcal; "productos_suplemento", sus geles y pastillas de sal guardados con su \
+cada día con su nombre, sus minutos y sus kcal, y los de las sesiones de su plan con del_plan (cuentan una vez: se \
+cambian cambiando la sesión); "productos_suplemento", sus geles y pastillas de sal guardados con su \
 cafeína y su sodio por unidad (para apuntar uno con apuntar_toma basta su nombre y cuántos); los días después de hoy \
 con geles o sal (una carrera o una tirada que aún no ha llegado) los llevan en "planeado_despues_de_hoy", en su \
 "suplementacion"; "macros", sus proteínas, hidratos y grasa: "hoy" con lo que \
@@ -669,7 +671,8 @@ def _entrenos_previstos(objetivos: ObjetivosDia, hoy: date) -> list[dict[str, An
         previstos = (objetivos.del_dia(dia) or {}).get("previstos") or []
         if previstos:
             salida.append({"fecha": dia.isoformat(), "dia": _dia(dia.isoformat()),
-                           "previstos": [{"nombre": p.get("nombre"), "minutos": p.get("minutos"), "kcal": _r(p.get("kcal"), 0)}
+                           "previstos": [{"nombre": p.get("nombre"), "minutos": p.get("minutos"), "kcal": _r(p.get("kcal"), 0),
+                                          **({"del_plan": True} if p.get("origen") == "plan" else {})}  # unit 171
                                          for p in previstos]})
     return salida
 
@@ -686,7 +689,8 @@ def montar(*, registro: RegistroComidas, pesos: RegistroPeso, ajustes: Ajustes, 
     tomas_de, horas_de, leche_de = leer_todo(registro.db_path)  # unit 082: read only, nothing created
     peso_de = {p["dia"]: p for p in pesos.entre(DESDE_SIEMPRE, hoy)}
     historial = ajustes.historial_fc()
-    objetivos = ObjetivosDia(registro.db_path)  # the same SQLite (unit 071, unit 111)
+    # the same SQLite (unit 071, unit 111); unit 171 (R-211): with the planned trainings of the sessions of the plan
+    objetivos = ObjetivosConPlan(registro.db_path, planes, store, lambda: hoy)
 
     stats: dict[str, dict] = {}
     noches: dict[str, dict] = {}

@@ -75,6 +75,11 @@ race; the start in `hora`, the end in `campo` (both «HH:MM»; neither, all day)
 `fecha` moves it to another day; the event is named in `objeto` by its id («#3») or its title, `dia` narrowing it.
 Confirming redoes the card with the event as it is NOW (G-41): changed in between, nothing is applied. Google Calendar
 gets it in the pass that follows the «Hecho» (`desde_pc._calendario`).
+
+Unit 171 (R-523, C-673, C-674): the cards `plan_anadir_sesion` and `plan_cambiar_sesion` of today or a day to come say
+in their warnings the planned training the session puts («Entreno previsto: natación 45 min, ~405 kcal», changing «bici
+60 → 90 min, ~480 → ~720 kcal») and its effect on the expenditure; a rest day says none. Applying writes only the
+session: its planned training is read from it (`plan.previsto_sesion`).
 """
 from __future__ import annotations
 
@@ -265,10 +270,52 @@ def _rehacer_sesion(que: str) -> Any:
         texto = {"cambiar": f"Voy a cambiar en el plan: {dia_corto(dia)} · {con_hora(hora, titulo)}",
                  "anadir": f"Voy a añadir en el plan: {dia_corto(dia)} · {con_hora(hora, titulo)}",
                  "quitar": f"Voy a quitar del plan: {dia_corto(dia)} · {titulo}"}[que]
+        avisos = []
+        if que != "quitar":  # unit 171 (R6): the planned training it puts
+            de_antes = sesion if que == "cambiar" and isinstance(sesion, dict) else None
+            avisos = _previsto_de_la_tarjeta(ctx, parametros, de_antes, titulo, bloques, dia)
         return tarjeta(accion=accion, parametros=parametros, peticion=peticion, texto=texto, antes=antes,
                        despues=despues, dia=dia, donde=f"en tu plan {plan['nombre']}, en Fitness › Plan",
-                       lineas=bloques if que != "quitar" else [])
+                       lineas=bloques if que != "quitar" else [], avisos=avisos)
     return rehacer
+
+
+_DEPORTE_EN_TEXTO = {"carrera": "carrera", "bici": "bici", "natacion": "natación", "fuerza": "gimnasio"}
+
+
+def _previsto_de_la_tarjeta(ctx: Contexto, parametros: dict, sesion: dict | None, titulo: str, bloques: list[str],
+                            dia: date) -> list[str]:
+    """Unit 171 (R6, R-523, C-673, C-674): the planned training the session puts (changing: before → after) and its
+    effect on the expenditure. Nothing for a rest day; the session of a day that is over has no card here."""
+    from ..nutricion.asistente.dia import _efecto
+    from .previsto_sesion import deporte_de_previsto, previsto_de
+
+    hoy = ctx.hoy()
+    nueva = {"id": parametros.get("sesion"), "titulo": titulo, "bloques": bloques,
+             "deporte": sesion.get("deporte") if sesion else None}
+    despues = previsto_de(nueva, ctx.store, hoy)
+    antes = previsto_de(sesion, ctx.store, hoy) if sesion is not None else None
+    if despues is None and antes is None:
+        return []
+    actuales = (ctx.objetivos.del_dia(dia) or {}).get("previstos") or []
+    a_mano = {deporte_de_previsto(p) for p in actuales if p.get("origen") != "plan"}
+    if despues is not None and despues["deporte"] in a_mano:  # R-526: the one by hand counts, the session adds none
+        return [f"Entreno previsto: cuenta el de {_DEPORTE_EN_TEXTO[despues['deporte']]} que ya tienes apuntado ese día"]
+    if despues is None:
+        lineas = ["Entreno previsto: ya no tiene (es un día de descanso)"]
+    else:
+        que = _DEPORTE_EN_TEXTO[despues["deporte"]]
+        if antes is not None and antes["deporte"] == despues["deporte"]:
+            linea = (f"Entreno previsto: {que} {antes['minutos']} → {despues['minutos']} min, "
+                     f"~{round(antes['kcal'])} → ~{round(despues['kcal'])} kcal")
+        else:
+            linea = f"Entreno previsto: {que} {despues['minutos']} min, ~{round(despues['kcal'])} kcal"
+        if despues.get("estimado"):
+            linea += f" (estimado {despues['estimado']})"
+        lineas = [linea]
+    sin_esta = [p for p in actuales if not (sesion is not None and p.get("sesion_id") == sesion["id"])]
+    nuevos = [*sin_esta, *([despues] if despues is not None else [])]
+    return lineas + _efecto(ctx, dia, previstos=nuevos, previsto=nuevos[0] if nuevos else None)
 
 
 def _aplicar_sesion(que: str) -> Any:
@@ -1394,7 +1441,8 @@ ACCIONES = [
     Accion("plan_cambiar_sesion", "cambiar una sesión prevista de un plan, de hoy o de un día que aún no ha "
            f"llegado. dia: el día de la sesión; {_OBJETO}; {_SESION}; {_HORA}; {_PLAN}.",
            _proponer_sesion("cambiar"), _rehacer_sesion("cambiar"), _aplicar_sesion("cambiar")),
-    Accion("plan_anadir_sesion", "añadir una sesión a un plan, hoy o un día que aún no ha llegado. dia: el día; "
+    Accion("plan_anadir_sesion", "añadir una sesión a un plan, hoy o un día que aún no ha llegado (su entreno previsto "
+           "se pone solo: sale de la sesión, y la tarjeta dice cuál es). dia: el día; "
            f"{_SESION}; {_HORA}; {_PLAN}. Si el «Hecho» termina con «{OFRECER_RELOJ}», ofrécele mandarla a su reloj y, "
            "si dice que sí, prepárala con mandar_a_garmin.", _proponer_sesion("anadir"), _rehacer_sesion("anadir"),
            _aplicar_sesion("anadir")),

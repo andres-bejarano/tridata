@@ -287,12 +287,25 @@ def previstos_validos(crudos: Any) -> list[dict]:
     return [previsto_valido(p) for p in crudos]
 
 
+DEPORTES_PREVISTO = ("carrera", "bici", "natacion", "fuerza")  # unit 171 (R-524): a planned training by sport
+
+
 def previsto_valido(datos: Any) -> dict:
-    """The planned training as saved: activity, minutes and scaled kcal (computed by the caller)."""
+    """The planned training as saved: activity, minutes and scaled kcal (computed by the caller).
+
+    Unit 171 (R-524): an activity (`actividad_id`) OR a sport (`deporte`: carrera, bici, natacion, fuerza), with its
+    `estimado` if it says one («sin historial»). The planned training of a session of the plan (`origen: "plan"`) is
+    never saved: it is read from its session (`plan.previsto_sesion`)."""
     if not isinstance(datos, Mapping):
         raise ValueError("el entreno previsto tiene que ser un objeto")
+    if datos.get("origen") == "plan":
+        raise ValueError("el entreno previsto de una sesión del plan no se guarda: sale de la sesión")
     actividad = datos.get("actividad_id")
-    if not isinstance(actividad, str) or not actividad.strip():
+    deporte = datos.get("deporte")
+    if actividad is None and deporte is not None:
+        if deporte not in DEPORTES_PREVISTO:
+            raise ValueError(f"el deporte del entreno previsto {deporte!r} no vale: carrera, bici, natación o fuerza")
+    elif not isinstance(actividad, str) or not actividad.strip():
         raise ValueError("falta la actividad del entreno previsto")
     minutos = _numero(datos.get("minutos"), "los minutos del entreno previsto")
     kcal = _numero(datos.get("kcal"), "las kcal del entreno previsto")
@@ -300,8 +313,10 @@ def previsto_valido(datos: Any) -> dict:
         raise ValueError("los minutos del entreno previsto tienen que estar entre 1 y 600")
     if kcal is None or kcal < 0:
         raise ValueError("las kcal del entreno previsto no valen")
-    limpio = {"actividad_id": actividad.strip(), "minutos": _entero_si_puede(minutos), "kcal": kcal}
-    for clave in ("nombre", "tipo", "fecha"):
+    limpio: dict[str, Any] = ({"actividad_id": actividad.strip()} if isinstance(actividad, str)
+                              else {"deporte": deporte})
+    limpio.update(minutos=_entero_si_puede(minutos), kcal=kcal)
+    for clave in ("nombre", "tipo", "fecha", "estimado"):
         texto = _texto(datos.get(clave), f"el campo {clave} del entreno previsto", 200)
         if texto is not None:
             limpio[clave] = texto

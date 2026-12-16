@@ -141,21 +141,25 @@ def test_cada_registro_dice_lo_mismo_que_get_fuerza(gimnasio):  # R1: the same l
     bloques = _bloques_get_fuerza(gimnasio.llamar("get_fuerza"))
     fuerza = gimnasio.datos()["fuerza"]
     assert len(bloques) == len(fuerza)
-    for registro, (cabecera, filas) in zip(fuerza, bloques.items()):
-        assert cabecera.startswith(f"- {fecha_con_dia(registro['fecha'])} · {registro['sesion']}")
-        assert cabecera.endswith(f"apuntado por {registro['apuntado_por']}:")
-        if "id" in registro:
-            assert f"id {registro['id']}" in cabecera
+    for registro, (cabecera, filas) in zip(fuerza, bloques.items(), strict=True):
+        # `get_fuerza` writes the id inside the brackets of the session; the context carries it apart, as `id`
+        sesion = registro["sesion"][:-1] + f", id {registro['id']})" if registro["sesion"].endswith(" min)") \
+            else registro["sesion"]
+        assert cabecera == (f"- {fecha_con_dia(registro['fecha'])} · {sesion} · "
+                            f"apuntado por {registro['apuntado_por']}:")
         assert filas == registro["ejercicios"]
 
 
 def test_sin_apuntar_y_los_nombres_como_get_fuerza(gimnasio):  # R2 · R-473, S-132
     datos = gimnasio.datos()
-    assert datos["fuerza_sin_apuntar"] == [
-        {"fecha": "2026-12-09", "dia": "miércoles", "id": "g-mie", "nombre": "Gimnasio inventado", "minutos": 40}]
+    assert datos["fuerza_sin_apuntar"] == [  # the two of the Thursday stay too: its record is «sin elegir»
+        {"fecha": "2026-12-09", "dia": "miércoles", "id": "g-mie", "nombre": "Gimnasio inventado", "minutos": 40},
+        {"fecha": "2026-12-10", "dia": "jueves", "id": "g-a", "nombre": "Fuerza A", "minutos": 45},
+        {"fecha": "2026-12-10", "dia": "jueves", "id": "g-b", "nombre": "Core B", "minutos": 45}]
     leido = gimnasio.llamar("get_fuerza")
     sin_apuntar = leido[leido.index("sin apuntar"):]
-    assert "miércoles 2026-12-09 · «Gimnasio inventado» (40 min, id g-mie)" in sin_apuntar
+    for s in datos["fuerza_sin_apuntar"]:
+        assert f"{fecha_con_dia(s['fecha'])} · «{s['nombre']}» ({s['minutos']} min, id {s['id']})" in sin_apuntar
     nombres = leido[leido.index("Ejercicios ya usados (escríbelos así): "):].split(": ", 1)[1].rstrip(".")
     assert datos["ejercicios_de_fuerza"] == nombres.split(", ")
     assert "Dominadas" in datos["ejercicios_de_fuerza"]  # every name used, also the old ones
@@ -396,26 +400,34 @@ def test_el_parrafo_del_entreno_del_gimnasio():  # R6 · R-501, C-631, G-89
 def test_el_tamano_crece_como_mucho_diez_mil_caracteres(tmp_path):  # R7 · Q-18
     hoy = date(2026, 12, 14)  # Monday of week 13 of 16: 12 weeks over
     lunes0 = hoy - timedelta(weeks=12)
-    titulos = [("Rodaje suave 50'", ["50' a 5:30"]), ("Series 6 × 1 km", ["20'", "6×1000 a 4:00 (2' rec)", "10'"]),
-               ("Gimnasio", ["45'"]), ("Rodaje 40'", ["40'"]), ("Bici 90'", ["90'"]), ("Tirada 100′", ["100'"])]
+    titulos = [("Gimnasio", ["45'"]), ("Series 6 × 1 km", ["20'", "6×1000 a 4:00 (2' rec)", "10'"]),
+               ("Gimnasio", ["45'"]), ("Rodaje 40'", ["40'"]), ("Gimnasio", ["45'"]), ("Tirada 100′", ["100'"])]
     sesiones, semanas, actividades = [], [], []
     for n in range(16):
         lunes = lunes0 + timedelta(weeks=n)
         semanas.append((n + 1, lunes.isoformat(), (lunes + timedelta(days=6)).isoformat()))
         for i, (titulo, bloques) in enumerate(titulos):
             sesiones.append(_sesion((lunes + timedelta(days=i)).isoformat(), titulo, bloques))
-        if n < 12:
+        if n < 12:  # 2 out of the plan each past week: a ride on the Monday of gym, a run on the free Sunday
             for j, dia in enumerate((lunes + timedelta(days=0), lunes + timedelta(days=6))):
                 actividades.append(_actividad(f"fuera-{n}-{j}", dia, "running" if j else "cycling", 60, 12000.0))
-    actividades += [_gym(f"g-{k}", hoy - timedelta(days=k), "Fuerza inventada", 45) for k in (1, 3, 5, 7, 9, 11)]
+    # the sessions of strength of Garmin fall on the days of gym of the plan (Monday, Wednesday, Friday): 4 with a
+    # record in 14 days (today, 7, 10 and 12 days ago) and 2 without one in the last 7 (3 and 5 days ago)
+    con_registro, sin_registro = (0, 7, 10, 12), (3, 5)
+    actividades += [_gym(f"g-{k}", hoy - timedelta(days=k), "Fuerza inventada", 45)
+                    for k in (*con_registro, *sin_registro)]
     m = Mundo(tmp_path, hoy=hoy, actividades=tuple(actividades))
     m.planes.crear(_plan("Plan de Dieciséis", sesiones, (lunes0 + timedelta(weeks=16, days=-1)).isoformat(),
                          semanas), AHORA)
-    nombres = [f"Ejercicio inventado {k:02d}" for k in range(25)]
-    for k in range(4):  # 4 records of 6 exercises in 14 days; the other names, older
-        m.apuntar(hoy - timedelta(days=[5, 7, 9, 11][k]),
-                  [{"nombre": nombres[(k * 6 + e) % 25], "series": 4, "reps": 8, "kg": 20 + e} for e in range(6)],
-                  f"g-{[5, 7, 9, 11][k]}")
+    nombres = ["Sentadilla", "Peso muerto", "Press banca", "Remo con barra", "Dominadas", "Zancadas", "Hip thrust",
+               "Press militar", "Fondos", "Plancha", "Curl femoral", "Gemelo", "Remo con mancuerna", "Face pull",
+               "Elevación lateral", "Puente de glúteo", "Peso muerto rumano", "Step up", "Press inclinado",
+               "Jalón al pecho", "Pallof press", "Copenhague", "Sentadilla búlgara", "Rueda abdominal",
+               "Remo invertido"]  # invented, as a real list of names would be
+    for k, hace in enumerate(con_registro):  # 4 records of 6 exercises in 14 days; the last name, older
+        m.apuntar(hoy - timedelta(days=hace),
+                  [{"nombre": nombres[(k * 6 + e) % 24], "series": 4, "reps": 8, "kg": 20 + e} for e in range(6)],
+                  f"g-{hace}")
     m.apuntar(hoy - timedelta(days=40), [{"nombre": nombres[24], "series": 3, "reps": 10, "kg": 10}])
     datos = m.datos()
     assert len(datos["fuerza"]) == 4 and len(datos["fuerza_sin_apuntar"]) == 2 and len(datos["ejercicios_de_fuerza"]) == 25

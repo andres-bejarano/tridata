@@ -72,6 +72,12 @@ computed without the commutes. The instructions say in one sentence what a commu
 
 None of it carries the hour: with the same data it is the same text byte to byte. It changes only when a datum
 changes (a food, a weight, a sync) or the day does. Read only: nothing here writes.
+
+Unit 165 (R-475, R-482, R-494, R-501): the data carry `fuerza`, `fuerza_sin_apuntar` and `ejercicios_de_fuerza`
+(`contexto_fuerza.py`, read only, as `get_fuerza` says them); each session of the plan (here and in `get_plan`) its
+`nombre_corto` (G-92, as Hoy names it) and, on the days already over, its `estado` and `nota`, and the plan its
+`fuera_del_plan` (G-91, from `plan.estado_sesiones.dias`, as Fitness › Plan); the instructions say how to show the
+gym training of the day in an artifact (`ENTRENO_DEL_GIMNASIO`).
 """
 from __future__ import annotations
 
@@ -104,8 +110,11 @@ from ..plan import ABIERTA, Planes, eventos as eventos_propios
 from ..plan import semanas as semanas_del_plan
 from ..storage import DataStore
 from ..sync import ALL_SPORT_TYPES, CYCLING_TYPES, RUNNING_TYPES, SWIMMING_TYPES
+from ..plan import estado_sesiones
+from ..plan.nombre_corto import nombre_corto
 from ..zapatillas import (carreras_para_el_contexto, leer_sin_crear as zapatillas_sin_crear, para_el_contexto,
                           pendientes_sin_crear)
+from . import contexto_fuerza
 
 DIAS_DIA_A_DIA = 56  # the last 8 weeks day by day; the earlier ones by week (S-39)
 DIAS_EVENTOS = 14  # unit 132 (R-409): the own events of today and the 14 days ahead
@@ -124,6 +133,30 @@ CALENDARIO_SIN_CONECTAR = "nada: Andrés no ha conectado Google Calendar (se con
 def _dia(fecha: str) -> str:
     """Bug 052: the weekday of an ISO date, so the model reads it instead of working it out (and getting it wrong)."""
     return _DIAS[date.fromisoformat(fecha).weekday()]
+
+# unit 165: what the instructions say of the new keys (each text kept apart so its size is measured, R7 · Q-18)
+PLAN_DIAS_PASADOS = (
+    'cada sesión con su "nombre_corto" (el mismo que ve en Hoy: «Easy Run», «Series», «Long Run», «Gym», «Rest», '
+    '«Race»…) y, en los días ya pasados, su "estado" (hecha o no_hecha, lo mismo que Fitness › Plan) y su "nota" si la '
+    'marcó no hecha con una: lo previsto de un día pasado sin "estado" hecha no se dio por hecho, no lo des por hecho; '
+    'y "fuera_del_plan", lo que hizo en días pasados sin sesión de su deporte ese día (sin las bicis cortas de ir y '
+    'venir), con su id, su deporte, sus minutos y sus km')
+FUERZA_EN_EL_CONTEXTO = (
+    '"fuerza", lo que apuntó del gimnasio hoy y los trece días anteriores (lo más reciente primero), cada registro con '
+    'su fecha y su día, su "sesion" de Garmin (nombre y minutos; «sin actividad de Garmin»; o «sin elegir» si ese día '
+    'hubo dos), su "id", quién lo apuntó ("apuntado_por") y sus "ejercicios", una línea cada uno; lo más antiguo o la '
+    'progresión de un ejercicio, con get_fuerza; "fuerza_sin_apuntar", sus sesiones de fuerza de Garmin de hoy y los '
+    'seis días anteriores aún sin apuntar: pregúntale qué hizo, prepáralo con preparar_fuerza, enséñale lo que se '
+    'guardaría y, solo con su «sí», guárdalo con apuntar_fuerza; "ejercicios_de_fuerza", los nombres de ejercicio que '
+    'ya usa (escríbelos así); ')
+ENTRENO_DEL_GIMNASIO = (
+    '- Entreno del gimnasio: si hoy tiene gimnasio en el plan (una sesión de hoy con "nombre_corto" «Gym») y te pide '
+    'el entreno, enséñaselo en un artefacto (es la única excepción a «sin Markdown»): arriba el día, la sesión del '
+    'plan y sus minutos; una fila por ejercicio con su nombre, lo de la última vez (pídeselo a get_fuerza con ese '
+    'ejercicio) y lo previsto (series × repeticiones · kg orientativos); y al final una línea que diga que los kg son '
+    'orientativos y que al acabar te cuente lo que hizo. Lo previsto no se guarda en la app. Cuando te diga lo que '
+    'hizo, prepáralo con preparar_fuerza, enséñale las filas y, solo con su «sí», guárdalo con apuntar_fuerza.\n')
+TEXTOS_165 = (PLAN_DIAS_PASADOS, FUERZA_EN_EL_CONTEXTO, ENTRENO_DEL_GIMNASIO)
 
 INSTRUCCIONES = """\
 Formas parte del equipo de Andrés, un triatleta aficionado que apunta lo que come y su peso en la app TriData y entrena \
@@ -149,7 +182,7 @@ Ajustes», «mantenimiento por la carrera …» o «cambiado a mano»); "objetiv
 cuyo objetivo no sale de Ajustes (mantenimiento por una carrera o cambiado a mano) con su %; "carreras", sus carreras; "pulso", su frecuencia cardiaca máxima, de reposo \
 y sus zonas, y de dónde salen; "plan", su plan de entrenamiento en curso (sus carreras con su objetivo, su resultado —"a mano" si lo escribió él, \
 "garmin" si sale de su actividad de ese día— y la estrategia por tramos que guardó, tal cual; sus semanas \
-con lo previsto en segundos y sus km previstos si los tiene, su fase si la tiene y lo hecho según Garmin, sus fases con las semanas que abarcan, sus sesiones por día con su id, sus bloques y su hora de empezar (HH:MM) si la tiene, y la nutrición en carrera); los demás planes guardados, pasados o futuros, \
+con lo previsto en segundos y sus km previstos si los tiene, su fase si la tiene y lo hecho según Garmin, sus fases con las semanas que abarcan, sus sesiones por día con su id, sus bloques y su hora de empezar (HH:MM) si la tiene, y la nutrición en carrera; """ + PLAN_DIAS_PASADOS + """); los demás planes guardados, pasados o futuros, \
 los lees enteros con la herramienta get_plan; \
 "incidencias", sus molestias y lesiones apuntadas en el plan: las abiertas (estado abierta) siguen ahí, tenlas en \
 cuenta antes de proponerle cualquier sesión; las cerradas de su plan en curso, con su lección; cada una con sus \
@@ -176,6 +209,7 @@ apuntar_zapatilla; con esas mismas, accion alta da de alta una zapatilla nueva y
 zapatilla corrió una carrera; \
 "carreras_sin_zapatilla", sus carreras de Garmin que no se sabe con qué zapatilla corrió (no suman a ninguna hasta \
 que lo diga): pregúntaselo y, con su «sí», apúntalo con accion carrera; \
+""" + FUERZA_EN_EL_CONTEXTO + """\
 "eventos", sus eventos propios de hoy a catorce días (el viaje a una carrera: buses, embarque, vuelos), cada uno con \
 su id, su día, su título, sus horas (sin horas, de todo el día), su nota y su carrera; se apuntan, cambian y quitan \
 con evento_anadir, evento_cambiar y evento_quitar, y la app los pone en su calendario «TriData»; \
@@ -203,7 +237,7 @@ o una nota de cómo fue un entreno), prepáralo con la herramienta preparar_camb
 un cambio por llamada: dice qué se haría, sin hacerlo. Enséñaselo tal cual y pregúntale; solo con su «sí», hazlo \
 con hacer_cambio (o, para una comida, un café o su peso, con apuntar_comida, apuntar_toma o apuntar_peso). Di que \
 está hecho solo cuando la herramienta conteste «Hecho». Lo que no esté en la lista, dile dónde se hace.
-"""
+""" + ENTRENO_DEL_GIMNASIO
 
 
 @dataclass(frozen=True)
@@ -453,10 +487,73 @@ def plan_del_equipo(planes: Planes | None, plan: dict, store: DataStore | None, 
         "notas": [n["texto"] for n in plan["notas"] if n["tipo"] == "nota"],
         "comparativa": [n["texto"] for n in plan["notas"] if n["tipo"] == "comparativa"],  # unit 114 (R5)
     }
+    fuera = _dias_pasados_y_nombres(planes, plan, store, hoy, datos["sesiones"])  # unit 165 (R-482, R-494)
+    if fuera:
+        datos["fuera_del_plan"] = fuera
     notas_del_dia = planes.notas_del_dia(plan["id"]) if planes is not None else {}
     datos["notas_del_dia"] = [{"fecha": dia, "texto": texto} for dia, textos in sorted(notas_del_dia.items())
                               for texto in textos]
     return _limpio(datos)
+
+
+def _nombres_puestos(planes: Planes, plan_id: int) -> dict[int, str]:
+    """Unit 165 (R-494): the short names set in the sessions (`plan_sesion.nombre_corto`, the column of unit 166),
+    read only; {} while the column does not exist."""
+    ruta = getattr(planes, "_db_path", None)
+    if ruta is None:
+        return {}
+    conn = sqlite3.connect(f"file:{ruta}?mode=ro", uri=True)
+    try:
+        if "nombre_corto" not in {f[1] for f in conn.execute("PRAGMA table_info(plan_sesion)")}:
+            return {}
+        filas = conn.execute("SELECT id, nombre_corto FROM plan_sesion WHERE plan_id = ? AND nombre_corto IS NOT NULL "
+                             "AND TRIM(nombre_corto) != ''", (plan_id,)).fetchall()
+    finally:
+        conn.close()
+    return {int(i): str(n) for i, n in filas}
+
+
+def _dias_pasados_y_nombres(planes: Planes | None, plan: dict, store: DataStore | None, hoy: date,
+                            sesiones: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Unit 165: each session of `sesiones` (as the team sees them) gets its `nombre_corto` (G-92, with the same data as
+    Hoy, `web.hoy_semana`) and, on a day before `hoy`, its `estado` (`hecha` / `no_hecha`) and `nota` (G-91, from
+    `estado_sesiones.dias`, as Fitness › Plan); returns `fuera_del_plan` of the days before today. Nothing without
+    `planes` or without the id of the plan. Read only."""
+    from ..web.plan import lectura  # the minutes of the blocks as Hoy reads them (imported here: `web` imports us)
+
+    if planes is None or plan.get("id") is None:
+        return []
+    fechas = sorted({str(f) for f in (*(s.get("fecha") for s in plan["sesiones"]),
+                                      *(w.get(k) for w in plan["semanas"] for k in ("desde", "hasta")),
+                                      *(c.get("fecha") for c in plan["carreras"])) if f})
+    if not fechas:
+        return []
+    primera, ultima = date.fromisoformat(fechas[0]), date.fromisoformat(fechas[-1])
+    carreras = {str(c["fecha"]) for c in plan["carreras"] if c.get("fecha")}
+    de_garmin = {s["id"]: s for s in planes.sesiones_garmin(plan["id"], primera, ultima)}
+    puestos = _nombres_puestos(planes, plan["id"])
+    for s in sesiones:
+        base = dict(de_garmin.get(s["id"]) or {"titulo": s["titulo"], "bloques": s["bloques"]})
+        if s["id"] in puestos:
+            base["nombre_corto"] = puestos[s["id"]]
+        leida = lectura(base["bloques"])
+        minutos = round(sum(t["s"] for t in leida["tira"]) / 60) if leida["tira"] else None
+        s["nombre_corto"] = nombre_corto(base, minutos=minutos or None, dia_de_carrera=s["fecha"] in carreras)
+    fin = min(ultima, hoy - timedelta(days=1))
+    if primera > fin:
+        return []
+    dias = estado_sesiones.dias(planes, plan["id"], store, primera, fin, hoy)
+    estado_de = {x["id"]: x for d in dias.values() for x in d["sesiones"]}
+    for s in sesiones:
+        e = estado_de.get(s["id"])
+        if e is not None and e["estado"] in (estado_sesiones.HECHA, estado_sesiones.NO_HECHA):
+            s["estado"] = e["estado"]
+            if e["nota"]:
+                s["nota"] = e["nota"]
+    return [_limpio({"fecha": fecha, "dia": _dia(fecha), "id": a["actividad_id"], "deporte": a["deporte"],
+                     "minutos": _r(a["segundos"] / 60, 0),
+                     "km": _r(a["distancia_m"] / 1000, 2) if a["distancia_m"] else None})
+            for fecha, d in sorted(dias.items()) for a in d["fuera_del_plan"]]
 
 
 # unit 114 (R4): the earlier editions of a race, by a word of its own and the same days of the year
@@ -722,6 +819,7 @@ def montar(*, registro: RegistroComidas, pesos: RegistroPeso, ajustes: Ajustes, 
     sin_zapatilla = pendientes_sin_crear(registro.db_path, hoy)  # unit 103 (S-100): read only too
     if sin_zapatilla:
         datos_json["carreras_sin_zapatilla"] = carreras_para_el_contexto(sin_zapatilla)
+    datos_json.update(contexto_fuerza.para_el_contexto(registro.db_path, store, hoy))  # unit 165 (R-475): read only
     propios = _eventos(registro.db_path, hoy)  # unit 132 (R-409): read only, the same SQLite
     if propios:
         datos_json["eventos"] = propios

@@ -1434,6 +1434,15 @@ function tiempoLargo(segundos) {
   return r >= 3600 ? `${Math.floor(r / 3600)}:${String(Math.floor(r / 60) % 60).padStart(2, "0")}:${String(r % 60).padStart(2, "0")}` : mmss(r);
 }
 
+// Unit 162 (decision of Andrés, 16-12): the session of strength paints the same curve of the HR as Tus semanas, with
+// this same code; false when Garmin gave no series second by second (the screen then leaves the card out)
+export async function pulsoDeSesion(id, caja) {
+  const { ok, datos } = await api(`/api/actividad/${encodeURIComponent(id)}`);
+  if (!ok || !datos.curva || !caja.isConnected) return false;
+  caja.replaceChildren(curvaPulso(datos.curva, caja.clientWidth - 30, null, datos.analisis));
+  return true;
+}
+
 function curvaPulso(curva, ancho, lista, analisis = null) {
   const grafica = el("div", { className: "grafica grafica-pulso" });
   let elegida = null, eje = "t", cursor = null;

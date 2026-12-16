@@ -9,6 +9,7 @@ Wednesday 2026-10-21). Every value is invented.
 """
 from __future__ import annotations
 
+import math
 from datetime import date, datetime
 
 import pytest
@@ -43,6 +44,11 @@ def _sembrar(servidor, *, hoy_apuntado: bool = False) -> None:
         _gym("g-19", "2026-10-19", "Fuerza pierna", 55, "18:45", 110),
         _gym("g-hoy", "2026-10-21", "Fuerza", 55, "18:40", 112, 310),
     ])
+    # today's HR second by second (invented: sets and rests around 112) for the card «Pulso» (decision of 16-12)
+    n = 55 * 60
+    servidor.store.guardar_detalle("g-hoy", {
+        "t": [float(i) for i in range(n)], "distancia": [None] * n, "velocidad": [None] * n, "altura": [None] * n,
+        "potencia": [None] * n, "pulso": [round(112 + 16 * math.sin(i / 38) + i / 300, 1) for i in range(n)]})
     f = Fuerza(servidor.db)
     f.guardar(date(2026, 10, 8), None, [  # «sin actividad de Garmin»: the best Dominadas so far (7)
         {"nombre": "Dominadas", "series": [{"reps": 7}, {"reps": 6}, {"reps": 5}], "peso_corporal": True}],
@@ -155,6 +161,10 @@ def test_movil_de_hoy_a_apuntar_y_la_progresion(servidor, abrir, capturar, tema)
     expect(cifras.nth(1)).to_contain_text("7")  # series: 4 + 3
     expect(pantalla.locator("#fuerza-vacio")).to_be_hidden()
     expect(pantalla.locator("#fuerza-repetir")).to_be_hidden()  # written down: «Editar» instead
+    # the card «Pulso»: the same curve of the HR as Tus semanas, time axis only (no GPS)
+    pulso = pantalla.locator("#fuerza-caja-pulso")
+    expect(pulso.locator(".curva-pulso svg")).to_be_visible()
+    expect(pulso.get_by_role("button", name="Km")).to_have_count(0)
     _bien(p, "sesión apuntada")
     capturar(p, f"{CAPTURA}-movil-3-sesion-{tema}", completa=True)
 
@@ -196,6 +206,7 @@ def test_movil_de_hoy_a_apuntar_y_la_progresion(servidor, abrir, capturar, tema)
     # R7 · C-629: Dominadas (Thursday 15) by repetitions, with its axis «reps»
     p.evaluate("location.hash = '#fitness/fuerza/2026-10-15/g-15'")
     expect(pantalla.locator("#fuerza-titulo")).to_have_text("Fuerza · Fuerza torso")
+    expect(pantalla.locator("#fuerza-caja-pulso")).to_be_hidden()  # no HR second by second: no card
     dominadas = pantalla.locator("#fuerza-hecho .ej", has_text="Dominadas")
     expect(dominadas.locator(".etiqueta.sube")).to_have_text("+1 rep")
     dominadas.click()

@@ -9,6 +9,7 @@
 // writes every text and number; this only paints.
 
 import { valorCampo } from "./formato.js"; // unit 153: every number through formato.js
+import { pulsoDeSesion } from "./fitness.js"; // unit 162: the curve of the HR, the one of Tus semanas
 import { graficaProgresion } from "./fuerza-grafica.js";
 
 const $ = (id) => document.getElementById(id);
@@ -112,7 +113,7 @@ export async function cargarFuerza() {
 function pintarError(texto) {
   $("fuerza-aviso").textContent = texto;
   $("fuerza-aviso").hidden = false;
-  for (const id of ["fuerza-elegir", "fuerza-caja-sesion", "fuerza-hecho", "fuerza-caja-previsto", "fuerza-botones"]) $(id).hidden = true;
+  for (const id of ["fuerza-elegir", "fuerza-caja-sesion", "fuerza-caja-pulso", "fuerza-hecho", "fuerza-caja-previsto", "fuerza-botones"]) $(id).hidden = true;
 }
 
 // -- the session (R1, R9) ----------------------------------------------------------------------------------------------
@@ -145,6 +146,7 @@ function pintar(d) {
     cifra("Volumen", hay ? c.volumen.valor : "—", hay ? c.volumen.unidad : null),
     cifra("Pulso", g?.pulso ? String(g.pulso) : "—"));
   $("fuerza-fuente").textContent = d.fuente;
+  pintarPulso(d.garmin?.actividad_id ?? null);
   $("fuerza-hecho").hidden = false;
   $("fuerza-quien").textContent = d.quien ?? "";
   $("fuerza-vacio").textContent = d.vacio ?? "";
@@ -156,6 +158,21 @@ function pintar(d) {
   $("fuerza-botones").hidden = false;
   $("fuerza-repetir").hidden = hay || !d.hay_ultima;
   $("fuerza-apuntar").textContent = hay ? "Editar" : "Apuntar";
+}
+
+// the card «Pulso» under «La sesión»: the curve of Garmin's HR of that session, if it has one
+async function pintarPulso(actividad) {
+  const tarjeta = $("fuerza-caja-pulso");
+  const caja = $("fuerza-pulso");
+  if (tarjeta.dataset.actividad === actividad && !tarjeta.hidden) return; // already painted (after «Guardar»)
+  tarjeta.dataset.actividad = actividad ?? "";
+  caja.replaceChildren();
+  tarjeta.hidden = !actividad;
+  if (!actividad) return;
+  const mia = peticion;
+  const hay = await pulsoDeSesion(actividad, caja);
+  if (mia !== peticion || tarjeta.dataset.actividad !== actividad) return;
+  tarjeta.hidden = !hay;
 }
 
 const textoSesion = (s) => [s.nombre, s.hora, `${s.minutos} min`].filter(Boolean).join(" · ");

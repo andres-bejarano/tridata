@@ -216,6 +216,8 @@ def test_sin_serie_y_sin_gps(servidor, abrir, ir_a, capturar, oscuro):  # R5 · 
     capturar(p, f"analisis-sin-serie{sufijo}", completa=True)
 
     p.locator('#fitness-semana .actividad-semana[data-id="fuerza"]').click()
+    # unit 162 (R1, decision of Andrés 16-12): strength opens its own screen, which paints this same curve
+    sesion = p.locator("#fitness-fuerza")
     svg = sesion.locator(".curva-pulso svg")
     expect(svg).to_be_visible()
     expect(sesion.get_by_role("button", name="Km")).to_have_count(0)  # without GPS, only the time axis

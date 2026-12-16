@@ -634,14 +634,32 @@ def _recalculadas(recetas: list[dict]) -> str:
     return f"\nRecetas en uso que se recalculan (sus kcal no cambian): {_recetas_macros(recetas)}."
 
 
+def _antes(f: dict) -> str:
+    """Unit 169 (R-517, C-660): what a corrected row has saved now, «5 / 62 / 26 (estimado)»; empty if it had none."""
+    antes = f.get("antes")
+    if not antes or any(antes.get(k) is None for k in ("proteina", "hidratos", "grasa")):
+        return ""
+    return (" / ".join(_g(antes[k]) for k in ("proteina", "hidratos", "grasa"))
+            + f" ({MARCA.get(antes.get('marca') or 'estimado', antes.get('marca'))})")
+
+
 def _tabla_macros(filas: list[dict]) -> str:
-    lineas = ["| clave | qué | base | kcal | proteína (g) | hidratos (g) | grasa (g) | se guarda como | aviso |",
-              "|---|---|---|---|---|---|---|---|---|"]
+    lineas = ["| clave | qué | base | kcal | antes (P / H / G g) | ahora: proteína (g) | hidratos (g) | grasa (g) | "
+              "se guarda como | aviso |",
+              "|---|---|---|---|---|---|---|---|---|---|"]
     for f in filas:
-        lineas.append(f"| {f['clave']} | {f['nombre']} | {f['base']} | {_g(f['kcal'])} | {_g(f['proteina'])} | "
-                      f"{_g(f['hidratos'])} | {_g(f['grasa'])} | {MARCA[f.get('marca') or 'estimado']} | "
-                      f"{f['aviso'] or ''} |")
+        lineas.append(f"| {f['clave']} | {f['nombre']} | {f['base']} | {_g(f['kcal'])} | {_antes(f)} | "
+                      f"{_g(f['proteina'])} | {_g(f['hidratos'])} | {_g(f['grasa'])} | "
+                      f"{MARCA[f.get('marca') or 'estimado']} | {f['aviso'] or ''} |")
     return "\n".join(lineas)
+
+
+def _como(filas: list[dict]) -> str:
+    """Unit 169 (R-516): «como «estimado»», «como «de etiqueta»» or, mixed, what each row says."""
+    marcas = {MARCA[f.get("marca") or "estimado"] for f in filas}
+    if len(marcas) == 1:
+        return f" como «{marcas.pop()}»"
+    return " (cada fila, como dice «se guarda como»)"
 
 
 def _tabla_apuntados(filas: list[dict]) -> list[str]:
@@ -676,7 +694,7 @@ def _macros_propuestos(equipo: Equipo, propuestas: Any) -> tuple[dict, str] | st
     except ValueError as exc:
         return f"No se puede guardar así: {exc}. Corrígelo y vuelve a llamar a preparar_macros. {NADA}"
     contenido = [{k: f.get(k) for k in ("clave", "nombre", "base", "kcal", "proteina", "hidratos", "grasa", "aviso",
-                                        "marca")}
+                                        "marca", "antes")}  # unit 169 (R-517): what is saved now changes it
                  for f in visto["filas"]]
     firma = json.dumps({"filas": contenido, "recetas": visto["recetas"]}, ensure_ascii=False, sort_keys=True)
     return visto, hashlib.sha256(firma.encode("utf-8")).hexdigest()[:12]
@@ -706,8 +724,10 @@ def preparar_macros_desde_pc(equipo: Equipo, propuestas: Any = None) -> str:
         if not guardado and not apuntado:
             return "\n".join(lineas)
         lineas.append("Luego llama a preparar_macros con propuestas: [{clave, proteina, hidratos, grasa}] (de lo "
-                      "apuntado ya calculado, basta {clave}; si Andrés corrige los de algo apuntado, añade "
-                      "corregido: true y se guardan «de etiqueta»).")
+                      "apuntado ya calculado, basta {clave}; si los macros vienen de una etiqueta —una foto, o Andrés "
+                      "los corrige—, añade corregido: true y se guardan «de etiqueta»). Para corregir un ingrediente o "
+                      "un común que YA tiene macros, solo si Andrés lo pide expresamente, añade corregir: true a su "
+                      "clave fijo:<id> (de get_recetas): sus kcal y lo apuntado no cambian.")
         return "\n".join(lineas)
     hecho = _macros_propuestos(equipo, propuestas)
     if isinstance(hecho, str):
@@ -717,14 +737,16 @@ def preparar_macros_desde_pc(equipo: Equipo, propuestas: Any = None) -> str:
         return (f"Esto es lo que se guardaría (aún no está guardado; ninguna kcal cambia):\n"
                 f"{_tabla_macros(visto['filas'])}{_recalculadas(visto['recetas'])}\n{PREGUNTA_MACROS}\n"
                 f"Huella: {la_huella}")
-    return (f"Esto es lo que se guardaría como «estimado» (aún no está guardado; lo ya apuntado no cambia):\n"
+    return (f"Esto es lo que se guardaría{_como(visto['filas'])} (aún no está guardado; ninguna kcal ni lo ya "
+            f"apuntado cambian):\n"
             f"{_tabla_macros(visto['filas'])}{_recalculadas(visto['recetas'])}\n{PREGUNTA_MACROS}\n"
             f"Huella: {la_huella}")
 
 
 def guardar_macros_desde_pc(equipo: Equipo, papel: str, propuestas: Any, huella_vista: str, rechazar: Any = None,
                             texto: str = "") -> str:
-    """R2 (R-270, C-343): the rows preparar_macros showed, saved as «estimado» minus `rechazar`, only if they are still
+    """R2 (R-270, C-343): the rows preparar_macros showed, saved with their mark (unit 169: «estimado», or «de
+    etiqueta» with `corregido: true`) minus `rechazar`, only if they are still
     the ones with `huella_vista`; the recipes in use recomputed; then the message of R-196. Otherwise nothing."""
     if papel not in PAPELES_PC:
         return papel_no_valido(papel)

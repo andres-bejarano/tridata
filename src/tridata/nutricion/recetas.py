@@ -1331,7 +1331,11 @@ class Recetario:
         """The team's values checked against what is missing now (R3). ValueError with every reason.
 
         Unit 101 (R-284): a logged food (`apuntado:<id>`) worked out from a saved thing may come with its clave alone
-        (it takes `calculado`); with values, they are the team's, or the athlete's with `corregido: true` («etiqueta»)."""
+        (it takes `calculado`); with values, they are the team's, or the athlete's with `corregido: true` («etiqueta»).
+
+        Unit 169 (R-515..R-519, G-96): with `corregir: true`, a `fijo:<id>` (ingredient or common food) that already
+        has macros is admitted too, with its `antes`; never a recipe line nor a logged food. `corregido: true` on a
+        fixed food saves it «etiqueta» (it comes from a label)."""
         if not isinstance(propuestas, list) or not propuestas:
             raise ErrorDatos("propuestas tiene que ser una lista con clave, proteina, hidratos y grasa")
         faltan, _ = self._faltan(conn, hoy)
@@ -1345,15 +1349,29 @@ class Recetario:
                 errores.append(f"«{clave}» va dos veces")
                 continue
             vistas.add(clave)
-            que = faltan.get(clave)
-            if que is None:
-                ya = todos.get(clave)
-                errores.append(f"«{ya['nombre']}» ya tiene sus macros: no se tocan" if ya is not None
-                               else f"«{clave}» no es nada que falte (mira preparar_macros sin propuestas)")
-                continue
+            corregir = p.get("corregir", False)  # unit 169 (R-515, G-96): only when Andrés asks for it expressly
+            if not isinstance(corregir, bool):
+                raise ErrorDatos("corregir tiene que ser true o false")
             corregido = p.get("corregido", False)
             if not isinstance(corregido, bool):
                 raise ErrorDatos("corregido tiene que ser true o false")
+            if corregir and clave.startswith("receta:"):  # unit 169 (R-519): its macros come from its ingredient
+                errores.append(f"«{clave}»: una línea de receta no se corrige: se corrige el ingrediente que la origina "
+                               "(corregir: true sobre su clave fijo:<id>, de get_recetas)")
+                continue
+            if corregir and clave.startswith("apuntado:"):  # unit 169 (R-518, R-519)
+                errores.append(f"«{clave}»: lo apuntado no se corrige; quita corregir (si le faltan macros, va sin él, "
+                               "con corregido: true si vienen de una etiqueta)")
+                continue
+            que = faltan.get(clave)
+            if corregir and clave in todos:  # unit 169 (R-515, R-517): an ingredient or common one, with its «antes»
+                que = self._que_corregir(todos[clave])
+            if que is None:
+                ya = todos.get(clave)
+                errores.append(f"«{ya['nombre']}» ya tiene sus macros: no se tocan (si Andrés pide expresamente "
+                               "corregirlos, añade corregir: true)" if ya is not None
+                               else f"«{clave}» no es nada que falte (mira preparar_macros sin propuestas)")
+                continue
             try:
                 valores = {k: _numero(p, k, f"{que['nombre']}: {k}") for k in MACROS_FIJO}
                 por = que["por"] if que["tipo"] == "fijo" else None
@@ -1369,13 +1387,24 @@ class Recetario:
                 continue
             filas.append({"clave": clave, **que, **{k: _redondear(macros[k]) for k in MACROS_FIJO},
                           "aviso": no_cuadra(que["kcal"], *(macros[k] for k in MACROS_FIJO)),
-                          "marca": "etiqueta" if corregido and que["tipo"] == "apuntado" else "estimado"})
+                          "marca": "etiqueta" if corregido and que["tipo"] in ("apuntado", "fijo") else "estimado"})
         if errores:
             raise ValueError("; ".join(errores))
         return filas
 
+    @staticmethod
+    def _que_corregir(fijo: sqlite3.Row) -> dict:
+        """Unit 169 (R-515, R-517): a saved ingredient or common food to correct, with what it has now (`antes`: its
+        three macros and their mark, «estimado» when it has none)."""
+        return {"tipo": "fijo", "id": fijo["id"], "nombre": fijo["nombre"], "kcal": fijo["kcal"], "por": fijo["por"],
+                "base": "por 100 g" if fijo["por"] == "100g" else "por unidad",
+                "antes": {**{k: fijo[k] for k in MACROS_FIJO}, "marca": fijo["macros_origen"] or "estimado"}}
+
     def _aplicar_macros(self, conn: sqlite3.Connection, filas: list[dict]) -> list[str]:
-        """Write the accepted rows as «estimado» and recompute the recipes in use (in the caller's transaction)."""
+        """Write the accepted rows with their mark and recompute the recipes in use (in the caller's transaction).
+
+        Unit 169 (R-516, R-518): a fixed food takes only its three macros and their mark («estimado» or «etiqueta»);
+        its kcal and what was logged with it never change."""
         from .registro import poner_macros  # registro imports this module
 
         lineas: dict[int, list[dict]] = {}
@@ -1384,8 +1413,8 @@ class Recetario:
                 poner_macros(conn, f["id"], {g: f[k] for k, g in zip(MACROS_FIJO, MACROS, strict=True)}, f["marca"])
                 continue
             if f["tipo"] == "fijo":
-                conn.execute("UPDATE alimento_fijo SET proteina = ?, hidratos = ?, grasa = ?, macros_origen = "
-                             "'estimado' WHERE id = ?", (f["proteina"], f["hidratos"], f["grasa"], f["id"]))
+                conn.execute("UPDATE alimento_fijo SET proteina = ?, hidratos = ?, grasa = ?, macros_origen = ? "
+                             "WHERE id = ?", (f["proteina"], f["hidratos"], f["grasa"], f["marca"], f["id"]))
                 continue
             if f["version_id"] not in lineas:
                 fila = conn.execute("SELECT ingredientes FROM receta_version WHERE id = ?",

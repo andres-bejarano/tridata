@@ -703,7 +703,7 @@ button.anadir-linea { margin-top: 0; }
 .texto-linea-hoy .resto-linea { flex: none; white-space: pre; }
 .linea-carrera .chev, .dia-semana-plan .chev { color: var(--suave); font-size: 1.1rem; }
 /* unit 160 (R-489..R-493, R12): «Semana del plan», a row per day: letter · its short names · ›
-   unit 168 (R-507, R10) → 174 (R-539, R-540, R10): always open, «Esta semana · 14–20 dic · N de M» between ‹ › (the
+   unit 168 (R-507, R10) → 174 (R-539, R-540, R10): always open, «14–20 dic · N de M» between ‹ › (the
    word is what gets cut, never the dates nor «N de M»); each row ≥ 44 px and in ONE line, its link stretched over the
    whole row and the trainings done above it; what was done with a ✓ (told without the colour), nothing struck through */
 #hoy .semana-plan-hoy { padding-top: 6px; padding-bottom: 10px; gap: 0; }
@@ -714,7 +714,6 @@ button.anadir-linea { margin-top: 0; }
 .linea-semana-viva { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; min-height: 48px;
   color: var(--texto); font-weight: 600; }
 .texto-semana { min-width: 0; display: flex; white-space: nowrap; }
-.texto-semana .palabra-semana { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .texto-semana .fechas-semana, .texto-semana .cuenta-semana { flex: none; white-space: pre; }
 .texto-semana .cuenta-semana { color: var(--suave); }
 .semana-plan-hoy { min-width: 0; }

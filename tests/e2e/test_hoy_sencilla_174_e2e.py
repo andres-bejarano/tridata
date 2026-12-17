@@ -123,7 +123,7 @@ def test_semana_abierta_con_lo_hecho(servidor, abrir, capturar, tema, ancho):  #
     expect(p.locator("#hoy-entreno")).to_have_count(0)  # R3: no «Entreno de hoy»
     expect(p.locator("#hoy-ayer")).to_have_count(0)  # R7: no «Ayer»
     linea = p.locator("#hoy-semana-plan-linea")
-    expect(linea).to_have_text("Esta semana · 19–25 oct · 3 de 5")
+    expect(linea).to_have_text("19–25 oct · 3 de 5")  # P-20261217-b7d9b4a4: only the dates
     expect(linea).not_to_have_attribute("aria-expanded", re.compile(".*"))  # no folding: always open
     filas = _filas(p)
     expect(filas).to_have_count(7)  # open on load, without any tap
@@ -160,16 +160,16 @@ def test_flechas_y_la_semana_siguiente(servidor, abrir):  # R3 · R-507
     p = _abrir(abrir, servidor)
     linea = p.locator("#hoy-semana-plan-linea")
     p.locator("#hoy-semana-plan-anterior").click()
-    expect(linea).to_have_text("Semana anterior · 12–18 oct · 2 de 1")
+    expect(linea).to_have_text("12–18 oct · 2 de 1")  # P-20261217-b7d9b4a4: only the dates
     expect(_piezas(p, 0)).to_have_text(["Easy Run ✓ hecho"])
     expect(_piezas(p, 6)).to_have_text(["Natación 40′ ✓ hecho"])  # out of the plan: a ✓ and nothing else
     expect(p.locator("#hoy-semana-pie")).to_be_hidden()  # the movement and the totals are this week's
     expect(p.locator("#hoy-semana-plan-anterior")).to_be_disabled()
     p.locator("#hoy-semana-plan-siguiente").click()
-    expect(linea).to_have_text("Esta semana · 19–25 oct · 3 de 5")
+    expect(linea).to_have_text("19–25 oct · 3 de 5")  # P-20261217-b7d9b4a4: only the dates
     expect(p.locator("#hoy-semana-pie")).to_be_visible()
     p.locator("#hoy-semana-plan-siguiente").click()
-    expect(linea).to_have_text("Semana siguiente · 26 oct–1 nov · 0 de 1")
+    expect(linea).to_have_text("26 oct–1 nov · 0 de 1")  # P-20261217-b7d9b4a4: only the dates
     expect(_piezas(p, 1)).to_have_text(["Easy Run"])
     expect(_piezas(p, 0)).to_have_text(["descanso"])
 
@@ -228,7 +228,7 @@ def test_sin_plan_y_la_fuerza(servidor, abrir, capturar, tema):  # R10, R6
     servidor.store.save_activities([actividad("lun", 0, "running", 40), actividad("gym-mie", 2, "strength_training", 45)])
     servidor.dia_de_prueba()
     p = _abrir(abrir, servidor, tema)
-    expect(p.locator("#hoy-semana-plan-linea")).to_have_text("Esta semana · 19–25 oct · 2 entrenos")
+    expect(p.locator("#hoy-semana-plan-linea")).to_have_text("19–25 oct · 2 entrenos")  # P-20261217-b7d9b4a4: only the dates
     expect(_piezas(p, 0)).to_have_text(["Carrera 40′ ✓ hecho"])
     expect(_piezas(p, 2)).to_have_text(["Fuerza 45′ ✓ hecho"])
     for n in (1, 3, 4, 5, 6):
@@ -243,7 +243,7 @@ def test_sin_plan_y_la_fuerza(servidor, abrir, capturar, tema):  # R10, R6
 def test_semana_vacia_dice_descanso_y_sin_entrenos(servidor, abrir):  # R10
     servidor.hoy = JUEVES
     p = _abrir(abrir, servidor)
-    expect(p.locator("#hoy-semana-plan-linea")).to_have_text("Esta semana · 19–25 oct · sin entrenos")
+    expect(p.locator("#hoy-semana-plan-linea")).to_have_text("19–25 oct · sin entrenos")  # P-20261217-b7d9b4a4: only the dates
     expect(_filas(p).locator(".sesion-semana-plan")).to_have_text(["descanso"] * 7)
 
 

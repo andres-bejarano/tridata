@@ -68,6 +68,13 @@
 // 1h14 ✓»), never «cambiada» nor «fuera del plan»; not done, no mark and not struck through; nothing, «descanso». A day
 // with a training done takes to its analysis (the first one; each piece done to its own); without, to Fitness › Plan.
 // Under the days, this week only, the movement of the day and the totals by sport (R-541, R-373).
+// Unit 178 (REC-91; R-550..R-554, C-719..C-724): Hoy más compacta. The weight and the resting HR go to the line of the
+// title, «Cómo llegas · 80,9 kg · 59 ppm» (without the change in 14 days; without weight only the pulse, without pulse
+// only the weight, without both only the title), and nothing under the rings but the button. Hoy no longer paints
+// «Movimiento del día» nor «Próxima carrera» (`movimiento` and `proxima_carrera` are still in /api/hoy for others).
+// Each sport of the week says its time and its km («Bici 1 h 14 · 32 km»; the gym its sessions, «1 sesión»), never
+// «N de M»: the plan changes during the week. Its bar is measured against the sport with the most time that week
+// (full on it, the others in proportion, the gym by its time); a week without anything, every bar empty.
 
 import { formatoFecha, formatoNumero } from "./formato.js";
 import { lineaZapatilla, preguntaZapatilla } from "./fitness.js";
@@ -97,7 +104,6 @@ let desplazamiento = 0; // unit 168: the week on screen, −1 · 0 · +1 from th
 let peticionSemana = 0; // unit 168: drops a late answer of another week
 let toquesSemana = 0; // unit 168: taps on the week (‹ ›): a late /api/hoy does not undo them
 let semanaDeHoy = null; // unit 174 (R-541): the totals by sport of this week (`semana` of /api/hoy)
-let movimientoDeHoy = null; // unit 174 (R-541): the movement of the day (`movimiento` of /api/hoy)
 let detalleMacros = null; // unit 174 (R-545): what the detail of the food paints when it is opened
 
 export function iniciarHoy(opciones) {
@@ -148,11 +154,9 @@ function pintarHoy(h) {
   pintarComida(h.comida);
   if (h.macros) pintarMacros(h.macros, h.grasa_objetivo_g);
   semanaDeHoy = h.semana ?? null;
-  movimientoDeHoy = h.movimiento ?? null;
   if (h.semana_plan !== undefined) pintarSemanaPlan(h.semana_plan);
   else pintarPie();
   pintarComoLlegas(h.como_llegas, h.peso);
-  pintarCarrera(h.proxima_carrera);
   pintarZapatillas(h.zapatillas ?? []);
   motivos = h.garmin_sync.motivos ?? {};
   pintarAvisoGarmin(h.garmin_sync);
@@ -324,17 +328,6 @@ function alternarSemanas() {
   pintarDetalle();
 }
 
-// Unit 157 (R-461): «Movimiento del día: 7.900 pasos + bici 25 min · 476 kcal»; unit 174 (R-541): inside the week
-function pintarMovimiento(m) {
-  const caja = $("hoy-movimiento");
-  if (!m) { caja.replaceChildren(); caja.hidden = true; return; }
-  const linea = nodo("p", "linea-movimiento");
-  linea.append(nodo("strong", "", "Movimiento del día: "), m.texto);
-  if (m.kcal !== null && m.kcal !== undefined) linea.append(` · ${kcal(m.kcal)}`);
-  caja.replaceChildren(linea);
-  caja.hidden = false;
-}
-
 function horas(segundos) {
   const minutos = Math.round(segundos / 60);
   return `${Math.floor(minutos / 60)} h ${String(minutos % 60).padStart(2, "0")}`;
@@ -409,79 +402,66 @@ function forma(f) {
   return { cifra: conSigno(t) || "0", parte: Math.max(0.04, (t + 30) / 60), color, nombre: "Forma (TSB)", estado };
 }
 
-// Unit 174 (R-537): under the rings ONE line, «80,9 kg · +4,0 en 14 d · Pulso 59 ppm»: without a weight only the
-// pulse, without the pulse only the weight; the weight is a link to Nutrición › Balance (as in unit 167)
+// Unit 178 (R-550): «Cómo llegas · 80,9 kg · 59 ppm» in the line of the title (without the weight only the pulse,
+// without the pulse only the weight, without both only the title); the weight is a link to Nutrición › Balance
 function pintarComoLlegas(c, p) {
   pintarAnillo("hoy-sueno", sueno(c.sueno));
   pintarAnillo("hoy-hrv", vfc(c.hrv));
   pintarAnillo("hoy-frescura", forma(c.frescura));
   const pulso = $("hoy-pulso");
   const r = c.pulso_reposo;
-  const hayPulso = r.estado !== "no_ha_llegado" && r.valor;
-  pulso.textContent = hayPulso ? `Pulso ${r.valor} ppm${r.estado === "incompleto" ? " ⚠ incompleto" : ""}` : "";
+  const hayPulso = Boolean(r.estado !== "no_ha_llegado" && r.valor);
+  pulso.textContent = hayPulso ? `${r.valor} ppm${r.estado === "incompleto" ? " ⚠ incompleto" : ""}` : ""; // G-47
   pulso.classList.toggle("incompleto", r.estado === "incompleto");
   pulso.hidden = !hayPulso;
-  pintarPeso(p);
-  $("hoy-llegas-punto").textContent = p && hayPulso ? " · " : ""; // no hidden text: the line reads as it looks
-  $("hoy-llegas-linea").hidden = !(p || hayPulso);
-}
-
-// «80,9 kg · +4,0 en 14 d» (the change of its 7-day mean, `cambio_kg`); without means to compare, «80,9 kg · último,
-// 12 dic» (R-497)
-function pintarPeso(p) {
   const peso = $("hoy-peso");
+  peso.textContent = p ? `${decimal.format(p.kg)} kg` : "";
   peso.hidden = !p;
-  if (!p) { peso.textContent = ""; return; }
-  let resto = p.dia ? `último, ${fechaCorta.format(new Date(`${p.dia}T12:00:00`))}` : null;
-  if (p.cambio_kg !== null && p.cambio_kg !== undefined) {
-    const signo = p.cambio_kg > 0 ? "+" : p.cambio_kg < 0 ? "−" : "";
-    resto = `${signo}${decimal.format(Math.abs(p.cambio_kg))} en 14 d`;
-  }
-  peso.textContent = [`${decimal.format(p.kg)} kg`, resto].filter(Boolean).join(" · ");
+  $("hoy-peso-punto").textContent = p ? " · " : ""; // no hidden text: the title reads as it looks
+  $("hoy-pulso-punto").textContent = hayPulso ? " · " : "";
 }
 
 // -- unit 120 (R-373): the week by sport; unit 174 (R-541): inside «Esta semana», under the days ------------------
 
 const COLOR_DEPORTE = { natacion: "nado", bici: "acento", carrera: "lima", gimnasio: "amarillo" };
 
+// «35 min», «1 h 14», «2 h» (as /api/hoy writes the hours of the bike, `hoy.py::_horas`)
+function tiempo(segundos) {
+  const minutos = Math.round(segundos / 60);
+  if (minutos < 60) return `${minutos} min`;
+  return minutos % 60 ? `${Math.floor(minutos / 60)} h ${String(minutos % 60).padStart(2, "0")}` : `${Math.floor(minutos / 60)} h`;
+}
+
+const unDecimal = formatoNumero({ maximumFractionDigits: 1 }); // «32», «6,6» (as `hoy.py::_coma`)
+
+// unit 178 (R-552): «1 h 14 · 32 km», «0 min»; the gym, «1 sesión», «0 sesiones». Never «N de M»
+function valorDeporte(d) {
+  if (d.clave === "gimnasio") return `${d.sesiones} ${d.sesiones === 1 ? "sesión" : "sesiones"}`;
+  return [tiempo(d.segundos || 0), d.km > 0 ? `${unDecimal.format(d.km)} km` : null].filter(Boolean).join(" · ");
+}
+
+// unit 178 (R-553): each bar against the sport with the most time of the week (the gym by its time too); a week
+// without anything, every bar empty
 function pintarSemana(s) {
   if (!s) { $("hoy-semana-filas").replaceChildren(); return; }
+  const tope = Math.max(0, ...s.deportes.map((d) => d.segundos || 0));
   $("hoy-semana-filas").replaceChildren(...s.deportes.map((d) => {
     const fila = nodo("div", "fila-deporte");
     const pista = nodo("div", `barra-deporte ${COLOR_DEPORTE[d.clave]}`);
     const lleno = nodo("span");
-    lleno.style.width = d.previstas ? `${Math.min(100, (d.sesiones / d.previstas) * 100)}%` : "0";
+    lleno.style.width = tope ? `${((d.segundos || 0) / tope) * 100}%` : "0";
     pista.append(lleno);
-    pista.classList.toggle("sin-plan", !d.previstas);
-    const valor = nodo("span", "valor-deporte num", d.texto);
-    if (d.previstas) valor.append(nodo("small", "", ` · ${d.sesiones} de ${d.previstas}`));
-    fila.append(nodo("span", "nombre-deporte", d.nombre), pista, valor);
+    fila.append(nodo("span", "nombre-deporte", d.nombre), pista, nodo("span", "valor-deporte num", valorDeporte(d)));
     return fila;
   }));
 }
 
-// the movement and the totals are today's: only under this week (on the week before or after, hidden)
+// the totals are this week's: only under this week (on the week before or after, hidden)
 function pintarPie() {
   const enEsta = desplazamiento === 0;
   $("hoy-semana-pie").hidden = !enEsta;
   if (!enEsta) return;
-  pintarMovimiento(movimientoDeHoy);
   pintarSemana(semanaDeHoy);
-}
-
-// unit 160 (R-496, R-497): «nombre» and « · lo demás» in two pieces, so a long name is cut and the rest never
-function pintarLinea(id, principal, resto) {
-  $(id).replaceChildren(nodo("span", "nombre-linea", principal), nodo("span", "resto-linea", ` · ${resto}`));
-}
-
-// unit 167 (R-496): folded, «Próxima carrera · en 23 días»; open, «Maratón de Valencia · en 23 días»
-function pintarCarrera(c) {
-  $("hoy-carrera").hidden = !c;
-  if (!c) return;
-  const corte = c.texto.lastIndexOf(" · ");
-  const cuando = c.texto.slice(corte + 3);
-  $("hoy-carrera-cuando").textContent = ` · ${cuando}`;
-  pintarLinea("hoy-carrera-texto", c.texto.slice(0, corte), cuando);
 }
 
 // -- unit 160: «Semana del plan»; unit 168: the week alive; unit 174: always open, a ✓ on what was done -------------

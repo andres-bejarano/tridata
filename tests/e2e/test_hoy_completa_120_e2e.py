@@ -246,7 +246,7 @@ def test_hoy_completa(servidor, abrir, capturar, tema):  # R3, R4, R5, R6, R7 ·
     expect(p.locator("#hoy-garmin-hora")).to_have_count(0)
     expect(llegas).not_to_contain_text("sincronizado")
     expect(p.locator("#hoy-actualizar")).to_have_text("↻ Actualizar Garmin")
-    expect(p.locator("#hoy-pulso")).to_have_text("Pulso 48 ppm")  # unit 174: in the line of the weight
+    expect(p.locator("#hoy-pulso")).to_have_text("48 ppm")  # unit 178 (R-550): in the line of the title
 
     # the training of today (unit 174, R-540: its line in «Esta semana», the session done with a ✓)
     expect(p.locator("#hoy-semana-plan .dia-semana-plan.hoy .sesion-semana-plan")).to_have_text(["Easy Run ✓ hecho"])
@@ -277,7 +277,8 @@ def test_hoy_completa(servidor, abrir, capturar, tema):  # R3, R4, R5, R6, R7 ·
     expect(p.locator("section#hoy")).to_be_visible()
     p.locator("#hoy-macros").click()
 
-    # R5 · C-473: this week by sport, with «1 de 2» in gym (unit 174, R-541: inside «Esta semana», under the days)
+    # R5 · C-473: this week by sport (unit 174, R-541: inside «Esta semana», under the days; unit 178, R-552: time and
+    # km, the gym its sessions, never «1 de 2»)
     semana = p.locator("#hoy-semana-plan .semana-hoy")
     expect(semana.locator(".fila-deporte")).to_have_count(4)
     expect(semana.locator(".fila-deporte").nth(0)).to_contain_text("Natación")
@@ -287,16 +288,16 @@ def test_hoy_completa(servidor, abrir, capturar, tema):  # R3, R4, R5, R6, R7 ·
     expect(semana.locator(".fila-deporte").nth(2)).to_contain_text("Carrera")
     expect(semana.locator(".fila-deporte").nth(2)).to_contain_text("24 km")
     expect(semana.locator(".fila-deporte").nth(3)).to_contain_text("Gimnasio")
-    expect(semana.locator(".fila-deporte").nth(3)).to_contain_text("1 de 2")
+    expect(semana.locator(".fila-deporte").nth(3)).to_contain_text("1 sesión")
+    expect(semana).not_to_contain_text(" de ")
     # unit 174 (R-539): the «N de M» of the week is its header now (what was done of the sessions planned)
     expect(p.locator("#hoy-semana-plan-linea")).to_have_text("19–25 oct · 5 de 6")  # P-20261217-b7d9b4a4: only the dates
 
-    # R6 · C-474, C-475: the next race and the weight with its trend
-    expect(p.locator("#hoy-carrera")).to_be_visible()
-    # unit 160 (R-496, R-497): one line each, without the big figure, the objective nor the chart
-    expect(p.locator("#hoy-carrera")).to_contain_text("Maratón de Valencia · en 4 días")
-    expect(p.locator("#hoy-carrera")).not_to_contain_text("objetivo")
-    expect(p.locator("#hoy-peso")).to_contain_text("71,4 kg · −0,6 en 14 d")
+    # R6 · C-474, C-475 → unit 178 (R-554, R-550): no next race in Hoy (it stays in Fitness › Plan); the weight in the
+    # title of «Cómo llegas», without its trend nor a chart
+    expect(p.locator("#hoy-carrera")).to_have_count(0)
+    expect(p.locator("section#hoy")).not_to_contain_text("Maratón de Valencia")
+    expect(p.locator("#hoy-peso")).to_have_text("71,4 kg")
     expect(p.locator("#hoy-peso svg")).to_have_count(0)
 
     # unit 167 (R-98, C-139) → unit 174: no «Entreno de hoy»; «Cómo llegas» navigates and Comida opens its detail
@@ -317,7 +318,7 @@ def test_kcal_por_encima_y_sin_carrera_ni_peso(servidor, abrir):  # R3 · C-471;
     expect(p.locator("#hoy-comida .grande-hoy")).to_have_text(
         f"2.300 de {round(api['comida']['objetivo_kcal']):,} kcal".replace(",", "."))
     expect(p.locator("#hoy-comida")).to_have_class(re.compile(r"\bpasado\b"))
-    expect(p.locator("#hoy-carrera")).to_be_hidden()  # no plan: no card
+    expect(p.locator("#hoy-carrera")).to_have_count(0)  # unit 178 (R-554): never a race in Hoy
     expect(p.locator("#hoy-peso")).to_be_hidden()  # no weight: no card
     expect(p.locator("#hoy-semana-plan .fila-deporte")).to_have_count(4)
     expect(p.locator("#hoy-semana-plan .semana-hoy")).not_to_contain_text(" de ")  # nothing foreseen: no «N de M»
@@ -364,16 +365,14 @@ def test_las_tarjetas_de_hoy_llevan_a_su_sitio(servidor, abrir):  # R8
     p = _abrir_hoy(abrir, servidor)
     # unit 167 (R-98, C-139, R-496..R-498): the race is opened before tapping its line, and the weight is its own
     # line inside «Cómo llegas». Unit 174: the food goes to Día by «Ver Nutrición ›» (tapping it opens its detail,
-    # R-544) and «Esta semana» by its days (R-542: a day without anything done, that day in Fitness › Plan)
+    # R-544) and «Esta semana» by its days (R-542: a day without anything done, that day in Fitness › Plan). Unit 178
+    # (R-554, R-550): no race; the weight is in the title, so the title is tapped on its words «Cómo llegas»
     for tarjeta, url, visible in (("#hoy-comida .ver-mas", "#dia", "section#dia"),
                                   ("#hoy-como-llegas h2", "#fitness", "section#fitness"),
                                   ("#hoy-semana-plan .dia-semana-plan[data-fecha='2026-10-25'] .letra-dia",
                                    "#fitness/plan", "#fitness-plan"),
-                                  ("#hoy-carrera-linea", "#fitness/plan", "#fitness-plan"),
                                   ("#hoy-peso", "#balance", "section#balance")):
-        if tarjeta == "#hoy-carrera-linea":
-            p.locator("#hoy-carrera summary").click()
-        p.locator(tarjeta).first.click()
+        p.locator(tarjeta).first.click(position={"x": 8, "y": 8})
         expect(p).to_have_url(f"{servidor.url}/{url}")
         expect(p.locator(visible)).to_be_visible()
         p.locator("nav.pestanas .pestana", has_text="Hoy").click()

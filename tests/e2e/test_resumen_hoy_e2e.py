@@ -82,7 +82,7 @@ def test_abre_en_hoy_con_sus_tarjetas(servidor, abrir, capturar, oscuro):  # R1,
     llegas = p.locator("#hoy-como-llegas")
     # unit 120 (R-376): the three rings (sleep, HRV as «VFC», form) with the mean of the 7 nights, and the resting HR
     expect(llegas).to_contain_text("Sueño · 7 h 12")
-    expect(llegas).to_contain_text("Pulso 48 ppm")  # unit 174 (R-537): in one line with the weight
+    expect(llegas.locator(".cab-hoy h2")).to_contain_text("48 ppm")  # unit 178 (R-550): in the line of the title
     expect(llegas).to_contain_text("VFC 60 ms")
     expect(llegas).to_contain_text("media 61")
     expect(llegas).to_contain_text("Forma")

@@ -8,6 +8,9 @@ week of 19 to 25/10). Invented data only; Garmin is a `MagicMock`.
 Unit 174 (REC-89; R-489, R-506, R-373, R-503 changed on 2026-12-17): the week is always open (no folding to undo), it is
 the card that holds the totals by sport (no card «Esta semana» apart), a day without anything says «descanso», the not
 done is no longer struck through (no mark), and the weight shares its line with the pulse («78,4 kg · −0,6 en 14 d»).
+
+Unit 178 (REC-91; R-550, R-554): Hoy no longer shows the next race (it stays in Fitness › Plan) and the weight goes to
+the line of the title of «Cómo llegas», without its change in 14 days («Cómo llegas · 78,4 kg»).
 """
 from __future__ import annotations
 
@@ -152,53 +155,47 @@ def test_dia_sin_semana_del_plan_abre_el_plan_sin_error(servidor, abrir):  # R8:
 # -- R9..R11 · C-622, C-624, C-626, C-627: one line each, taking to their place ---------------------------------------
 
 def test_carrera_y_peso_en_una_linea(servidor, abrir, ir_a):  # R9, R10, R11 · C-622, C-624, C-626, C-627
+    # unit 178 (R-554, R-550): no race in Hoy (it stays in Fitness › Plan); the weight in the title, one line
     _plan(servidor)
     p = _abrir_hoy(abrir, servidor)
-    carrera, peso = p.locator("#hoy-carrera"), p.locator("#hoy-peso")
-    carrera.locator("summary").click()  # unit 167 (R-496): the race is folded at the end; its line, once open
-    expect(carrera.locator(".texto-linea-hoy")).to_have_text("Maratón de Valencia · en 46 días")
-    expect(peso).to_have_text("78,4 kg · −0,6 en 14 d")  # unit 174 (R-537): «en 14 d», in the line of the pulse
-    for linea, texto in ((carrera, carrera.locator(".texto-linea-hoy")), (peso, p.locator("#hoy-llegas-linea"))):
-        expect(linea.locator("svg")).to_have_count(0)  # no chart
-        expect(linea.locator(".cifra-hoy")).to_have_count(0)  # no big figure
-        alto = texto.evaluate("e => e.getBoundingClientRect().height")
-        renglon = texto.evaluate("e => parseFloat(getComputedStyle(e).fontSize) * 1.8")
-        assert alto < renglon, f"one line ({alto}px)"
-    expect(carrera).not_to_contain_text("objetivo")
+    peso, titulo = p.locator("#hoy-peso"), p.locator("#hoy-como-llegas .cab-hoy h2")
+    expect(p.locator("#hoy-carrera")).to_have_count(0)
+    expect(p.locator("section#hoy")).not_to_contain_text("Maratón de Valencia")
+    expect(peso).to_have_text("78,4 kg")
+    expect(titulo).not_to_contain_text("en 14 d")
+    expect(titulo.locator("svg")).to_have_count(0)  # no chart
+    expect(titulo.locator(".cifra-hoy")).to_have_count(0)  # no big figure
+    alto = titulo.evaluate("e => e.getBoundingClientRect().height")
+    renglon = titulo.evaluate("e => parseFloat(getComputedStyle(e).fontSize) * 1.8")
+    assert alto < renglon, f"one line ({alto}px)"
     peso.click()
     expect(p).to_have_url(f"{servidor.url}/#balance")
     expect(p.locator("section#balance")).to_be_visible()
-    ir_a(p, "hoy")
-    if not carrera.evaluate("e => e.open"):
-        carrera.locator("summary").click()
-    carrera.locator(".texto-linea-hoy").click()
-    expect(p).to_have_url(f"{servidor.url}/#fitness/plan")
-    expect(p.locator("#fitness-plan")).to_be_visible()
+    ir_a(p, "fitness")  # the race, in Fitness › Plan
+    p.goto(f"{servidor.url}/#fitness/plan")
+    expect(p.locator("#plan-carreras")).to_contain_text("Maratón de Valencia")
     ir_a(p, "hoy")
     expect(p.locator("#hoy-semana-plan .fila-deporte")).to_have_count(4)  # the totals by sport, inside the week
     expect(p.locator("#hoy-comida .grande-hoy")).to_contain_text(re.compile(r"^760 de [\d.]+ kcal$"))  # R-544
 
 
-def test_carrera_de_nombre_largo_sigue_en_una_linea(servidor, abrir):  # R9, R12: a long name is cut, the days not
+def test_carrera_de_nombre_largo_sigue_en_una_linea(servidor, abrir):  # R9, R12 → unit 178 (R-554): not in Hoy
     _plan(servidor)
     with __import__("sqlite3").connect(servidor.db) as conn:
         conn.execute("UPDATE plan_carrera SET nombre = 'Maratón Internacional de la Ciudad Inventada'")
     p = _abrir_hoy(abrir, servidor)
-    p.locator("#hoy-carrera summary").click()  # unit 167 (R-496): folded; its line, once open
-    texto = p.locator("#hoy-carrera .texto-linea-hoy")
-    expect(texto).to_have_text("Maratón Internacional de la Ciudad Inventada · en 46 días")
-    resto, caja = p.locator("#hoy-carrera .resto-linea").bounding_box(), texto.bounding_box()
-    assert resto["width"] > 0 and resto["x"] + resto["width"] <= caja["x"] + caja["width"] + 0.5  # the days, whole
-    assert texto.evaluate("e => e.getBoundingClientRect().height") < 30
+    expect(p.locator("#hoy-carrera")).to_have_count(0)
+    expect(p.locator("section#hoy")).not_to_contain_text("Maratón Internacional de la Ciudad Inventada")
     _sin_scroll(p, "hoy-carrera-larga")
 
 
-def test_peso_sin_comparar_en_una_linea(servidor, abrir):  # R10 · C-625
+def test_peso_sin_comparar_en_una_linea(servidor, abrir):  # R10 · C-625 → unit 178 (R-550): only the kg
     servidor.dia_de_prueba()
     servidor.pesos.apuntar(HOY - timedelta(days=2), 78.4, hoy=HOY)
     p = _abrir_hoy(abrir, servidor)
-    expect(p.locator("#hoy-peso")).to_have_text("78,4 kg · último, 19 oct")
-    expect(p.locator("#hoy-carrera")).to_be_hidden()  # no plan: no race line
+    expect(p.locator("#hoy-peso")).to_have_text("78,4 kg")
+    expect(p.locator("#hoy-como-llegas .cab-hoy h2")).to_have_text("Cómo llegas · 78,4 kg")
+    expect(p.locator("#hoy-carrera")).to_have_count(0)  # never a race line
 
 
 # -- R12: 390 px, a day with three sessions, light and dark, contrast 4,5:1 --------------------------------------------

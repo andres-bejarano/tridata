@@ -16,6 +16,10 @@ line of that card (R-541), the weight and the pulse share one line («78,4 kg ·
 says only its grams with its bar, always (R-544, R-545). Each test keeps its case (foreseen, done, several, kcal that
 did not arrive, nothing, yesterday…) and checks it where it is now; the race (R-496, R-498) does not change.
 
+Unit 178 (REC-91, R-550..R-554): the weight goes to the title of «Cómo llegas», only its kg («Cómo llegas · 78,4 kg»);
+Hoy no longer shows the movement of the day (R-551) nor the race (R-554): their tests check now that they are not
+there, with the same data.
+
 Every value is invented (the server's «today» is Wednesday 21/10/2026, `conftest.HOY`; Garmin is a `MagicMock`).
 """
 from __future__ import annotations
@@ -224,7 +228,7 @@ def test_sin_nada_no_se_despliega_nada(servidor, abrir):  # R3 · C-637 → 174 
 def test_las_demas_tarjetas_siguen_navegando(servidor, abrir):  # R5 · C-139 → 174 R-544 (the food opens its detail)
     _todo(servidor)
     p = _abrir_hoy(abrir, servidor)
-    p.locator("#hoy-como-llegas h2").click()
+    p.locator("#hoy-como-llegas h2").click(position={"x": 8, "y": 8})  # unit 178: on «Cómo llegas», not the weight
     expect(p).to_have_url(f"{servidor.url}/#fitness")
     p.locator("nav.pestanas .pestana", has_text="Hoy").click()
     expect(p.locator("section#hoy")).to_be_visible()
@@ -235,16 +239,14 @@ def test_las_demas_tarjetas_siguen_navegando(servidor, abrir):  # R5 · C-139 �
     expect(p).to_have_url(f"{servidor.url}/#dia")
 
 
-# -- R6 · C-639 → unit 174 (R-541): the movement in its line, inside «Esta semana» -------------------------------------
+# -- R6 · C-639 → unit 174 (R-541) → unit 178 (R-551, C-721): no movement of the day in Hoy --------------------------
 
-def test_movimiento_en_su_linea_plegado(servidor, abrir):  # R6 · R-504, C-639
+def test_movimiento_en_su_linea_plegado(servidor, abrir):  # R6 · R-504, C-639 → 178 R-551
     servidor.store.save_daily_stats(DailyStats(stat_date=HOY, steps=7900))
     servidor.store.save_activities([_act("bici-hoy", "cycling", "Al gimnasio", 25, 160, km=6)])
     p = _abrir_hoy(abrir, servidor)
-    linea = p.locator("#hoy-semana-plan #hoy-movimiento .linea-movimiento")
-    expect(linea).to_be_visible()
-    expect(linea).to_contain_text(re.compile(r"Movimiento del día: 7\.900 pasos \+ bici 25 min · [\d.]+ kcal"))
-    expect(p.locator("#hoy-movimiento")).to_have_count(1)  # no card apart
+    expect(p.locator("#hoy-movimiento")).to_have_count(0)  # unit 178: neither a line nor a card
+    expect(p.locator("section#hoy")).not_to_contain_text("Movimiento del día")
     expect(_piezas(_hoy(p))).to_have_text(["descanso"])  # the commute is not a training (G-88)
 
 
@@ -286,14 +288,14 @@ def test_ayer_descanso_y_sin_kcal(servidor, abrir):  # R8 · C-641, C-642 → 17
     expect(p.locator("#hoy-semana-plan")).not_to_contain_text(re.compile(r"(?<![\d.])0 kcal"))
 
 
-# -- R9 · C-624..C-626 → unit 174 (R-537): the weight inside «Cómo llegas», one line with the pulse ---------------------
+# -- R9 · C-624..C-626 → unit 174 (R-537) → unit 178 (R-550): the weight in the title of «Cómo llegas» -----------------
 
 def test_peso_dentro_de_como_llegas(servidor, abrir, capturar):  # R9 · R-497, R-498, C-624, C-626
     _todo(servidor)
     p = _abrir_hoy(abrir, servidor)
     peso = p.locator("#hoy-como-llegas #hoy-peso")
-    expect(peso).to_have_text("78,4 kg · −0,6 en 14 d")
-    assert peso.bounding_box()["y"] > p.locator("#hoy-como-llegas .anillos").bounding_box()["y"]  # under the rings
+    expect(peso).to_have_text("78,4 kg")  # unit 178 (R-550): without its change in 14 days
+    assert peso.bounding_box()["y"] < p.locator("#hoy-como-llegas .anillos").bounding_box()["y"]  # in the title
     _toque_44(peso)
     expect(p.locator("section#hoy > #hoy-peso, .lineas-hoy")).to_have_count(0)  # no longer below
     p.locator("#hoy-como-llegas").scroll_into_view_if_needed()
@@ -308,42 +310,32 @@ def test_peso_unico_y_sin_peso(servidor, abrir):  # R9 · C-625
     expect(p.locator("#hoy-peso")).to_be_hidden()
     servidor.pesos.apuntar(HOY - timedelta(days=2), 78.4, hoy=HOY)
     p = _abrir_hoy(abrir, servidor)
-    expect(p.locator("#hoy-peso")).to_have_text("78,4 kg · último, 19 oct")
+    expect(p.locator("#hoy-peso")).to_have_text("78,4 kg")  # unit 178 (R-550): only the kg
 
 
-# -- R10 · C-622, C-623, E2E-39: the race, folded at the end ------------------------------------------------------------
+# -- R10 · C-622, C-623, E2E-39 → unit 178 (R-554, C-724): no race in Hoy; it stays in Fitness › Plan --------------
 
 @TEMAS
-def test_carrera_plegada_al_final(servidor, abrir, capturar, tema):  # R10 · R-496, R-498, C-622, C-623
+def test_carrera_plegada_al_final(servidor, abrir, capturar, tema):  # R10 · R-496, R-498 → 178 R-554
     _todo(servidor)
     p = _abrir_hoy(abrir, servidor, tema=tema)
-    carrera = p.locator("#hoy-carrera")
-    expect(carrera).to_be_visible()
+    expect(p.locator("#hoy-carrera")).to_have_count(0)
     assert p.evaluate("[...document.querySelectorAll('section#hoy > *')].filter((e) => !e.hidden).pop().id") == \
-        "hoy-carrera"
-    assert not carrera.evaluate("e => e.open")
-    expect(carrera.locator("summary")).to_have_text("Próxima carrera · en 23 días")
-    assert carrera.locator("summary").bounding_box()["height"] >= 44
-    linea = carrera.locator("#hoy-carrera-linea")
-    expect(linea).to_be_hidden()
-    carrera.locator("summary").click()
-    expect(linea).to_be_visible()
-    expect(linea.locator(".texto-linea-hoy")).to_have_text("Maratón de Valencia · en 23 días")
-    expect(carrera).not_to_contain_text("2:59")  # no objective nor big figure
-    expect(carrera.locator("svg")).to_have_count(0)
-    carrera.scroll_into_view_if_needed()
-    capturar(p, f"167-carrera-abierta-{tema}")
-    linea.click()
-    expect(p).to_have_url(f"{servidor.url}/#fitness/plan")
-    expect(p.locator("#fitness-plan")).to_be_visible()
+        "hoy-semana-plan"  # the week is the end of Hoy now
+    for frase in ("Próxima carrera", "Maratón de Valencia", "en 23 días"):
+        expect(p.locator("section#hoy")).not_to_contain_text(frase)
+    capturar(p, f"167-sin-carrera-{tema}", completa=True)
+    p.goto(f"{servidor.url}/#fitness/plan")
+    expect(p.locator("#plan-carreras")).to_contain_text("Maratón de Valencia")
 
 
-def test_carrera_manana_y_sin_plan(servidor, abrir):  # R10 · C-623
+def test_carrera_manana_y_sin_plan(servidor, abrir):  # R10 · C-623 → 178 R-554
     p = _abrir_hoy(abrir, servidor)
-    expect(p.locator("#hoy-carrera")).to_be_hidden()
+    expect(p.locator("#hoy-carrera")).to_have_count(0)
     _plan(servidor, carrera=(HOY + timedelta(days=1)).isoformat())
     p = _abrir_hoy(abrir, servidor)
-    expect(p.locator("#hoy-carrera summary")).to_have_text("Próxima carrera · mañana")
+    expect(p.locator("#hoy-carrera")).to_have_count(0)
+    expect(p.locator("section#hoy")).not_to_contain_text("mañana")
 
 
 # -- R11 · C-472, C-632, C-633: the macros in rows with their band (unit 174, R-544: «95 g», the bar always) --------
@@ -410,7 +402,7 @@ def test_macros_sin_peso_y_bajo_el_80(servidor, abrir):  # R11 · R-274, R-277 �
 
 # -- R12 · S-147, C-627, C-634: the order, the widths and the two themes (unit 174: plans v71) ------------------------
 
-ORDEN = ["hoy-como-llegas", "hoy-comida", "hoy-semana-plan", "hoy-carrera"]
+ORDEN = ["hoy-como-llegas", "hoy-comida", "hoy-semana-plan"]  # unit 178 (R-554): no race at the end
 
 
 @TEMAS
@@ -431,14 +423,13 @@ def test_orden_anchos_y_temas(servidor, abrir, capturar, tema, ancho):  # R12 ·
         _una_linea(cifra)
         assert cifra.evaluate("e => e.scrollWidth <= e.clientWidth + 0.5"), cifra.inner_text()
     _toque_44(p.locator("#hoy-peso"))
-    for sitio in ("#hoy-carrera summary", "#hoy-semana-plan .dia-semana-plan"):
+    for sitio in ("#hoy-semana-plan .dia-semana-plan",):
         assert p.locator(sitio).first.bounding_box()["height"] >= 44, sitio
     malos = p.evaluate(_CONTRASTE)
     assert malos == [], f"hoy-{tema}-{ancho}: texts under 4,5:1: {malos}"
     capturar(p, f"167-hoy-plegada-{ancho}-{tema}", completa=True)
     capturar(p, f"167-hoy-arriba-{ancho}-{tema}")
     p.locator("#hoy-macros").click()
-    p.locator("#hoy-carrera summary").click()
     _sin_scroll_a(p, ancho, f"hoy-abierta-{tema}-{ancho}")
     malos = p.evaluate(_CONTRASTE)
     assert malos == [], f"hoy-abierta-{tema}-{ancho}: texts under 4,5:1: {malos}"

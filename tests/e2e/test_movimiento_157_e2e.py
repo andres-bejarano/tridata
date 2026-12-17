@@ -9,6 +9,8 @@
   the detail of the ride in Fitness, and Hoy shows it.
 - Unit 174 (R-541, R-539, R-540): the line of the movement is inside «Esta semana» and the training of today is its line
   there («Carrera 45′ ✓»): the same checks, where they are now.
+- Unit 178 (R-551, C-721): Hoy no longer shows «Movimiento del día»; the steps and the commute still count in the
+  expenditure of Nutrición › Día (R-462), which is where these tests read them now.
 
 Every value is invented (the server's «today» is Wednesday 21/10/2026, `conftest.HOY`).
 """
@@ -67,9 +69,12 @@ def test_hoy_corregir_y_fitness(servidor, abrir, ir_a, capturar):  # E2E-34 · R
     _sembrar(servidor)
     p = _abrir_hoy(abrir, servidor)
     tarjeta = p.locator("#hoy-semana-plan")  # unit 174 (R-541): the movement, inside «Esta semana»
-    movimiento = tarjeta.locator("#hoy-movimiento")
-    expect(movimiento.locator(".linea-movimiento")).to_contain_text("Movimiento del día: 7.900 pasos + bici 25 min")
-    expect(movimiento.locator(".desplazamiento-hoy")).to_have_count(0)  # unit 163 (R1): only the line
+    expect(p.locator("#hoy-movimiento")).to_have_count(0)  # unit 178 (R-551): no movement of the day in Hoy
+    expect(p.locator("section#hoy")).not_to_contain_text("Movimiento del día")
+    expect(p.locator(".desplazamiento-hoy")).to_have_count(0)  # unit 163 (R1): no row per commute
+    # the steps and the commute of today, in the expenditure of Nutrición › Día (R-462)
+    expect(p.locator("#gasto")).to_contain_text("7900 hechos")
+    expect(p.locator("#gasto")).to_contain_text("movimiento del día: bici 25 min")
     expect(p.locator("section#hoy").get_by_role("button", name="Fue entrenamiento")).to_have_count(0)
     expect(p.locator("section#hoy").get_by_role("button", name="Fue desplazamiento")).to_have_count(0)
     hechas = tarjeta.locator(".dia-semana-plan.hoy .sesion-semana-plan")  # unit 174 (R-540): today's line
@@ -106,8 +111,9 @@ def test_hoy_corregir_y_fitness(servidor, abrir, ir_a, capturar):  # E2E-34 · R
     # ride under 50 min as a commute — written down in the findings of unit 174 as work discovered
     hoy = tarjeta.locator(".dia-semana-plan.hoy .sesion-semana-plan")
     expect(hoy.filter(has_text="Carrera 45′ ✓")).to_have_count(1)
-    expect(tarjeta.locator("#hoy-movimiento .desplazamiento-hoy")).to_have_count(0)
-    expect(tarjeta.locator("#hoy-movimiento .linea-movimiento")).not_to_contain_text("bici")
+    expect(p.locator(".desplazamiento-hoy")).to_have_count(0)
+    expect(p.locator("#hoy-movimiento")).to_have_count(0)  # unit 178 (R-551)
+    expect(p.locator("#gasto")).not_to_contain_text("movimiento del día: bici")  # it is a training now
     expect(p.locator("section#hoy").get_by_role("button", name="Fue desplazamiento")).to_have_count(0)  # unit 163
     tarjeta.scroll_into_view_if_needed()
     capturar(p, "157-hoy-tras-fue-entrenamiento")

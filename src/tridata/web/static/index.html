@@ -55,7 +55,8 @@
          folded with the movement · Comida · «Esta semana» · «Semana del plan» · «Próxima carrera» folded; the
          training no longer navigates: it unfolds. Unit 174 (REC-89): «Cómo llegas» with one line of weight and pulse
          · Comida in little room · «Esta semana» always open with the movement and the totals inside · «Próxima
-         carrera» folded; no «Entreno de hoy» and no «Ayer») ================= -->
+         carrera» folded; no «Entreno de hoy» and no «Ayer». Unit 178 (REC-91): weight and pulse in the title of «Cómo llegas»;
+         no movement of the day and no «Próxima carrera») ================= -->
     <section id="hoy" class="pantalla" data-pestana="hoy" aria-label="Hoy" hidden>
       <div class="hoy-cab">
         <h1 class="titulo-pantalla">Hoy</h1>
@@ -65,20 +66,23 @@
            is not a `.tarjeta-hoy` (those are the three cards of always and they navigate). Unit 106 (R-308): also the
            line of each run of today and yesterday with its shoe and «Cambiar» / «Elegir» -->
       <article id="hoy-zapatillas" class="tarjeta aviso-zapatillas" role="status" aria-live="polite" hidden></article>
-      <!-- unit 120 (R-376): sleep, HRV and form in three rings with their state in words. Unit 174 (R-537, R-538):
-           under them ONE line «80,9 kg · +4,0 en 14 d · Pulso 59 ppm» (the weight a link to Nutrición › Balance; the
-           card itself takes to Fitness), no hour of the last sync, and the warning of Garmin only while it is not
-           syncing (`garmin_sync.aviso` of /api/hoy, the words of Nutrición › Día) -->
+      <!-- unit 120 (R-376): sleep, HRV and form in three rings with their state in words. Unit 174 (R-538): no hour
+           of the last sync, and the warning of Garmin only while it is not syncing (`garmin_sync.aviso` of /api/hoy,
+           the words of Nutrición › Día). Unit 178 (R-550): the weight and the resting HR in the line of the title,
+           «Cómo llegas · 80,9 kg · 59 ppm» (the weight a link to Nutrición › Balance; the card itself takes to
+           Fitness), nothing under the rings but the button; so the title fits at 360 px, «Ver Fitness ›» is only its «›»
+           (its name, «Ver Fitness», for the screen reader) -->
       <article id="hoy-como-llegas" class="tarjeta tarjeta-hoy llegas-hoy" data-ir="fitness">
-        <div class="cab-hoy"><h2>Cómo llegas</h2><a class="ver-mas" href="#fitness">Ver Fitness ›</a></div>
+        <div class="cab-hoy"><h2 class="titulo-llegas">Cómo llegas<span id="hoy-llegas-datos" class="datos-llegas"><span
+            id="hoy-peso-punto" class="punto-llegas"></span><a id="hoy-peso" class="peso-llegas" href="#balance"
+            hidden></a><span id="hoy-pulso-punto" class="punto-llegas"></span><span id="hoy-pulso"
+            class="pulso-hoy"></span></span></h2><a class="ver-mas ir-fitness" href="#fitness"
+            aria-label="Ver Fitness" title="Ver Fitness">›</a></div>
         <ul class="anillos">
           <li id="hoy-sueno" class="anillo"></li>
           <li id="hoy-hrv" class="anillo"></li>
           <li id="hoy-frescura" class="anillo"></li>
         </ul>
-        <p id="hoy-llegas-linea" class="linea-llegas-hoy"><a id="hoy-peso" class="peso-llegas" href="#balance"
-           hidden></a><span id="hoy-llegas-punto" class="punto-llegas"></span><span id="hoy-pulso"
-           class="pulso-hoy"></span></p>
         <p id="hoy-garmin-aviso" class="aviso" role="status" hidden></p>
         <p id="hoy-garmin-error" class="aviso" role="status" aria-live="polite" hidden></p>
         <button id="hoy-actualizar" type="button" class="principal">↻ Actualizar Garmin</button>
@@ -107,7 +111,8 @@
            a ✓ on what was done (also changed or out of the plan, never said as such), «descanso» on a day without
            anything, today marked. A day with a training done takes to its analysis in Fitness (strength: its
            session); without anything done, to that day in Fitness › Plan. Under the days, this week only: the
-           movement of the day in one line and the totals by sport -->
+           totals by sport, each with its time and its km (gym, its sessions) and its bar against the sport with the
+           most time of the week (unit 178: R-552, R-553; no movement of the day nor «N de M») -->
       <article id="hoy-semana-plan" class="tarjeta semana-plan-hoy">
         <h2 class="cab-semana-viva">
           <button id="hoy-semana-plan-anterior" type="button" class="flecha-semana-viva"
@@ -120,19 +125,9 @@
         <p id="hoy-semana-plan-aviso" class="aviso" role="status" aria-live="polite" hidden></p>
         <ol id="hoy-semana-plan-dias" class="dias-semana-plan"></ol>
         <div id="hoy-semana-pie" class="pie-semana-hoy">
-          <div id="hoy-movimiento" class="movimiento-hoy" hidden></div>
           <div id="hoy-semana-filas" class="semana-hoy"></div>
         </div>
       </article>
-      <!-- unit 167 (R-496, R-498): the next race of the plan in course, folded at the end («Próxima carrera · en 23
-           días»); open, «Maratón de Valencia · en 23 días», taking to Fitness › Plan. Hidden without one -->
-      <details id="hoy-carrera" class="tarjeta carrera-hoy" hidden>
-        <summary><span class="etiqueta-carrera">Próxima carrera</span><span id="hoy-carrera-cuando" class="cuando-carrera"></span></summary>
-        <a id="hoy-carrera-linea" class="linea-carrera" href="#fitness/plan">
-          <span id="hoy-carrera-texto" class="texto-linea-hoy"></span>
-          <span class="chev" aria-hidden="true">›</span>
-        </a>
-      </details>
     </section>
 
     <!-- ================= FITNESS (unit 031: fitness.js paints «Forma» from GET /api/fitness; unit 040: plan.js

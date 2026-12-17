@@ -5,7 +5,8 @@ The phone at 390 × 844, light and dark: the session of strength opened from Hoy
 Dominadas in reps), the suggestion «sent» and the plan with «Lo hecho». The computer at 1440 and 1280, light and dark:
 the filter «Fuerza», its mark «F», the table with labels and mini charts, the tabs that change the big chart, «Cómo
 vas este mes» and «Esta semana»; a run still opens with its strips. Uses the `conftest.py` of unit 010 («today» is
-Wednesday 2026-10-21). Every value is invented.
+Wednesday 2026-10-21). Every value is invented. Unit 174 (R-539, R-542): from Hoy, the session opens from today's line
+in «Esta semana» (there is no «Entreno de hoy» any more).
 """
 from __future__ import annotations
 
@@ -105,10 +106,10 @@ def test_movil_de_hoy_a_apuntar_y_la_progresion(servidor, abrir, capturar, tema)
     _sembrar(servidor)
     p = _abrir_hoy(abrir, servidor, tema=tema)
 
-    # R1 · C-591: the row «Fuerza» of today's training opens its session
-    p.locator("#hoy-entreno-resumen").click()  # unit 167 (R-503): the row «Fuerza» is in the unfolded detail
-    fila = p.locator("#hoy-actividades .fila-fuerza")
-    expect(fila).to_contain_text("Fuerza")
+    # R1 · C-591: the row «Fuerza» of today's training opens its session — unit 174 (R-539, R-542): today's training
+    # is its line in «Esta semana» (the gym session of the plan, done, with its ✓), and it opens the same session
+    fila = p.locator("#hoy-semana-plan .dia-semana-plan.hoy a.sesion-semana-plan")
+    expect(fila).to_have_text("Gym ✓ hecho")
     fila.click()
     expect(p).to_have_url(f"{servidor.url}/#fitness/fuerza/2026-10-21/g-hoy")
     pantalla = p.locator("#fitness-fuerza")

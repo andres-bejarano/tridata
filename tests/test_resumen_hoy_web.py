@@ -170,8 +170,10 @@ def test_el_boton_coge_el_cerrojo_de_la_rutina(entorno):  # R7 · G-48: the rout
 
 def test_la_pagina_tiene_las_tarjetas_y_hoy_js(entorno):  # R1 · R8
     html = entorno.cliente.get("/").text
-    for ident in ("hoy-comida", "hoy-entreno", "hoy-como-llegas", "hoy-actualizar"):
+    # unit 174 (R-539, R-541): «Entreno de hoy» is gone; today is a line of «Esta semana», which holds the totals
+    for ident in ("hoy-comida", "hoy-semana-plan", "hoy-como-llegas", "hoy-actualizar"):
         assert f'id="{ident}"' in html, ident
+    assert 'id="hoy-entreno"' not in html
     assert 'id="hoy-asistente"' not in html  # unit 080
     assert "Muy pronto, aquí: el resumen de tu día." not in html
     assert entorno.cliente.get("/static/hoy.js").status_code == 200

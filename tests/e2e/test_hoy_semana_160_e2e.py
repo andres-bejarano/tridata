@@ -4,9 +4,14 @@ Hoy and the next race and the weight in one line each.
 Plans: R-489, R-492, R-493, R-496..R-498 · C-612, C-617, C-619, C-622, C-624, C-626, C-627. R1, R7, R8, R9, R10, R11
 and R12 of the unit. Uses the `conftest.py` of unit 010 («today» is Wednesday 2026-10-21: the days of C-612 go to the
 week of 19 to 25/10). Invented data only; Garmin is a `MagicMock`.
+
+Unit 174 (REC-89; R-489, R-506, R-373, R-503 changed on 2026-12-17): the week is always open (no folding to undo), it is
+the card that holds the totals by sport (no card «Esta semana» apart), a day without anything says «descanso», the not
+done is no longer struck through (no mark), and the weight shares its line with the pulse («78,4 kg · −0,6 en 14 d»).
 """
 from __future__ import annotations
 
+import re
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -59,9 +64,9 @@ def _filas(p):
 
 
 def _abrir_semana(p) -> None:
-    """Unit 168 (R-489): the week is folded in one line; it is opened before looking at its days."""
-    p.locator("#hoy-semana-plan-linea").click()
-    expect(p.locator("#hoy-semana-plan-linea")).to_have_attribute("aria-expanded", "true")
+    """Unit 168 (R-489) folded the week; unit 174 (R-539): always open — its days are there without a tap."""
+    expect(p.locator("#hoy-semana-plan-linea")).not_to_have_attribute("aria-expanded", re.compile(".*"))
+    expect(_filas(p).first).to_be_visible()
 
 
 # -- R1, R7 · C-612, C-617: the card under «Entreno de hoy», today marked, ✓ and struck through ----------------------
@@ -72,16 +77,16 @@ def test_semana_del_plan_en_hoy(servidor, abrir, capturar, tema):  # R1 (portant
     p = _abrir_hoy(abrir, servidor, tema=tema)
     tarjeta = p.locator("#hoy-semana-plan")
     expect(tarjeta).to_be_visible()
-    expect(tarjeta.locator("h2")).to_contain_text("Semana")  # unit 168: «Semana 19–25 oct · 1 de 7 hechas», folded
+    expect(tarjeta.locator("h2")).to_contain_text("Esta semana")  # unit 174: «Esta semana · 19–25 oct · 1 de 7»
     _abrir_semana(p)
-    # unit 167 (S-147): under «Esta semana» now (it was under «Entreno de hoy»)
-    semana = p.locator("#hoy-semana").bounding_box()
-    assert semana["y"] < tarjeta.bounding_box()["y"]  # under «Esta semana»…
-    assert p.evaluate("document.getElementById('hoy-semana').nextElementSibling.id") == "hoy-semana-plan"  # just
+    # unit 174 (R-541): the totals by sport are inside this card, under the days (no card «Esta semana» apart)
+    expect(p.locator("#hoy-semana")).to_have_count(0)
+    assert tarjeta.locator(".semana-hoy").bounding_box()["y"] > _filas(p).last.bounding_box()["y"]
+    assert p.evaluate("document.getElementById('hoy-comida').nextElementSibling.id") == "hoy-semana-plan"  # after food
     filas = _filas(p)
     expect(filas).to_have_count(7)
     expect(filas.locator(".letra-dia")).to_have_text(list("LMXJVSD"))
-    nombres = [["Easy Run"], ["Easy Bike"], ["Series", "Gym"], ["—"], ["Gym"], ["Long Run"], ["Easy Run"]]
+    nombres = [["Easy Run"], ["Easy Bike"], ["Series", "Gym"], ["descanso"], ["Gym"], ["Long Run"], ["Easy Run"]]
     for i, esperado in enumerate(nombres):
         expect(filas.nth(i).locator(".sesion-semana-plan")).to_have_count(len(esperado))
         for j, n in enumerate(esperado):
@@ -89,12 +94,14 @@ def test_semana_del_plan_en_hoy(servidor, abrir, capturar, tema):  # R1 (portant
     expect(p.locator("#hoy-semana-plan .dia-semana-plan.hoy")).to_have_count(1)  # only today
     expect(filas.nth(2)).to_have_class(__import__("re").compile(r"\bhoy\b"))
     expect(filas.nth(2).locator(".ir-dia")).to_have_attribute("aria-current", "date")  # unit 168: the link of the day
-    # R7: Monday done (✓), Tuesday not done (struck through); today and after without a mark
+    # R7: Monday done (✓); unit 174 (R-540, C-707): Tuesday not done, without a mark and not struck through; today
+    # and after without a mark
     expect(filas.nth(0).locator(".sesion-semana-plan.hecha")).to_contain_text("Easy Run ✓")
-    tachada = filas.nth(1).locator(".sesion-semana-plan.no_hecha s")  # unit 168: the name struck, «no hecha» read
-    expect(tachada).to_have_text("Easy Bike")
-    assert "line-through" in tachada.evaluate("e => getComputedStyle(e).textDecorationLine")
-    expect(p.locator("#hoy-semana-plan .hecha, #hoy-semana-plan .no_hecha")).to_have_count(2)
+    expect(filas.nth(1).locator(".sesion-semana-plan")).to_have_text(["Easy Bike"])
+    expect(p.locator("#hoy-semana-plan s")).to_have_count(0)
+    assert "line-through" not in filas.nth(1).locator(".sesion-semana-plan").evaluate(
+        "e => getComputedStyle(e).textDecorationLine")
+    expect(p.locator("#hoy-semana-plan .marca")).to_have_count(1)
     expect(tarjeta).not_to_contain_text("Rodaje suave")  # the long title stays in Fitness › Plan
     _sin_scroll(p, f"hoy-semana-{tema}")
     tarjeta.scroll_into_view_if_needed()
@@ -106,9 +113,9 @@ def test_sin_plan_la_tarjeta_sale_sin_entrenos(servidor, abrir):  # R2 · C-618,
     servidor.dia_de_prueba()
     p = _abrir_hoy(abrir, servidor)
     expect(p.locator("#hoy-semana-plan")).to_be_visible()  # unit 168: never hidden
-    expect(p.locator("#hoy-semana-plan-linea")).to_have_text("Semana 19–25 oct · sin entrenos")
-    expect(p.locator("#hoy-entreno")).to_be_visible()
-    expect(p.locator("#hoy-semana .fila-deporte")).to_have_count(4)  # «Esta semana» as before
+    expect(p.locator("#hoy-semana-plan-linea")).to_have_text("Esta semana · 19–25 oct · sin entrenos")
+    expect(p.locator("#hoy-entreno")).to_have_count(0)  # unit 174 (R-539): no «Entreno de hoy»
+    expect(p.locator("#hoy-semana-plan .fila-deporte")).to_have_count(4)  # the totals, inside the week (R-541)
 
 
 # -- R8 · C-619: a day takes to Fitness › Plan, that week, that day in sight -------------------------------------------
@@ -150,15 +157,15 @@ def test_carrera_y_peso_en_una_linea(servidor, abrir, ir_a):  # R9, R10, R11 · 
     carrera, peso = p.locator("#hoy-carrera"), p.locator("#hoy-peso")
     carrera.locator("summary").click()  # unit 167 (R-496): the race is folded at the end; its line, once open
     expect(carrera.locator(".texto-linea-hoy")).to_have_text("Maratón de Valencia · en 46 días")
-    expect(peso.locator(".texto-linea-hoy")).to_have_text("78,4 kg · −0,6 en 14 días")
-    for linea in (carrera, peso):
+    expect(peso).to_have_text("78,4 kg · −0,6 en 14 d")  # unit 174 (R-537): «en 14 d», in the line of the pulse
+    for linea, texto in ((carrera, carrera.locator(".texto-linea-hoy")), (peso, p.locator("#hoy-llegas-linea"))):
         expect(linea.locator("svg")).to_have_count(0)  # no chart
         expect(linea.locator(".cifra-hoy")).to_have_count(0)  # no big figure
-        alto = linea.locator(".texto-linea-hoy").evaluate("e => e.getBoundingClientRect().height")
-        renglon = linea.locator(".texto-linea-hoy").evaluate("e => parseFloat(getComputedStyle(e).fontSize) * 1.8")
+        alto = texto.evaluate("e => e.getBoundingClientRect().height")
+        renglon = texto.evaluate("e => parseFloat(getComputedStyle(e).fontSize) * 1.8")
         assert alto < renglon, f"one line ({alto}px)"
     expect(carrera).not_to_contain_text("objetivo")
-    peso.locator(".texto-linea-hoy").click()
+    peso.click()
     expect(p).to_have_url(f"{servidor.url}/#balance")
     expect(p.locator("section#balance")).to_be_visible()
     ir_a(p, "hoy")
@@ -168,8 +175,8 @@ def test_carrera_y_peso_en_una_linea(servidor, abrir, ir_a):  # R9, R10, R11 · 
     expect(p).to_have_url(f"{servidor.url}/#fitness/plan")
     expect(p.locator("#fitness-plan")).to_be_visible()
     ir_a(p, "hoy")
-    expect(p.locator("#hoy-semana .fila-deporte")).to_have_count(4)  # «Esta semana» and the food as before
-    expect(p.locator("#hoy-comida .grande-hoy")).to_contain_text("kcal del objetivo")
+    expect(p.locator("#hoy-semana-plan .fila-deporte")).to_have_count(4)  # the totals by sport, inside the week
+    expect(p.locator("#hoy-comida .grande-hoy")).to_contain_text(re.compile(r"^760 de [\d.]+ kcal$"))  # R-544
 
 
 def test_carrera_de_nombre_largo_sigue_en_una_linea(servidor, abrir):  # R9, R12: a long name is cut, the days not
@@ -190,7 +197,7 @@ def test_peso_sin_comparar_en_una_linea(servidor, abrir):  # R10 · C-625
     servidor.dia_de_prueba()
     servidor.pesos.apuntar(HOY - timedelta(days=2), 78.4, hoy=HOY)
     p = _abrir_hoy(abrir, servidor)
-    expect(p.locator("#hoy-peso .texto-linea-hoy")).to_have_text("78,4 kg · último, 19 oct")
+    expect(p.locator("#hoy-peso")).to_have_text("78,4 kg · último, 19 oct")
     expect(p.locator("#hoy-carrera")).to_be_hidden()  # no plan: no race line
 
 
@@ -203,7 +210,7 @@ def test_ancho_y_contraste(servidor, abrir, capturar, tema):  # R12
     p = _abrir_hoy(abrir, servidor, tema=tema)
     _abrir_semana(p)
     martes = _filas(p).nth(1)
-    expect(martes.locator(".sesion-semana-plan")).to_have_count(3)  # three sessions, the first struck through
+    expect(martes.locator(".sesion-semana-plan")).to_have_count(3)  # three sessions (unit 174: none struck through)
     _sin_scroll(p, f"hoy-semana-tres-{tema}")
     caja = p.locator("#hoy-semana-plan").bounding_box()
     assert caja["x"] >= 0 and caja["x"] + caja["width"] <= 390

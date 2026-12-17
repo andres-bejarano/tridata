@@ -6,6 +6,9 @@ datum that has not arrived says so. Unit 080 (S-27): three cards (Comida, Entren
 Asistente and no box to dictate (R8 of the unit, C-145, went with the box).
 Plans `ver-dia-movil` REC-18: C-138, C-139, C-141..C-145. R1-R9 of the unit. Uses the `conftest.py` of unit 010:
 Claude, Whisper and «Actualizar Garmin» are `MagicMock`s; «today» is Wednesday 2026-10-21. Invented data only.
+Unit 174 (REC-89; R-99, R-503 changed on 2026-12-17): no hour of the sync in «Cómo llegas» and no card «Entreno de
+hoy»: the training of today is its line in «Esta semana» («Carrera 45′ ✓»), the food says «760 de 1.800 kcal» and the
+pulse «Pulso 48 ppm». The button, its failures and the routine running are checked as before.
 """
 from __future__ import annotations
 
@@ -53,6 +56,11 @@ def _marcada(p) -> str:
     return p.locator('nav.pestanas .pestana[aria-current="page"]').inner_text().strip()
 
 
+def _hoy(p):
+    """Unit 174: what was done today, its line in «Esta semana»."""
+    return p.locator("#hoy-semana-plan .dia-semana-plan.hoy .sesion-semana-plan")
+
+
 def _sin_scroll(p) -> None:
     ancho = p.evaluate("document.documentElement.scrollWidth")
     assert ancho <= 390, f"horizontal scroll ({ancho}px)"
@@ -67,43 +75,42 @@ def test_abre_en_hoy_con_sus_tarjetas(servidor, abrir, capturar, oscuro):  # R1,
     p = _abrir_hoy(abrir, servidor, oscuro=oscuro)
     assert _marcada(p) == "Hoy"
     expect(p.locator("section#dia")).to_be_hidden()
-    expect(p.locator("#hoy-comida")).to_contain_text(re.compile(r"760 de [\d.]+ kcal comidas"))  # unit 120: «de» its objective
-    # unit 167 (R-503, C-636): folded, «Carrera · 45′ · 520 kcal»; its name and «45 min» in the detail, unfolded
-    expect(p.locator("#hoy-entreno-resumen .linea-entreno")).to_have_text("Carrera · 45′ · 520 kcal")
-    p.locator("#hoy-entreno-resumen").click()
-    expect(p.locator("#hoy-actividades")).to_contain_text("Carrera suave")
-    expect(p.locator("#hoy-actividades")).to_contain_text("45 min")
-    expect(p.locator("#hoy-actividades")).to_contain_text("520 kcal")
+    expect(p.locator("#hoy-comida .grande-hoy")).to_have_text(re.compile(r"^760 de [\d.]+ kcal$"))  # unit 174 (R-544)
+    # unit 174 (R-539, R-540): no «Entreno de hoy»; the run is today's line in «Esta semana», with its ✓
+    expect(p.locator("#hoy-entreno")).to_have_count(0)
+    expect(_hoy(p)).to_have_text(["Carrera 45′ ✓ hecho"])
     llegas = p.locator("#hoy-como-llegas")
     # unit 120 (R-376): the three rings (sleep, HRV as «VFC», form) with the mean of the 7 nights, and the resting HR
     expect(llegas).to_contain_text("Sueño · 7 h 12")
-    expect(llegas).to_contain_text("reposo 48")
+    expect(llegas).to_contain_text("Pulso 48 ppm")  # unit 174 (R-537): in one line with the weight
     expect(llegas).to_contain_text("VFC 60 ms")
     expect(llegas).to_contain_text("media 61")
     expect(llegas).to_contain_text("Forma")
-    expect(p.locator("#hoy-garmin-hora")).to_have_text("Garmin: sincronizado a las 9:05")
+    expect(p.locator("#hoy-garmin-hora")).to_have_count(0)  # unit 174 (R-537): no hour of the sync
+    expect(llegas).not_to_contain_text("sincronizado")
     expect(p.locator("#hoy-actualizar")).to_have_text("↻ Actualizar Garmin")
     expect(p.locator("#hoy-asistente")).to_have_count(0)  # unit 080 (S-27): three cards
-    # unit 167 (R-98, C-139): «Entreno de hoy» unfolds instead of navigating, so two `.tarjeta-hoy` navigate
+    # unit 174: «Cómo llegas» and Comida are the `.tarjeta-hoy` (one navigates, the other opens its detail)
     expect(p.locator("section#hoy .tarjeta-hoy")).to_have_count(2)
     expect(p.locator("#entrada")).to_have_count(0)  # unit 080 (S-6): no box nor microphone
     expect(p.locator("#grabar")).to_have_count(0)
-    for t in p.locator("section#hoy .tarjeta-hoy, #hoy-entreno").all():
+    for t in p.locator("section#hoy .tarjeta-hoy, #hoy-semana-plan .dia-semana-plan").all():
         assert t.bounding_box()["height"] >= 44
     _sin_scroll(p)
     capturar(p, f"hoy-con-datos-{'oscuro' if oscuro else 'claro'}", completa=True)
 
-    # R1: the same figure as Nutrición › Día for the marked level (unit 120: said «a N kcal del objetivo»)
-    queda_hoy = p.locator("#hoy-comida .cifra").inner_text()
-    p.locator("#hoy-comida .grande-hoy").click()  # unit 120: its macros, inside, open their weeks instead
+    # R1: the same figures as Nutrición › Día (unit 174, R-544: what was eaten, «760», as the total of Día)
+    comido_hoy = p.locator("#hoy-comida .cifra").inner_text()
+    assert comido_hoy == "760"
+    p.locator("#hoy-comida .ver-mas").click()  # unit 174: tapping the food opens its detail; its link goes to Día
     expect(p.locator("section#dia")).to_be_visible()
-    expect(p.locator("#queda-cifra")).to_have_text(queda_hoy.split()[0])
+    expect(p.locator("#total")).to_contain_text(comido_hoy)
 
 
 def test_hoy_sin_entreno_y_sin_hrv(servidor, abrir, capturar):  # R1, R6 · C-143, G-47
     _garmin_de_prueba(servidor, hrv_de_anoche=False, carrera=False)
     p = _abrir_hoy(abrir, servidor)
-    expect(p.locator("#hoy-entreno")).to_contain_text("Hoy aún no has entrenado")
+    expect(_hoy(p)).to_have_text(["descanso"])  # unit 174 (R-540): nothing today, «descanso»
     expect(p.locator("#hoy-hrv")).to_contain_text("aún no ha llegado")
     assert "HRV 0" not in p.locator("#hoy-como-llegas").inner_text()
     capturar(p, "hoy-sin-hrv-claro", completa=True)
@@ -117,10 +124,14 @@ def test_hoy_sin_entreno_y_sin_hrv(servidor, abrir, capturar):  # R1, R6 · C-14
 def test_cada_tarjeta_lleva_a_su_sitio(servidor, abrir):  # R2 · C-139
     _garmin_de_prueba(servidor)
     p = _abrir_hoy(abrir, servidor)
-    for tarjeta, sitio, pestana in (("hoy-comida", "dia", "Nutrición"), ("hoy-entreno", "fitness", "Fitness"),
-                                    ("hoy-como-llegas", "fitness", "Fitness")):
-        p.locator(f"#{tarjeta} .ver-mas").click()
+    # unit 174 (R-542): the training of today takes to its analysis in Fitness from its line in «Esta semana»
+    for enlace, sitio, pestana in (("#hoy-comida .ver-mas", "dia", "Nutrición"),
+                                   ("#hoy-semana-plan .dia-semana-plan.hoy .sesion-semana-plan",
+                                    "fitness/semanas/2026-10-19/e2e-carrera", "Fitness"),
+                                   ("#hoy-como-llegas .ver-mas", "fitness", "Fitness")):
+        p.locator(enlace).click()
         expect(p).to_have_url(f"{servidor.url}/#{sitio}")
+        sitio = sitio.split("/")[0]
         expect(p.locator(f"section#{sitio}")).to_be_visible()
         assert _marcada(p) == pestana
         p.locator("nav.pestanas .pestana", has_text="Hoy").click()
@@ -151,8 +162,8 @@ def test_actualizar_garmin_desde_hoy(servidor, abrir, capturar, oscuro):  # R4 �
         capturar(p, f"hoy-boton-en-marcha-{'oscuro' if oscuro else 'claro'}", completa=True)
     finally:
         soltar.set()
-    expect(p.locator("#hoy-entreno")).to_contain_text("Bici por la tarde")
-    expect(p.locator("#hoy-garmin-hora")).to_have_text("Garmin: sincronizado a las 18:42")
+    expect(_hoy(p)).to_have_text(["Bici 1h ✓ hecho", "Carrera 45′ ✓ hecho"])  # unit 174: the ride, in today's line
+    expect(p.locator("#hoy-garmin-hora")).to_have_count(0)  # unit 174 (R-537): no hour, also after updating
     expect(p.locator("#hoy-actualizar")).to_have_text("↻ Actualizar Garmin")
     servidor.actualizar_garmin.assert_called_once_with(HOY)
 
@@ -165,8 +176,8 @@ def test_actualizar_que_falla(servidor, abrir):  # R5 · C-142
     p = _abrir_hoy(abrir, servidor)
     p.locator("#hoy-actualizar").click()
     expect(p.locator("#hoy-garmin-error")).to_contain_text(MOTIVOS["sesion"])
-    expect(p.locator("#hoy-garmin-hora")).to_have_text("Garmin: sincronizado a las 9:05")
-    expect(p.locator("#hoy-entreno")).to_contain_text("Carrera suave")
+    expect(p.locator("#hoy-garmin-error")).to_be_visible()
+    expect(_hoy(p)).to_have_text(["Carrera 45′ ✓ hecho"])  # the data stay as they were
 
 
 # -- R7 · C-144: the routine is syncing ------------------------------------------------------------------------
@@ -178,7 +189,7 @@ def test_con_la_rutina_en_marcha(servidor, abrir):  # R7 · C-144
         p.locator("#hoy-actualizar").click()
         expect(p.locator("#hoy-garmin-error")).to_have_text(EN_MARCHA)
     servidor.actualizar_garmin.assert_not_called()
-    expect(p.locator("#hoy-garmin-hora")).to_have_text("Garmin: sincronizado a las 9:05")
+    expect(_hoy(p)).to_have_text(["Carrera 45′ ✓ hecho"])  # unit 174: no hour; the data stay as they were
 
 
 # -- R1: the addresses that open Hoy (decision of 2026-10-24) and reloading in Hoy ----------------------------

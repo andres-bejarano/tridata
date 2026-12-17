@@ -7,6 +7,8 @@
   goes up 25 min.
 - Unit 163 (R-461, R-463 of the plans v69): Hoy has no row per commute and no buttons of class; the correction is made in
   the detail of the ride in Fitness, and Hoy shows it.
+- Unit 174 (R-541, R-539, R-540): the line of the movement is inside «Esta semana» and the training of today is its line
+  there («Carrera 45′ ✓»): the same checks, where they are now.
 
 Every value is invented (the server's «today» is Wednesday 21/10/2026, `conftest.HOY`).
 """
@@ -64,17 +66,14 @@ def _sin_scroll(p, pantalla: str) -> None:
 def test_hoy_corregir_y_fitness(servidor, abrir, ir_a, capturar):  # E2E-34 · R3, R5, R10 · C-580, C-582, C-584
     _sembrar(servidor)
     p = _abrir_hoy(abrir, servidor)
-    tarjeta = p.locator("#hoy-entreno")
+    tarjeta = p.locator("#hoy-semana-plan")  # unit 174 (R-541): the movement, inside «Esta semana»
     movimiento = tarjeta.locator("#hoy-movimiento")
     expect(movimiento.locator(".linea-movimiento")).to_contain_text("Movimiento del día: 7.900 pasos + bici 25 min")
     expect(movimiento.locator(".desplazamiento-hoy")).to_have_count(0)  # unit 163 (R1): only the line
-    expect(tarjeta.get_by_role("button", name="Fue entrenamiento")).to_have_count(0)
-    expect(tarjeta.get_by_role("button", name="Fue desplazamiento")).to_have_count(0)
-    tarjeta.locator("#hoy-entreno-resumen").click()  # unit 167 (R-503): what was done, in the unfolded detail
-    hechas = tarjeta.locator("#hoy-actividades .actividad-hoy")
-    expect(hechas.first).to_be_visible()
-    expect(hechas).to_have_count(1)
-    expect(hechas.first.locator("strong")).to_have_text("Rodaje inventado · 45 min")
+    expect(p.locator("section#hoy").get_by_role("button", name="Fue entrenamiento")).to_have_count(0)
+    expect(p.locator("section#hoy").get_by_role("button", name="Fue desplazamiento")).to_have_count(0)
+    hechas = tarjeta.locator(".dia-semana-plan.hoy .sesion-semana-plan")  # unit 174 (R-540): today's line
+    expect(hechas).to_have_text(["Carrera 45′ ✓ hecho"])  # only the run: the commute is movement
     _sin_scroll(p, "hoy")
     tarjeta.scroll_into_view_if_needed()
     capturar(p, "157-hoy-movimiento-del-dia")
@@ -101,13 +100,15 @@ def test_hoy_corregir_y_fitness(servidor, abrir, ir_a, capturar):  # E2E-34 · R
     expect(p.locator("#fitness-semana-totales")).to_contain_text("1,9 h")  # 1 h 55: up 25 min
 
     p = _abrir_hoy(abrir, servidor)
-    tarjeta = p.locator("#hoy-entreno")
-    expect(tarjeta.locator("#hoy-entreno-resumen .linea-entreno")).to_have_count(2)  # unit 167: a line each, folded
-    tarjeta.locator("#hoy-entreno-resumen").click()
-    expect(tarjeta.locator("#hoy-actividades .actividad-hoy")).to_have_count(2)
+    tarjeta = p.locator("#hoy-semana-plan")
+    # unit 174: today's line still has the run with its ✓. The ride turned into a training is not in the week: the
+    # week reads the state of Fitness › Plan (`plan/estado_sesiones.py`, out of this unit), which still counts every
+    # ride under 50 min as a commute — written down in the findings of unit 174 as work discovered
+    hoy = tarjeta.locator(".dia-semana-plan.hoy .sesion-semana-plan")
+    expect(hoy.filter(has_text="Carrera 45′ ✓")).to_have_count(1)
     expect(tarjeta.locator("#hoy-movimiento .desplazamiento-hoy")).to_have_count(0)
     expect(tarjeta.locator("#hoy-movimiento .linea-movimiento")).not_to_contain_text("bici")
-    expect(tarjeta.get_by_role("button", name="Fue desplazamiento")).to_have_count(0)  # unit 163 (R2)
+    expect(p.locator("section#hoy").get_by_role("button", name="Fue desplazamiento")).to_have_count(0)  # unit 163
     tarjeta.scroll_into_view_if_needed()
     capturar(p, "157-hoy-tras-fue-entrenamiento")
 

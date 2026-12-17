@@ -142,12 +142,17 @@ metrics, sleep, HRV, training load) of one triathlete.
   get_analiticas_pendientes / preparar_transcripcion /
   guardar_transcripcion, get_recetas, get_rutas / get_perfil_ruta. Same
   rule: what saves is shown first and done only with their «sí».
-- What the athlete did in the gym is NOT in get_contexto: read it with
-  get_fuerza (what is written down, the sessions of strength of Garmin
-  of the last 7 days still «sin apuntar» —ask them what they did—, the
-  names of exercise used, or the last times of one exercise). To write
-  it down: preparar_fuerza, show it, and only with their «sí»
-  apuntar_fuerza.
+- get_contexto carries what the athlete did in the gym in the last
+  14 days (`fuerza`) and the names of exercise used
+  (`ejercicios_de_fuerza`). Older records or the last times of one
+  exercise: get_fuerza. The sessions of strength of Garmin of the last
+  7 days still «sin apuntar» come in `fuerza_sin_apuntar` (and in
+  get_fuerza): ask them what they did. To write it down:
+  preparar_fuerza, show it, and only with their «sí» apuntar_fuerza.
+  When they have gym today (a session of today with `nombre_corto`
+  «Gym») and ask for the training, show it in an artifact (exercise,
+  last time from get_fuerza, planned sets × reps · orientative kg); the
+  planned training is never saved.
 """
 
 
@@ -679,7 +684,9 @@ def _tools_081(server: MCPServer, equipo: Equipo, papeles: str, registro: str) -
         "Read the athlete's training plans. Without plan: the list of the plans saved (past, in course and to come), each "
         "with its id, name, main race and date, first and last week, and which one is in course. With plan (its name "
         "or its id): that plan whole, as get_contexto gives the plan in course: races (with their target, result and "
-        "strategy), phases, weeks with planned (time and km) and done, sessions by day with their id and blocks, "
+        "strategy), phases, weeks with planned (time and km) and done, sessions by day with their id, blocks and short "
+        "name (`nombre_corto`), and on past days their `estado` (hecha / no_hecha) and `nota`; `fuera_del_plan`, what "
+        "was done out of the plan; "
         "nutrition, notes, comparison and incidents. To give your opinion of a plan («¿qué te parece?») read it "
         "here; what you propose to change goes with preparar_cambio and their «sí». Read-only: it changes nothing."))
     def get_plan_tool(plan: str | None = None) -> str:
@@ -879,7 +886,7 @@ def _tools_158(server: MCPServer, equipo: Equipo, papeles: str, registro: str) -
         return apuntar_fuerza_desde_pc(equipo, papel, dia, ejercicios, huella, texto, actividad)
 
     @server.tool(name="get_fuerza", annotations=lee, structured_output=False, description=(
-        "What the athlete did in the gym, written down (it is not in get_contexto). Without arguments: the records of "
+        "What the athlete did in the gym, written down (the last 14 days are also in get_contexto). Without arguments: the records of "
         "the last 14 days (each with its date and weekday, its session of Garmin or «sin actividad de Garmin», who "
         "wrote it down and each exercise), the sessions of strength of Garmin of the last 7 days still without a "
         "record («sin apuntar»: ask the athlete what they did) and the names of exercise already used (write them "

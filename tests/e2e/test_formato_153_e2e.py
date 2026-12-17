@@ -124,4 +124,5 @@ def test_r3_navegador_en_ingles_sigue_en_castellano(servidor, navegador):  # R3
     assert ingles["dia"]["fecha"] == "miércoles 21 de octubre"
     assert ingles["dia"]["queda"] == "A 1.040 kcal del objetivo"
     assert ingles["hoy"]["fecha"] == "miércoles 21 de octubre"
-    assert "1.040" in ingles["hoy"]["comida"]
+    # unit 174 (R-544): Hoy says what was eaten of the objective; «1.800» still shows the Spanish thousands separator
+    assert ingles["hoy"]["comida"] == "760 de 1.800 kcal"

@@ -127,9 +127,7 @@ def test_tipo_de_sesion_y_su_previsto(servidor, abrir, ir_a, capturar):  # R1, R
     # Hoy: Thursday «Gym», Sunday «Rest» (Hoy reads its week when the app opens: opened again, as on the phone)
     p.goto(servidor.url + "/#hoy")
     p.reload()
-    expect(p.locator("#hoy-semana-plan-linea")).to_contain_text("hechas")  # its week painted, folded
-    p.locator("#hoy-semana-plan-linea").click()
-    expect(p.locator("#hoy-semana-plan-linea")).to_have_attribute("aria-expanded", "true")
+    expect(p.locator("#hoy-semana-plan-linea")).to_contain_text("Esta semana")  # unit 174: its week, always open
     semana = p.locator("#hoy-semana-plan .dia-semana-plan")
     expect(semana.nth(3).locator(".sesion-semana-plan")).to_have_text(["Gym"])
     expect(semana.nth(6).locator(".sesion-semana-plan")).to_have_text(["Rest"])

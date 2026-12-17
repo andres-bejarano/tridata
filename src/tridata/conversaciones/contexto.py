@@ -79,6 +79,11 @@ Unit 165 (R-475, R-482, R-494, R-501): the data carry `fuerza`, `fuerza_sin_apun
 `fuera_del_plan` (G-91, from `plan.estado_sesiones.dias`, as Fitness › Plan; since unit 170, R-520, of the days
 before today and of today too); the instructions say how to show the
 gym training of the day in an artifact (`ENTRENO_DEL_GIMNASIO`).
+
+Unit 179 (REC-92, R-558, C-727): `notas_del_equipo`, the notes one of the four of the PC (Watt, Joule, Hooke, Pascal:
+`NOMBRES_EQUIPO`) left for the others with the athlete's «sí» (`desde_pc.nota_desde_pc`: a message of «Desde el PC»
+marked `NOTA`), of today and the 13 days before, newest first, each with who, when and its text; always there (none,
+the empty list), read without creating anything.
 """
 from __future__ import annotations
 
@@ -88,6 +93,7 @@ import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
+from pathlib import Path
 from statistics import mean
 from typing import Any
 
@@ -121,6 +127,11 @@ from . import contexto_fuerza
 DIAS_DIA_A_DIA = 56  # the last 8 weeks day by day; the earlier ones by week (S-39)
 DIAS_EVENTOS = 14  # unit 132 (R-409): the own events of today and the 14 days ahead
 DIAS_CON_ALIMENTOS = 14  # unit 100 (R-280): today and the 13 before carry each food; the earlier ones, by dates
+DIAS_NOTAS = 14  # unit 179 (R-558): the notes of the team of today and the 13 days before
+TITULO_PC = "Desde el PC"  # the conversation the team of the PC writes in (`desde_pc.TITULO`)
+NOTA = {"tipo": "nota"}  # unit 179: the mark of a note of the team, in the `tarjetas` of its message (it has no card)
+# unit 179 (R-555): the four of the PC, a physicist each; the only place their names live
+NOMBRES_EQUIPO = {"entrenador": "Watt", "nutricionista": "Joule", "fisio": "Hooke", "psicologo": "Pascal"}
 VE_SIEMPRE = ("comidas", "peso", "entrenos", "sueño", "pulso", "HRV")
 _DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 # unit 054 (R7): what «TriData» of Google Calendar carries, so the team does not promise what does not happen
@@ -221,6 +232,10 @@ desplazamientos en bici (una salida en bici al aire libre de menos de cincuenta 
 no está en sus entrenos ni en su carga); cada bici lleva su "clase" (entreno o desplazamiento) y "decidido_por" \
 (regla, plan, andres o siempre); si Andrés dice que una fue entrenamiento o desplazamiento, prepáralo con \
 preparar_cambio y la acción bici_clase y, con su «sí», hazlo con hacer_cambio; \
+"notas_del_equipo", las notas que se han dejado unos a otros los del equipo del PC (Watt, el entrenador; Joule, el \
+nutricionista; Hooke, el fisio; Pascal, el psicólogo) de hoy y los trece días anteriores, de la más nueva a la más \
+vieja, cada una con quién la dejó, cuándo y su texto: tenlas en cuenta en lo tuyo; para dejar una, enséñasela a \
+Andrés y, solo con su «sí», guárdala con dejar_nota; \
 "google_calendar", si su Google Calendar está conectado y qué lleva su calendario «TriData». Tú no puedes poner ni \
 quitar nada allí: lo pone la app sola. Si te pregunta si algo está en el calendario, contesta con lo que dice \
 "google_calendar" y nunca que «debería aparecer»; si algo falta, puede tocar «Sincronizar ahora» en Ajustes › \
@@ -431,6 +446,35 @@ def _eventos(db_path: Any, hoy: date) -> list[dict[str, Any]]:
     return [_limpio({"id": e["id"], "fecha": e["fecha"], "dia": _dia(e["fecha"]), "titulo": e["titulo"],
                      "inicio": e["inicio"], "fin": e["fin"], "nota": e["nota"] or None, "carrera": e["carrera"]})
             for e in eventos_propios.leer(db_path, hoy, hoy + timedelta(days=DIAS_EVENTOS))]
+
+
+def es_nota(tarjetas: Any) -> bool:
+    """Unit 179: whether a message of «Desde el PC» is a note of the team (and not a change made)."""
+    return isinstance(tarjetas, list) and NOTA in tarjetas
+
+
+def _notas_del_equipo(db_path: Any, hoy: date) -> list[dict[str, Any]]:
+    """Unit 179 (R-558, C-727): the notes of the team of today and the `DIAS_NOTAS` - 1 days before, newest first,
+    read only (a base without conversations has none and gets nothing created)."""
+    desde = (hoy - timedelta(days=DIAS_NOTAS - 1)).isoformat()
+    hasta = (hoy + timedelta(days=1)).isoformat()
+    try:
+        conn = sqlite3.connect(f"{Path(db_path).resolve().as_uri()}?mode=ro", uri=True)
+    except sqlite3.OperationalError:
+        return []
+    try:
+        filas = conn.execute(
+            "SELECT m.id, m.texto, m.hora, m.papel, m.tarjetas FROM mensaje m JOIN conversacion c "
+            "ON c.id = m.conversacion_id WHERE c.titulo = ? AND m.quien = 'asistente' AND m.hora >= ? AND m.hora < ?",
+            (TITULO_PC, desde, hasta)).fetchall()
+    except sqlite3.OperationalError:  # no table of conversations yet
+        return []
+    finally:
+        conn.close()
+    notas = [f for f in filas if es_nota(json.loads(f[4] or "[]"))]
+    notas.sort(key=lambda f: (f[2], f[0]), reverse=True)
+    return [{"quien": NOMBRES_EQUIPO.get(papel or "", papel), "papel": papel, "hora": hora, "dia": _dia(hora[:10]),
+             "texto": texto} for _, texto, hora, papel, _ in notas]
 
 
 def _entreno(store: DataStore, a: dict[str, Any]) -> dict[str, Any]:
@@ -799,6 +843,7 @@ def montar(*, registro: RegistroComidas, pesos: RegistroPeso, ajustes: Ajustes, 
         "dias": dias,
         "semanas": resumen_semanas,
         "planeado_despues_de_hoy": planeado,
+        "notas_del_equipo": _notas_del_equipo(registro.db_path, hoy),  # unit 179 (R-558)
         "google_calendar": {"conectado": calendario_conectado,
                             "lleva": CALENDARIO_CONECTADO if calendario_conectado else CALENDARIO_SIN_CONECTAR},
     }
@@ -855,5 +900,5 @@ def montar(*, registro: RegistroComidas, pesos: RegistroPeso, ajustes: Ajustes, 
         plan=plan["nombre"] if plan else None, incidencias=len(incidencias))
 
 
-__all__ = ["DIAS_CON_ALIMENTOS", "DIAS_DIA_A_DIA", "INSTRUCCIONES", "Contexto", "detalle_dias", "montar",
-           "plan_en_curso"]
+__all__ = ["DIAS_CON_ALIMENTOS", "DIAS_DIA_A_DIA", "DIAS_NOTAS", "INSTRUCCIONES", "NOMBRES_EQUIPO", "NOTA", "TITULO_PC",
+           "Contexto", "detalle_dias", "es_nota", "montar", "plan_en_curso"]

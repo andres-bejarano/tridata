@@ -626,12 +626,15 @@ async function cargarCalendario() {
 // -- unit 080 (R-224 · C-278, C-279): «Lo que ha hecho el coach», only to look at ----------------------------------
 
 const cuando = formatoFecha({ weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-const PAPEL = { entrenador: "Entrenador", nutricionista: "Nutricionista", fisio: "Fisio", asistente: "Asistente" };
+const PAPEL = { entrenador: "Entrenador", nutricionista: "Nutricionista", fisio: "Fisio", psicologo: "Psicólogo",
+  asistente: "Asistente" };
 
+// unit 179 (R-563, R-564 · C-732): each row signed by its name (Watt, Joule, Hooke, Pascal: `quien`, from the server),
+// «nota» when it is a note of the team, then the role and when; a row of before the four keeps only its role
 function filaCoach(c) {
-  const quien = PAPEL[c.papel] ?? "Coach";
-  return el("div", { className: "ajuste estado cambio-coach" },
-    el("span", { className: "que" }, c.texto, el("span", { textContent: `${quien} · ${cuando.format(new Date(c.hora))}` })));
+  const firma = [c.quien, c.nota ? "nota" : null, PAPEL[c.papel] ?? "Coach", cuando.format(new Date(c.hora))];
+  return el("div", { className: `ajuste estado cambio-coach${c.nota ? " nota-equipo" : ""}` },
+    el("span", { className: "que" }, c.texto, el("span", { className: "firma", textContent: firma.filter(Boolean).join(" · ") })));
 }
 
 async function cargarCoach() {

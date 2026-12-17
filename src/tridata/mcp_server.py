@@ -120,6 +120,12 @@ metrics, sleep, HRV, training load) of one triathlete.
   preparar_cambio returns (or the estimated meal, or the weight) and wait
   for their «sí» before hacer_cambio, apuntar_comida or apuntar_peso; say it
   is done only when the tool says «Hecho».
+- The team of the PC is four (Watt the entrenador, Joule the
+  nutricionista, Hooke the fisio, Pascal the psicologo) sharing this app
+  as memory: the notes they left each other in the last 14 days come in
+  `notas_del_equipo` of get_contexto. To leave one: show it to the
+  athlete and only with their «sí» call dejar_nota. Pascal only leaves
+  notes; it changes nothing in the app.
 - Before judging a training or a race, open its laps with get_activity
   (its id is in get_contexto or list_activities): the average hides a
   progressive run or a split that went wrong. Before talking about a race
@@ -435,7 +441,8 @@ def build_server(store: DataStore, limites_fc: Callable[[], LimitesDelDia | None
 
 def _tools_del_equipo(server: MCPServer, equipo: Equipo) -> None:
     """Unit 065 (R-186) and 066 (R-190 to R-197): the tools of the team on the PC."""
-    from .conversaciones.desde_pc import (PAPELES_PC, TITULO, apuntar_comida_desde_pc, apuntar_peso_desde_pc,
+    from .conversaciones.desde_pc import (LARGO_NOTA, PAPELES_NOTA, PAPELES_PC, TITULO, apuntar_comida_desde_pc,
+                                          apuntar_peso_desde_pc, nota_desde_pc,
                                           apuntar_toma_desde_pc, guardar_producto_desde_pc, hacer_desde_pc,
                                           leche_cafes_desde_pc, preparar_desde_pc, texto_contexto)
     from .nutricion.suplementacion import FORMAS, HORAS_TIPICAS
@@ -460,7 +467,8 @@ def _tools_del_equipo(server: MCPServer, equipo: Equipo) -> None:
         judging a training or a race, open its laps with get_activity, and before talking about a race look at its
         `anteriores` (and their laps) and the `comparativa`. Unit 115: only the plan in course is here; any other
         plan, with get_plan. Unit 132: `eventos`, the athlete's own events of today to 14 days ahead (the trip to a race),
-        with their id, hours, note and race. Read-only."""
+        with their id, hours, note and race. Unit 179: `notas_del_equipo`, the notes the four of the team left each
+        other (last 14 days, newest first: who, when, text). Read-only."""
         return texto_contexto(equipo)
 
     papeles = f"papel: who you are, one of {', '.join(PAPELES_PC)}."
@@ -616,6 +624,23 @@ def _tools_del_equipo(server: MCPServer, equipo: Equipo) -> None:
                  structured_output=False)
     def apuntar_peso_tool(papel: str, kg: float, dia: str, nota: str | None = None) -> str:
         return apuntar_peso_desde_pc(equipo, papel, kg, dia, nota)
+
+    nota_desc = (
+        "Leave a note for the rest of the team of the PC (unit 179): what you want the others to know (a pain to keep "
+        "in mind, a change of how they eat, how they are taking the training). FIRST show the athlete the exact text "
+        "and ask; only with their «sí» call this. Never put their literal words about something private: say what the "
+        "team needs to know. The four read it in get_contexto (`notas_del_equipo`, the last 14 days) and the athlete "
+        f"sees it in Ajustes.\npapel: who you are, one of {', '.join(PAPELES_NOTA)} (psicologo only leaves notes). "
+        f"texto: the note, short (at most {LARGO_NOTA} characters).\n"
+        "Say it is kept only if the answer starts with «Hecho»; otherwise tell the athlete what it says: nothing was "
+        "kept.")
+
+    @server.tool(name="dejar_nota", description=nota_desc,
+                 annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False,
+                                             open_world_hint=False),
+                 structured_output=False)
+    def dejar_nota_tool(papel: str, texto: str) -> str:
+        return nota_desde_pc(equipo, papel, texto)
 
     _tools_081(server, equipo, papeles, registro)
     _tools_158(server, equipo, papeles, registro)

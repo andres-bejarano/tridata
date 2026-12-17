@@ -7,7 +7,9 @@ from here, so the two screens cannot disagree.
   icon of its title, as Google Calendar reads it (`calendario.sincronizar._icono`). «Descanso» in its title, or the
   type `descanso` saved (unit 171, G-98): a rest day, without a state (`descanso`).
 - The sport of an activity: running, bike, swimming or strength (`calendario.sincronizar._deporte`); a ride of less
-  than 50 minutes is a commute (`_desplazamiento`): it neither makes a session done nor goes out of the plan.
+  than 50 minutes is a commute (`_desplazamiento`): it neither makes a session done nor goes out of the plan. Bug 177
+  (R-463, G-88): what Andrés said for that activity («Fue entrenamiento» / «Fue desplazamiento») wins over the rule.
+  A bike in the plan that day does not make a commute training here (G-91, C-600).
 - A day that is over: `no_hecha` if the athlete marked it (R-479), else `hecha` if that day has an activity of its sport
   and `no_hecha` if not. Today: `hecha` with an activity of its sport, else `hoy`. After today: `pendiente`.
 - «Fuera del plan»: each activity of a day up to today without any session of its sport that day.
@@ -68,9 +70,14 @@ def dias(planes: Any, plan_id: int | None, store: Any, desde: date, hasta: date,
     entrenos: dict[str, list[tuple[str, dict[str, Any]]]] = {}
     fin = min(hasta, hoy)
     if store is not None and desde <= fin:
+        from ..movimiento import DESPLAZAMIENTO, decisiones  # bug 177: Andrés' word (R-463) before the rule
+
+        dichas = decisiones(getattr(store, "db_path", None))
         for a in store.activities_between(desde, fin):
             del_entreno = _deporte(a)
-            if del_entreno is None or _desplazamiento(a):
+            dicha = dichas.get(str(a.get("activity_id")))
+            commute = dicha["clase"] == DESPLAZAMIENTO if dicha is not None else _desplazamiento(a)
+            if del_entreno is None or commute:
                 continue
             entrenos.setdefault(str(a["activity_date"]), []).append((del_entreno[1], a))
     for lista in entrenos.values():  # unit 168: by hour, so the activity of a session is the first of its sport

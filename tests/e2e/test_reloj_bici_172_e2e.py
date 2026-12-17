@@ -78,6 +78,7 @@ def _dia(p, titulo: str):
     indice = next(i for i, (f, t, _) in enumerate(_SESIONES) if t == titulo)
     dia = semana.locator(".dia-plan").nth(date.fromisoformat(_SESIONES[indice][0]).weekday())
     expect(dia).to_contain_text(titulo)
+    dia.locator(".linea-dia").click()  # unit 175 (R-548): its buttons, in the day unfolded
     return dia
 
 

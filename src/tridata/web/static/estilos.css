@@ -1575,6 +1575,25 @@ button.ver-semanas-plan { min-height: 44px; border-radius: 12px; color: var(--ac
 .dia-plan .sesion-plan { gap: 6px; padding: 0 0 0 10px; border-left: 3px solid var(--borde); }
 .cab-sesion { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .dia-plan .nota-dia { font-size: .85rem; }
+/* unit 175 (REC-90, R-546..R-549): each day ONE line that unfolds; the ✓ glued to its text (R8); today marked */
+.dias-plan { gap: 6px; }
+.dias-plan > li.dia-plan { display: block; padding: 0; border-radius: 14px; overflow: hidden; }
+.dias-plan > li.dia-plan.hoy { border-color: var(--borde); }
+.dias-plan > li.dia-plan.es-hoy { border-color: var(--acento); box-shadow: inset 4px 0 0 var(--acento), var(--sombra); }
+.linea-dia { display: flex; align-items: baseline; gap: 0; width: 100%; min-height: 48px; margin: 0; padding: 12px 14px; border: 0; border-radius: 0; background: transparent; color: var(--texto); font: inherit; font-size: .95rem; font-weight: 500; text-align: left; cursor: pointer; }
+.linea-dia .fecha-linea { flex: none; font-weight: 700; white-space: nowrap; }
+.es-hoy .linea-dia .fecha-linea { color: var(--acento); }
+.linea-dia > .sep-dia { flex: none; white-space: pre; color: var(--suave); }
+.linea-dia .texto-linea { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.linea-dia .texto-linea .sep-dia { color: var(--suave); }
+.linea-dia .marca-hecha { color: var(--bien); font-weight: 700; }
+.linea-dia::after { content: "›"; flex: none; margin-left: 8px; color: var(--suave); transition: transform .15s; }
+.linea-dia[aria-expanded="true"]::after { transform: rotate(90deg); }
+.dia-plan > .cuerpo-dia { gap: 8px; padding: 0 14px 12px; }
+.dia-plan .acciones-dia { display: flex; justify-content: flex-end; }
+.dia-plan .debajo-dia { grid-column: auto; }
+#plan-vista > .chip-incidencias { display: inline-flex; align-items: center; margin: 0 0 10px; }
+.dia-plan .analizar-entreno { display: inline-flex; align-items: center; min-height: 44px; color: var(--acento); font-size: .9rem; font-weight: 650; text-decoration: none; }
 
 /* -- 131 · Recetas, el menú de un alimento y Entreno de hoy (recetas.js, app.js, hoy.js; REC-66, REC-67) ----------
    Every class of this unit ends in -131 (or is a state of one): none of them existed before. */

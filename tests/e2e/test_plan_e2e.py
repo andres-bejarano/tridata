@@ -53,8 +53,16 @@ def _menu_del_plan(p, item: str) -> None:
     p.locator(f"#plan-menu {item}").click()
 
 
+def _desplegar(dia) -> None:
+    """Unit 175 (R-548): a day is one line; its buttons, blocks and laps are in the day unfolded."""
+    linea = dia.locator(".linea-dia")
+    if linea.get_attribute("aria-expanded") != "true":
+        linea.click()
+
+
 def _en_su_menu(dia, item: str) -> None:
-    """Unit 130 (R-405): the actions of a day and its session live in its «⋯»."""
+    """Unit 130 (R-405): the actions of a day and its session live in its «⋯» (unit 175: in the day unfolded)."""
+    _desplegar(dia)
     dia.locator(".caja-menu > .mas").first.click()
     dia.locator(f".menu-acciones {item}").click()
 
@@ -114,14 +122,16 @@ def test_recorrido_del_plan(servidor, abrir, ir_a, capturar, oscuro):  # E2E-6 �
     dias = semana.locator(".dia-plan")
     expect(dias).to_have_count(7)
     expect(dias.nth(1)).to_contain_text("40' suaves")
-    expect(dias.nth(1)).to_contain_text("no hecha")  # unit 159: the chip of its session («✗ no hecha»)
+    # unit 175 (R-548, R-478 changed): not done, no mark at all (no «✗ no hecha», no ✓)
+    expect(dias.nth(1)).not_to_contain_text("no hecha")
+    expect(dias.nth(1).locator(".linea-dia")).not_to_contain_text("✓")
     expect(dias.nth(2)).to_contain_text("Series 4×1000")
     expect(dias.nth(2)).to_contain_text("4×1000 a 4:00 (2' rec)")
     _sin_scroll(p, "semana")
     capturar(p, f"plan-semana{sufijo}", completa=True)
 
-    # a done session: its laps with pace, HR and cadence
-    dias.nth(2).locator("button.hecha").click()
+    # a done session: its laps with pace, HR and cadence (unit 175, R-549: the day unfolded opens them)
+    _desplegar(dias.nth(2))
     vueltas = semana.locator(".vuelta")
     expect(vueltas).to_have_count(12)
     expect(vueltas.first).to_contain_text("5:10 /km")
@@ -193,7 +203,7 @@ def test_el_plan_a_mano(servidor, abrir, capturar, oscuro):  # unit 067 · REC-3
     viernes.locator("input[name=sesion-titulo]").fill("Rodaje")
     viernes.locator("textarea[name=sesion-bloques]").fill("45' a 5:30")
     viernes.get_by_role("button", name="Guardar sesión").click()
-    expect(dias.nth(4)).to_contain_text("Vie 23/10 · Rodaje")
+    expect(dias.nth(4).locator(".linea-dia")).to_contain_text("Vie 23 · Rodaje")  # unit 175 (R-548): its line
     expect(dias.nth(4)).to_contain_text("45' a 5:30")
 
     # changed to 50' and moved to Saturday: the same session, the Friday free
@@ -204,9 +214,9 @@ def test_el_plan_a_mano(servidor, abrir, capturar, oscuro):  # unit 067 · REC-3
     _en_su_menu(dias.nth(4), ".mover-sesion")
     dias.nth(4).locator(".form-mover-sesion input[name=sesion-dia]").fill("2026-10-24")
     dias.nth(4).locator(".form-mover-sesion button[type=submit]").click()
-    expect(dias.nth(5)).to_contain_text("Sáb 24/10 · Rodaje")
+    expect(dias.nth(5).locator(".linea-dia")).to_contain_text("Sáb 24 · Rodaje")  # unit 175 (R-548)
     expect(dias.nth(5)).to_contain_text("50' a 5:30")
-    expect(dias.nth(4)).to_contain_text("sin sesión prevista")
+    expect(dias.nth(4).locator(".linea-dia")).to_contain_text("Vie 23 · Descanso")  # unit 175 (R-548): «Descanso»
     _sin_scroll(p, "semana-a-mano")
     capturar(p, f"plan-a-mano-semana{sufijo}", completa=True)
 
@@ -216,7 +226,7 @@ def test_el_plan_a_mano(servidor, abrir, capturar, oscuro):  # unit 067 · REC-3
     expect(dias.nth(5)).to_contain_text("Rodaje")
     p.once("dialog", lambda d: d.accept())
     _en_su_menu(dias.nth(5), ".borrar-sesion")
-    expect(dias.nth(5)).to_contain_text("sin sesión prevista")
+    expect(dias.nth(5).locator(".linea-dia")).to_contain_text("Sáb 24 · Descanso")  # unit 175 (R-548)
 
     s1.get_by_role("button", name="Volver al plan").click()
     expect(p.locator("#plan-semanas .fase-plan")).to_contain_text("Base")
@@ -253,7 +263,7 @@ def test_la_hora_de_una_sesion_a_mano(servidor, abrir, capturar, oscuro):  # uni
     viernes.locator("textarea[name=sesion-bloques]").fill("45' a 5:30")
     viernes.locator("input[name=sesion-hora]").fill("19:30")
     viernes.get_by_role("button", name="Guardar sesión").click()
-    expect(dias.nth(4)).to_contain_text("Vie 23/10 · 19:30 · Rodaje")
+    expect(dias.nth(4).locator(".linea-dia")).to_contain_text("Vie 23 · 19:30 · Rodaje")  # unit 175 (R-548)
 
     # a bad hour is not saved and says how it goes
     _en_su_menu(dias.nth(4), ".cambiar-sesion")
@@ -262,13 +272,13 @@ def test_la_hora_de_una_sesion_a_mano(servidor, abrir, capturar, oscuro):  # uni
     cambiar.locator("input[name=sesion-hora]").fill("25:00")
     cambiar.get_by_role("button", name="Guardar cambios").click()
     expect(dias.nth(4).locator(".acciones-sesion .aviso")).to_contain_text("HH:MM")
-    expect(dias.nth(4)).to_contain_text("Vie 23/10 · 19:30 · Rodaje")
+    expect(dias.nth(4).locator(".linea-dia")).to_contain_text("Vie 23 · 19:30 · Rodaje")  # unit 175 (R-548)
 
     # moved to Saturday: it keeps its hour
     _en_su_menu(dias.nth(4), ".mover-sesion")
     dias.nth(4).locator(".form-mover-sesion input[name=sesion-dia]").fill("2026-10-24")
     dias.nth(4).locator(".form-mover-sesion button[type=submit]").click()
-    expect(dias.nth(5)).to_contain_text("Sáb 24/10 · 19:30 · Rodaje")
+    expect(dias.nth(5).locator(".linea-dia")).to_contain_text("Sáb 24 · 19:30 · Rodaje")  # unit 175 (R-548)
     _sin_scroll(p, "sesion-con-hora")
     capturar(p, f"plan-sesion-con-hora{sufijo}", completa=True)
 
@@ -276,7 +286,7 @@ def test_la_hora_de_una_sesion_a_mano(servidor, abrir, capturar, oscuro):  # uni
     _en_su_menu(dias.nth(5), ".cambiar-sesion")
     dias.nth(5).locator(".form-cambiar-sesion input[name=sesion-hora]").fill("")
     dias.nth(5).get_by_role("button", name="Guardar cambios").click()
-    expect(dias.nth(5)).to_contain_text("Sáb 24/10 · Rodaje")
+    expect(dias.nth(5).locator(".linea-dia")).to_contain_text("Sáb 24 · Rodaje")  # unit 175 (R-548)
     expect(dias.nth(5)).not_to_contain_text("19:30")
 
 
@@ -306,7 +316,7 @@ def test_la_bici_hecha_con_su_cadencia(servidor, abrir, ir_a, capturar, oscuro):
     expect(dias).to_have_count(7)
 
     # the ride of Thursday: its own cadence in rpm (it was the run's, empty), and the climb of each lap
-    dias.nth(3).locator("button.hecha", has_text="Bici de prueba").click()
+    _desplegar(dias.nth(3))  # unit 175 (R-549): the day unfolded opens the laps of what was done
     bici = dias.nth(3).locator(".detalle-sesion")
     vueltas = bici.locator(".vuelta")
     expect(vueltas).to_have_count(3)
@@ -320,7 +330,7 @@ def test_la_bici_hecha_con_su_cadencia(servidor, abrir, ir_a, capturar, oscuro):
     capturar(p, f"plan-sesion-bici{sufijo}", completa=True)
 
     # the run of Friday: as always, its steps per minute, its stride and its climb
-    dias.nth(4).locator("button.hecha").click()
+    _desplegar(dias.nth(4))  # unit 175 (R-549)
     carrera = dias.nth(4).locator(".detalle-sesion")
     expect(carrera.locator(".vuelta")).to_have_count(1)
     expect(carrera.locator(".vuelta").first).to_contain_text("cadencia 172 ppm")

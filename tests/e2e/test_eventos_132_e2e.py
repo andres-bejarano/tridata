@@ -35,7 +35,15 @@ def _semana_8(p):
     return semana
 
 
+def _desplegar(dia) -> None:
+    """Unit 175 (R-548): a day is one line; its «⋯» and its events are in the day unfolded."""
+    linea = dia.locator(".linea-dia")
+    if linea.get_attribute("aria-expanded") != "true":
+        linea.click()
+
+
 def _anadir(viernes, titulo: str, inicio: str, fin: str, carrera: str | None = None) -> None:
+    _desplegar(viernes)
     viernes.get_by_role("button", name="Acciones del viernes").click()
     viernes.locator(".menu-acciones").get_by_role("button", name="Añadir evento").click()
     form = viernes.locator(".form-anadir-evento")
@@ -55,7 +63,9 @@ def test_anadir_cambiar_y_quitar_un_evento_desde_la_semana(servidor, planes, abr
     semana = _semana_8(p)
     dias = semana.locator(".dia-plan")
     viernes = dias.nth(4)
-    expect(viernes.locator(".fecha-dia")).to_have_text("Vie23")
+    expect(viernes.locator(".fecha-linea")).to_have_text("Vie 23")  # unit 175 (R-548): the date in its line
+    _desplegar(viernes)
+    _desplegar(dias.nth(0))
 
     # «⋯» of the day offers «Añadir evento»; a day that is over keeps only «Mover» (as the 130)
     viernes.get_by_role("button", name="Acciones del viernes").click()
@@ -117,6 +127,7 @@ def test_anadir_cambiar_y_quitar_un_evento_desde_la_semana(servidor, planes, abr
 def test_un_evento_de_todo_el_dia(servidor, planes, abrir):  # R1: «o todo el día»
     p = _abrir_plan(abrir, servidor, False)
     viernes = _semana_8(p).locator(".dia-plan").nth(4)
+    _desplegar(viernes)
     viernes.get_by_role("button", name="Acciones del viernes").click()
     viernes.locator(".menu-acciones").get_by_role("button", name="Añadir evento").click()
     form = viernes.locator(".form-anadir-evento")

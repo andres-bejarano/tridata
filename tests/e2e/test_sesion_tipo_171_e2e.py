@@ -47,6 +47,9 @@ def _kcal(texto: str) -> int:
 
 
 def _en_su_menu(dia, item: str) -> None:
+    linea = dia.locator(".linea-dia")  # unit 175 (R-548): the «⋯» of a day is in the day unfolded
+    if linea.get_attribute("aria-expanded") != "true":
+        linea.click()
     dia.locator(".caja-menu > .mas").first.click()
     dia.locator(f".menu-acciones {item}").click()
 
@@ -100,7 +103,7 @@ def test_tipo_de_sesion_y_su_previsto(servidor, abrir, ir_a, capturar):  # R1, R
     jueves.locator("input[name=sesion-titulo]").fill("Fuerza tren inferior")
     tipo.select_option("gimnasio")
     jueves.get_by_role("button", name="Guardar sesión").click()
-    expect(dias.nth(3)).to_contain_text("Fuerza tren inferior")
+    expect(dias.nth(3).locator(".linea-dia")).to_contain_text("Jue 22 · Gimnasio")  # unit 175 (R-548): its type
 
     # R2: Friday «Bici 1 h» of type bici
     viernes = dias.nth(4)
@@ -108,7 +111,7 @@ def test_tipo_de_sesion_y_su_previsto(servidor, abrir, ir_a, capturar):  # R1, R
     viernes.locator("input[name=sesion-titulo]").fill("Bici 1 h")
     viernes.locator(".form-anadir-sesion select[name=sesion-tipo]").select_option("bici")
     viernes.get_by_role("button", name="Guardar sesión").click()
-    expect(dias.nth(4)).to_contain_text("Bici 1 h")
+    expect(dias.nth(4).locator(".linea-dia")).to_contain_text("Vie 23 · Bici ~60′")  # unit 175 (R-548)
 
     # R1: Sunday's run to type descanso; editing again shows the type it has
     domingo = dias.nth(6)
@@ -118,6 +121,7 @@ def test_tipo_de_sesion_y_su_previsto(servidor, abrir, ir_a, capturar):  # R1, R
     editar.select_option("descanso")
     domingo.get_by_role("button", name="Guardar cambios").click()
     expect(dias.nth(6).locator(".form-cambiar-sesion")).to_be_hidden()  # the week painted again
+    expect(dias.nth(6).locator(".linea-dia")).to_contain_text("Dom 25 · Descanso")  # unit 175 (R-548)
     _en_su_menu(dias.nth(6), ".cambiar-sesion")
     expect(dias.nth(6).locator(".form-cambiar-sesion select[name=sesion-tipo]")).to_have_value("descanso")
     _en_su_menu(dias.nth(3), ".cambiar-sesion")

@@ -74,6 +74,7 @@ def _dia(p, titulo: str):
     fecha = next(f for f, t, _ in _SESIONES if t == titulo)
     dia = semana.locator(".dia-plan").nth(date.fromisoformat(fecha).weekday())
     expect(dia).to_contain_text(titulo)
+    dia.locator(".linea-dia").click()  # unit 175 (R-548): its buttons, in the day unfolded
     return dia
 
 

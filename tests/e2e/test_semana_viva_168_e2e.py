@@ -12,6 +12,8 @@ folded — it is always open, headed «Esta semana · 19–25 oct · 4 de 5» wi
 ✓ and nothing else, also when it was moved («cambiada») or out of the plan («Carrera 40′ ✓»); what was not done has no
 mark and is not struck; a day without anything says «descanso». «N de M» counts what was done (in the plan or out of
 it) of what was planned. Each test keeps its case and its checks where they still hold.
+Unit 175 (REC-90, R-548): Fitness › Plan no longer shows the chips «✓ hecha» / «✓ cambiada» / «✗ no hecha»: each day is
+one line, done (also changed) with ✓, not done with nothing.
 """
 from __future__ import annotations
 
@@ -180,9 +182,12 @@ def test_los_estados_son_los_de_fitness_plan(servidor, abrir, ir_a, capturar):  
     p.goto(f"{servidor.url}/#fitness/plan/{dia(1)}")
     martes = p.locator(f'#plan-semana .dia-plan[data-fecha="{dia(1)}"]')
     expect(martes).to_be_visible()
-    expect(martes.locator(".chip-sesion")).to_have_text("✓ cambiada")
-    expect(p.locator(f'#plan-semana .dia-plan[data-fecha="{dia(0)}"] .chip-sesion')).to_have_text("✓ hecha")
-    expect(p.locator(f'#plan-semana .dia-plan[data-fecha="{dia(2)}"] .chip-sesion')).to_have_text("✗ no hecha")
+    # unit 175 (R-548, R-478 changed): done and changed, ✓ and nothing else; not done, no mark
+    expect(martes.locator(".linea-dia .marca-hecha")).to_have_text("✓")
+    expect(martes.locator(".linea-dia")).not_to_contain_text("cambiada")
+    expect(p.locator(f'#plan-semana .dia-plan[data-fecha="{dia(0)}"] .linea-dia .marca-hecha').first).to_have_text("✓")
+    expect(p.locator(f'#plan-semana .dia-plan[data-fecha="{dia(2)}"] .linea-dia .marca-hecha')).to_have_count(0)
+    expect(p.locator(f'#plan-semana .dia-plan[data-fecha="{dia(2)}"]')).not_to_contain_text("no hecha")
     expect(p.locator("#plan-semana .garmin-cambiada")).to_have_count(0)  # the other «cambiada» is another thing
     martes.scroll_into_view_if_needed()
     capturar(p, "168-plan-cambiada-claro")

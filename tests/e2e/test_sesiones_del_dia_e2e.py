@@ -66,7 +66,8 @@ def _miercoles(p):
     semana = p.locator("#plan-semana")
     expect(semana).to_be_visible()
     dia = semana.locator(".dia-plan").nth(2)
-    expect(dia).to_contain_text("Mié 28/10")
+    expect(dia.locator(".linea-dia")).to_contain_text("Mié 28")  # unit 175 (R-548): the day, one line
+    dia.locator(".linea-dia").click()  # unit 175: its rows, in the day unfolded
     return dia
 
 
@@ -80,9 +81,11 @@ def test_un_dia_con_dos_sesiones_una_fila_por_sesion(servidor, abrir, capturar, 
     filas = dia.locator(".sesion-plan")
     expect(filas).to_have_count(2)
     rodaje, series = filas.nth(0), filas.nth(1)
-    expect(rodaje.locator(".titulo-sesion")).to_have_text("Rodaje 40'")
+    # unit 175 (R-548): each row headed by its short name with zone and pace (as its line), not its title
+    expect(dia.locator(".linea-dia")).to_contain_text("Rodaje Z2 · 5:40 · Series")
+    expect(rodaje.locator(".titulo-sesion")).to_have_text("Rodaje Z2 · 5:40")
     expect(rodaje.locator(".bloques li")).to_have_text(["40' a 5:40"])  # only its blocks
-    expect(series.locator(".titulo-sesion")).to_have_text("Series 4×12'")
+    expect(series.locator(".titulo-sesion")).to_contain_text("Series")
     expect(series.locator(".bloques li")).to_have_text(["20' a 5:45", "4×12' a 4:00 (2' rec)", "10' suave"])
     expect(rodaje.get_by_role("button", name="Mandar a mi Garmin")).to_have_count(1)  # R2: one each
     expect(series.get_by_role("button", name="Mandar a mi Garmin")).to_have_count(1)
@@ -91,7 +94,7 @@ def test_un_dia_con_dos_sesiones_una_fila_por_sesion(servidor, abrir, capturar, 
 
     # a day with one session is painted as before: its title in the head of the day, no rows
     viernes = p.locator("#plan-semana .dia-plan").nth(4)
-    expect(viernes).to_contain_text("Vie 30/10 · Tirada 1h")
+    expect(viernes.locator(".linea-dia")).to_contain_text("Vie 30 · Tirada")  # unit 175 (R-548)
     expect(viernes.locator(".sesion-plan")).to_have_count(0)
 
     series.get_by_role("button", name="Mandar a mi Garmin").click()

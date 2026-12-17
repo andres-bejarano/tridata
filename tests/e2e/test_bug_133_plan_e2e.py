@@ -3,7 +3,7 @@
 - R-404: a race whose result is a long text («✅ 38:10 (3:49/km). En 2025, mismo circuito: 39:44 (3:58)») keeps its name
   readable: the right column says only «✓ 38:10» and the rest goes small under the name.
 - R-403: when only some weeks have a planned time, «Hecho … de ~… previstas» compares the done and the planned of THOSE
-  weeks, never the done of every week against the planned of a few.
+  weeks, never the done of every week against the planned of a few. Unit 175 (R-546): that card is gone.
 
 Every value is invented (the server's «today» is Wednesday 21/10/2026, `conftest.HOY`).
 """
@@ -68,12 +68,11 @@ def test_resultado_largo_no_aprieta_el_nombre(servidor, planes, abrir, capturar)
 
 
 def test_hecho_frente_a_previsto_de_las_mismas_semanas(servidor, planes, abrir, capturar):  # R-403
+    # unit 175 (R-546, C-713): the card «En curso» with «Hecho … de … previstas» is gone from Fitness › Plan (the race,
+    # its days and its target are in «Carreras»); what stays is the hours done against planned of each week, in its bars
     p = abrir(servidor, "/#fitness/plan", esperar=False)
-    curso = p.locator("#plan-curso")
-    expect(curso).to_contain_text("previstas")
-    texto = curso.inner_text()
-    # weeks 6-15 planned: 10 × 4 h = 40 h; done in those weeks: 1 h (the 10 h of week 2 do not count against it)
-    assert "Hecho 1h00 de ~40 h previstas" in texto, texto
-    ancho = curso.locator(".barra-curso > span").evaluate("e => e.style.width")
-    assert ancho == "3%", ancho
+    expect(p.locator("#plan-carreras")).to_be_visible()
+    expect(p.locator("#plan-curso")).to_have_count(0)
+    expect(p.locator("#plan-vista")).not_to_contain_text("previstas")
+    expect(p.locator("#plan-grafica")).to_be_visible()
     capturar(p, "bug-133-curso")

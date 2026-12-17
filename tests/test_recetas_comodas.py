@@ -332,7 +332,7 @@ def test_sw_no_sigue_en_la_version_del_icono_de_neon():  # R2 (084): the phone m
 
 def test_sw_no_sigue_en_la_version_del_icono_de_la_foto():  # R4 (118), R2 (121): the phone fetches the icon with margin
     version = re.search(r'const VERSION = "([^"]+)"', (ESTATICOS / "sw.js").read_text(encoding="utf-8")).group(1)
-    assert version == "tridata-cascaron-v27"  # unit 175 moves the shell on: the plan simple (plan.js)
+    assert version == "tridata-cascaron-v28"  # exprés P-20261217-b7d9b4a4 moves the shell on: the week header fits (hoy.js)
 
 
 # -- unit 121: the Android icon with margin and the shell always fresh --------------------------------------------

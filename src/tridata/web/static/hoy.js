@@ -63,7 +63,7 @@
 // No «Entreno de hoy» and no «Ayer» (their fields of /api/hoy are no longer painted). «Comida»: «X de Y kcal» with its
 // bar and a row per macro with its grams and its bar always (also below 80 % with macros; without a weight, without
 // the band); tapping the food opens in place its detail: the warnings, the objectives and the 8 weeks. «Esta semana»
-// always open: «Esta semana · 14–20 dic · N de M» (N what was done, the sessions done and what was out of the plan; M
+// always open: «14–20 dic · N de M» (only the dates since P-20261217-b7d9b4a4) (N what was done, the sessions done and what was out of the plan; M
 // the sessions planned), each day one line with its sessions by the short name and what was done with a ✓ («Bici
 // 1h14 ✓»), never «cambiada» nor «fuera del plan»; not done, no mark and not struck through; nothing, «descanso». A day
 // with a training done takes to its analysis (the first one; each piece done to its own); without, to Fitness › Plan.
@@ -525,7 +525,7 @@ function enlazarEntreno(enlace, id, deporte, dia, lunes) {
   } else enlace.href = `#fitness/semanas/${lunes}/${encodeURIComponent(id)}`;
 }
 
-// «Esta semana · 14–20 dic · 2 de 3» (N: the sessions done and what was done out of the plan; M: the sessions
+// «14–20 dic · 2 de 3» (N: the sessions done and what was done out of the plan; M: the sessions
 // planned); without anything planned «· 2 entrenos» or «· sin entrenos»; the other weeks, «Semana anterior» or
 // «Semana siguiente»
 function lineaSemana(semana) {
@@ -533,8 +533,8 @@ function lineaSemana(semana) {
   const cuenta = semana.planeadas ? `${hecho} de ${semana.planeadas}`
     : hecho ? `${hecho} ${hecho === 1 ? "entreno" : "entrenos"}` : "sin entrenos";
   const linea = $("hoy-semana-plan-linea");
-  linea.querySelector(".palabra-semana").textContent = ["Semana anterior", "Esta semana", "Semana siguiente"][desplazamiento + 1];
-  linea.querySelector(".fechas-semana").textContent = ` · ${semana.titulo}`;
+  // P-20261217-b7d9b4a4 (Andrés, 17-12): only the dates, in one line — «Esta semana» was cut on the phone
+  linea.querySelector(".fechas-semana").textContent = semana.titulo;
   linea.querySelector(".cuenta-semana").textContent = ` · ${cuenta}`;
 }
 

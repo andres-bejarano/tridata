@@ -8,7 +8,7 @@ done, Thursday a run out of the plan, today a gym; the week before and the one a
 Garmin is a `MagicMock`.
 
 Unit 174 (REC-89, plans v71; R-489, R-493, R-506, C-643, C-644, C-618 changed on 2026-12-17): the week is no longer
-folded — it is always open, headed «Esta semana · 19–25 oct · 4 de 5» with the arrows always there; what was done has a
+folded — it is always open, headed «19–25 oct · 4 de 5» with the arrows always there; what was done has a
 ✓ and nothing else, also when it was moved («cambiada») or out of the plan («Carrera 40′ ✓»); what was not done has no
 mark and is not struck; a day without anything says «descanso». «N de M» counts what was done (in the plan or out of
 it) of what was planned. Each test keeps its case and its checks where they still hold.
@@ -116,7 +116,7 @@ def test_cerrada_en_una_linea(servidor, abrir, capturar, tema, ancho):  # R1, R1
     _semana_viva(servidor)
     p = _abrir(abrir, servidor, tema, ancho)
     expect(_tarjeta(p)).to_be_visible()
-    expect(_linea(p)).to_have_text("Esta semana · 19–25 oct · 4 de 5")
+    expect(_linea(p)).to_have_text("19–25 oct · 4 de 5")  # P-20261217-b7d9b4a4: only the dates
     expect(_linea(p)).not_to_have_attribute("aria-expanded", re.compile(".*"))  # nothing to fold
     expect(_filas(p)).to_have_count(7)  # open, without a tap
     expect(p.locator("#hoy-semana-plan-anterior")).to_be_visible()  # unit 174: the arrows, always
@@ -136,7 +136,7 @@ def test_cerrada_en_una_linea(servidor, abrir, capturar, tema, ancho):  # R1, R1
     expect(_filas(p)).to_have_count(7)
     expect(p.locator("section#hoy")).to_be_visible()
     p.reload()  # reloaded: on this week, open
-    expect(_linea(p)).to_have_text("Esta semana · 19–25 oct · 4 de 5")
+    expect(_linea(p)).to_have_text("19–25 oct · 4 de 5")  # P-20261217-b7d9b4a4: only the dates
     expect(_filas(p)).to_have_count(7)
 
 
@@ -204,7 +204,7 @@ def test_flechas_anterior_y_siguiente(servidor, abrir, capturar, tema):  # R5 ·
     expect(anterior).to_be_enabled()
     anterior.click()
     # unit 174 (R-539): 1 session done + the swim out of the plan of Sunday 18 (`dia_de_prueba`), of 2 planned
-    expect(_linea(p)).to_have_text("Semana anterior · 12–18 oct · 2 de 2")
+    expect(_linea(p)).to_have_text("12–18 oct · 2 de 2")  # P-20261217-b7d9b4a4: only the dates
     expect(_filas(p).nth(6).locator(".sesion-semana-plan")).to_have_text(["Natación 40′ ✓ hecho"])
     expect(_filas(p).nth(0).locator(".sesion-semana-plan.hecha")).to_have_text("Easy Run ✓ hecho")
     expect(_filas(p).nth(2).locator(".sesion-semana-plan")).to_have_text(["Easy Bike"])  # not done: no mark
@@ -213,9 +213,9 @@ def test_flechas_anterior_y_siguiente(servidor, abrir, capturar, tema):  # R5 ·
     _tarjeta(p).scroll_into_view_if_needed()
     capturar(p, f"168-anterior-{tema}")
     siguiente.click()
-    expect(_linea(p)).to_have_text("Esta semana · 19–25 oct · 4 de 5")
+    expect(_linea(p)).to_have_text("19–25 oct · 4 de 5")  # P-20261217-b7d9b4a4: only the dates
     siguiente.click()
-    expect(_linea(p)).to_have_text("Semana siguiente · 26 oct–1 nov · 0 de 2")
+    expect(_linea(p)).to_have_text("26 oct–1 nov · 0 de 2")  # P-20261217-b7d9b4a4: only the dates
     expect(_filas(p).nth(1).locator(".sesion-semana-plan")).to_have_text("Easy Run")  # what is planned, no marks
     expect(p.locator("#hoy-semana-plan .hecha, #hoy-semana-plan .marca")).to_have_count(0)
     expect(siguiente).to_be_disabled()  # no more ›
@@ -235,7 +235,7 @@ def test_mientras_carga_no_se_mezcla_y_un_fallo_se_dice(servidor, abrir):  # R5
     expect(_filas(p)).to_have_count(0)  # the week of before is not painted with the old one
     p.unroute("**/api/hoy/semana?lunes=2026-10-12")
     p.locator("#hoy-semana-plan-siguiente").click()  # the arrows still work
-    expect(_linea(p)).to_have_text("Esta semana · 19–25 oct · 4 de 5")
+    expect(_linea(p)).to_have_text("19–25 oct · 4 de 5")  # P-20261217-b7d9b4a4: only the dates
     expect(p.locator("#hoy-semana-plan-aviso")).to_be_hidden()
     expect(_filas(p)).to_have_count(7)
 
@@ -321,12 +321,12 @@ def test_sin_plan(servidor, abrir, capturar, tema):  # R8 · C-618 modified
     p = _abrir(abrir, servidor, tema)
     expect(_tarjeta(p)).to_be_visible()
     # unit 174 (R-540, C-710): no «fuera del plan» — what was done, counted, each with its ✓
-    expect(_linea(p)).to_have_text("Esta semana · 19–25 oct · 4 entrenos")
+    expect(_linea(p)).to_have_text("19–25 oct · 4 entrenos")  # P-20261217-b7d9b4a4: only the dates
     _abrir_semana(p)
     expect(_filas(p).nth(3).locator(".sesion-semana-plan")).to_have_text(["Carrera 40′ ✓ hecho"])
     expect(_filas(p).nth(2).locator(".sesion-semana-plan")).to_have_text("descanso")
     expect(_tarjeta(p)).not_to_contain_text("fuera del plan")
     p.locator("#hoy-semana-plan-siguiente").click()
-    expect(_linea(p)).to_have_text("Semana siguiente · 26 oct–1 nov · sin entrenos")
+    expect(_linea(p)).to_have_text("26 oct–1 nov · sin entrenos")  # P-20261217-b7d9b4a4: only the dates
     _tarjeta(p).scroll_into_view_if_needed()
     capturar(p, f"168-sin-plan-{tema}")

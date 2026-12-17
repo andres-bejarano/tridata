@@ -289,7 +289,7 @@ def test_hoy_completa(servidor, abrir, capturar, tema):  # R3, R4, R5, R6, R7 ·
     expect(semana.locator(".fila-deporte").nth(3)).to_contain_text("Gimnasio")
     expect(semana.locator(".fila-deporte").nth(3)).to_contain_text("1 de 2")
     # unit 174 (R-539): the «N de M» of the week is its header now (what was done of the sessions planned)
-    expect(p.locator("#hoy-semana-plan-linea")).to_have_text("Esta semana · 19–25 oct · 5 de 6")
+    expect(p.locator("#hoy-semana-plan-linea")).to_have_text("19–25 oct · 5 de 6")  # P-20261217-b7d9b4a4: only the dates
 
     # R6 · C-474, C-475: the next race and the weight with its trend
     expect(p.locator("#hoy-carrera")).to_be_visible()

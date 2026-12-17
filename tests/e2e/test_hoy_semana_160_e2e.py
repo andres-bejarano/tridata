@@ -77,7 +77,7 @@ def test_semana_del_plan_en_hoy(servidor, abrir, capturar, tema):  # R1 (portant
     p = _abrir_hoy(abrir, servidor, tema=tema)
     tarjeta = p.locator("#hoy-semana-plan")
     expect(tarjeta).to_be_visible()
-    expect(tarjeta.locator("h2")).to_contain_text("Esta semana")  # unit 174: «Esta semana · 19–25 oct · 1 de 7»
+    expect(tarjeta.locator("h2")).to_contain_text("19–25 oct")  # unit 174, P-20261217-b7d9b4a4: «19–25 oct · 1 de 7»
     _abrir_semana(p)
     # unit 174 (R-541): the totals by sport are inside this card, under the days (no card «Esta semana» apart)
     expect(p.locator("#hoy-semana")).to_have_count(0)
@@ -113,7 +113,7 @@ def test_sin_plan_la_tarjeta_sale_sin_entrenos(servidor, abrir):  # R2 · C-618,
     servidor.dia_de_prueba()
     p = _abrir_hoy(abrir, servidor)
     expect(p.locator("#hoy-semana-plan")).to_be_visible()  # unit 168: never hidden
-    expect(p.locator("#hoy-semana-plan-linea")).to_have_text("Esta semana · 19–25 oct · sin entrenos")
+    expect(p.locator("#hoy-semana-plan-linea")).to_have_text("19–25 oct · sin entrenos")  # P-20261217-b7d9b4a4: only the dates
     expect(p.locator("#hoy-entreno")).to_have_count(0)  # unit 174 (R-539): no «Entreno de hoy»
     expect(p.locator("#hoy-semana-plan .fila-deporte")).to_have_count(4)  # the totals, inside the week (R-541)
 

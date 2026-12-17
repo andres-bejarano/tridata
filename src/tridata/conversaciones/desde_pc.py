@@ -113,13 +113,20 @@ from ..zapatillas import (AQUI, ErrorZapatilla, Zapatillas, pregunta, tope_sembr
                           validar_tope, validar_uso, vista as vista_zapatilla)
 from . import Conversaciones
 from .cambios import CambioInterpretado, cambio_no_entendido
-from .contexto import Contexto, detalle_dias, incidencias_del_plan, montar, plan_del_equipo
+from .contexto import (NOMBRES_EQUIPO, NOTA, TITULO_PC, Contexto, detalle_dias, incidencias_del_plan, montar,
+                       plan_del_equipo)
 from .medicos import FueraDeLaCarpeta, Medicos, TranscripcionMedica
 
 log = logging.getLogger(__name__)
 
-TITULO = "Desde el PC"
+TITULO = TITULO_PC  # «Desde el PC»
 PAPELES_PC = ("entrenador", "nutricionista", "fisio")  # the team of ~/tridata-equipo (the Asistente stays in the app)
+# unit 179 (R-561): Pascal, the psychologist, leaves notes and changes nothing in the app
+PSICOLOGO = "psicologo"
+PAPELES_NOTA = (*PAPELES_PC, PSICOLOGO)
+LARGO_NOTA = 1000  # unit 179 (R1): a note of the team is a short text
+PASCAL_NO_CAMBIA = (f"{NOMBRES_EQUIPO[PSICOLOGO]} no cambia nada en la app ({PSICOLOGO}): solo deja notas para el "
+                    "equipo con dejar_nota. Pásaselo a quien le toque (Watt, Joule o Hooke).")
 NADA = "No se ha hecho nada."
 CAMBIO_VISTO = "Ha cambiado desde que se lo enseñaste a Andrés (o esa huella no es la suya)."
 PREGUNTA = ("Enséñaselo a Andrés tal cual y pregúntale; solo con su «sí», llama a hacer_cambio con este mismo cambio "
@@ -197,6 +204,8 @@ def conversacion_pc(conversaciones: Conversaciones, ahora: datetime) -> dict[str
 
 
 def papel_no_valido(papel: str) -> str:
+    if papel == PSICOLOGO:  # unit 179 (R-561, R4): a role of the team, but not one that writes
+        return f"{PASCAL_NO_CAMBIA} {NADA}"
     return (f"No hay nadie en el equipo del PC que se llame «{papel}»: los papeles son {', '.join(PAPELES_PC[:-1])} "
             f"y {PAPELES_PC[-1]}. {NADA}")
 
@@ -288,6 +297,28 @@ def _apuntar(equipo: Equipo, papel: str, texto: str, hecho: str) -> None:
     cuerpo = f"{texto.strip()}\n\n{hecho}" if texto.strip() else hecho
     mensaje = equipo.conversaciones.anadir_mensaje(conv["id"], "asistente", cuerpo, ahora, tarjetas=[], papel=papel)
     log.info("conversation %d: change from the PC done, message %d", conv["id"], mensaje["id"])
+
+
+def nota_desde_pc(equipo: Equipo, papel: str, texto: Any) -> str:
+    """Unit 179 (R-557, R-561, C-726, C-730): a note of `papel` for the rest of the team, kept in «Desde el PC» as a
+    message of its role at this hour marked `NOTA` (no card to confirm). It reaches the four in `get_contexto`
+    (`notas_del_equipo`) and Ajustes shows it. An unknown role, an empty or too long text: says what to fix, keeps
+    nothing. Shown first to the athlete and called only with their «sí» (the tool says so)."""
+    if papel not in PAPELES_NOTA:
+        return (f"No hay nadie en el equipo del PC que se llame «{papel}»: los papeles son "
+                f"{', '.join(PAPELES_NOTA[:-1])} y {PAPELES_NOTA[-1]}. {NADA}")
+    limpio = texto.strip() if isinstance(texto, str) else ""
+    if not limpio:
+        return f"Falta el texto de la nota: dile qué quieres que sepa el equipo. {NADA}"
+    if len(limpio) > LARGO_NOTA:
+        return f"La nota tiene que ser corta (como mucho {LARGO_NOTA} caracteres): resúmela. {NADA}"
+    ahora = equipo.ahora()
+    conv = conversacion_pc(equipo.conversaciones, ahora)
+    mensaje = equipo.conversaciones.anadir_mensaje(conv["id"], "asistente", limpio, ahora, tarjetas=[dict(NOTA)],
+                                                   papel=papel)
+    log.info("conversation %d: note of the team, message %d", conv["id"], mensaje["id"])
+    return (f"Hecho: nota de {NOMBRES_EQUIPO[papel]} ({papel}) guardada para el equipo; la verán todos en su "
+            "contexto (notas_del_equipo) y Andrés en Ajustes.")
 
 
 def hacer_desde_pc(equipo: Equipo, papel: str, entrada: Any, huella_vista: str, texto: str = "") -> str:
@@ -1392,7 +1423,7 @@ def perfil_ruta_desde_pc(equipo: Equipo, garmin: Any = None, actividad: Any = No
     return texto_perfil(p)
 
 
-__all__ = ["MAX_DIAS_COMIDAS", "comidas_desde_pc", "NADA", "PAPELES_PC", "TITULO", "Equipo", "analiticas_pendientes", "apuntar_comida_desde_pc",
+__all__ = ["LARGO_NOTA", "NOMBRES_EQUIPO", "PAPELES_NOTA", "PSICOLOGO", "nota_desde_pc", "MAX_DIAS_COMIDAS", "comidas_desde_pc", "NADA", "PAPELES_PC", "TITULO", "Equipo", "analiticas_pendientes", "apuntar_comida_desde_pc",
            "apuntar_peso_desde_pc", "apuntar_toma_desde_pc", "guardar_producto_desde_pc",
            "leche_cafes_desde_pc", "contexto", "conversacion_pc", "guardar_transcripcion_desde_pc", "hacer_desde_pc",
            "guardar_macros_desde_pc", "huella", "importar_plan_desde_pc", "montar_equipo", "papel_no_valido",

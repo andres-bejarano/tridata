@@ -7,6 +7,8 @@ with the new look of the approved mock-ups (`Plan.dc.html`, `PlanSemana.dc.html`
   its form; the weeks in a chart of planned against done and a short list (today's marked, «Ver las N semanas»).
 - R3, R4 (R-405, R-406, C-512): an open week, one card per day with its strip of colours by zone, the repetitions
   grouped and its state; «⋯» with Mover, Editar and Mandar al Garmin; never a «null» nor an empty text.
+Unit 175 (REC-90, R-546..R-548): no card «En curso», no three figures; each day one line that unfolds (its strip,
+blocks and «⋯» inside).
 
 Every value is invented (the server's «today» is Wednesday 21/10/2026, `conftest.HOY`).
 """
@@ -114,13 +116,11 @@ def test_desplegable_y_menu_del_plan(servidor, planes, abrir, capturar, oscuro):
     expect(elegir.locator("option")).to_have_count(2)
     expect(elegir.locator("option:checked")).to_have_text("Maratón inventada sub3")
 
-    # the card of the plan: the week in course, the days to the main race with its target, the hours
-    curso = p.locator("#plan-curso")
-    expect(curso).to_contain_text("En curso · semana 8 de 15")
-    expect(curso).to_contain_text("53 días")
-    expect(curso).to_contain_text("para Maratón inventada · objetivo 4:05/km → ~2:52")
-    expect(curso.locator(".barra-curso")).to_be_visible()
-    expect(curso).to_contain_text("previstas")
+    # unit 175 (R-546, C-713): no card «En curso»; the days to the main race and its target, in «Carreras»
+    expect(p.locator("#plan-curso")).to_have_count(0)
+    expect(p.locator("#plan-vista")).not_to_contain_text("En curso")
+    expect(p.locator("#plan-carreras .carrera-plan.principal")).to_contain_text("★ en 53 d")
+    expect(p.locator("#plan-carreras .carrera-plan.principal")).to_contain_text("4:05/km → ~2:52")
 
     # «⋯»: the actions of the plan, Borrar plan the last one and in red; none of them loose on the screen
     for suelto in ("Cambiar nombre", "Borrar plan", "Nuevo plan"):
@@ -141,7 +141,7 @@ def test_desplegable_y_menu_del_plan(servidor, planes, abrir, capturar, oscuro):
     # another plan from the drop-down, and back
     elegir.select_option(label="Base inventada")
     expect(p.locator("#plan-nombre")).to_have_text("Base inventada")
-    expect(p.locator("#plan-curso")).not_to_contain_text("En curso")
+    expect(p.locator("#plan-curso")).to_have_count(0)  # unit 175 (R-546)
     p.locator("#plan-elegir").select_option(label="Maratón inventada sub3")
     expect(p.locator("#plan-nombre")).to_have_text("Maratón inventada sub3")
 
@@ -210,22 +210,20 @@ def test_la_semana_abierta_se_lee_sin_null(servidor, planes, abrir, capturar, os
     expect(semana.locator(".cab-semana")).to_contain_text("Semana 8 · Maratón inventada sub3")
     expect(semana.locator("h2")).to_have_text("19 – 25 oct")
 
-    # three figures on top: done, run, others
-    cifras = semana.locator(".cifra-semana-plan")
-    expect(cifras).to_have_count(3)
-    expect(cifras.nth(0)).to_contain_text("Hecho")
-    expect(cifras.nth(0)).to_contain_text("43'")
-    expect(cifras.nth(1)).to_contain_text("Carrera")
-    expect(cifras.nth(1)).to_contain_text("7,5")
-    expect(cifras.nth(2)).to_contain_text("Otros")
-    expect(cifras.nth(2)).to_contain_text("0 bici · 0 nado · 0 gym")
+    # unit 175 (R-547, C-714): no figures Hecho/Carrera/Otros, no «Prevista …», no legend
+    expect(semana.locator(".cifra-semana-plan")).to_have_count(0)
+    expect(semana.locator(".resumen-semana, .leyenda-zonas")).to_have_count(0)
 
-    # one card per day, its date in a box
+    # unit 175 (R-548): one line per day with its date; the rest in the day unfolded
     dias = semana.locator(".dia-plan")
     expect(dias).to_have_count(7)
-    expect(dias.nth(0).locator(".fecha-dia")).to_have_text("Lun19")
+    expect(dias.nth(0).locator(".fecha-linea")).to_have_text("Lun 19")
     lunes, martes, miercoles, jueves = dias.nth(0), dias.nth(1), dias.nth(2), dias.nth(3)
-    expect(lunes.locator(".estado-dia")).to_have_text("✗ no hecha")  # unit 159: the chip of its session
+    expect(lunes.locator(".linea-dia")).not_to_contain_text("✓")  # unit 175 (R-478 changed): not done, no mark
+    expect(lunes).not_to_contain_text("no hecha")
+    expect(martes.locator(".linea-dia")).to_contain_text("✓")
+    for dia in (lunes, martes, miercoles, jueves):
+        dia.locator(".linea-dia").click()
     expect(martes.locator("button.hecha")).to_contain_text("Series de prueba")
     expect(martes.locator(".bloques")).to_contain_text("4×1000 a 3:55 (2' rec)")
     # today: the repetitions grouped and the strip, one stretch per block, by zone
@@ -264,6 +262,6 @@ def test_la_semana_abierta_se_lee_sin_null(servidor, planes, abrir, capturar, os
     expect(lunes.locator(".form-mover-sesion")).to_be_visible()
     texto = semana.text_content()
     assert "null" not in texto and "undefined" not in texto, texto
-    for vacio in semana.locator(".bloques li, .estado-dia, .titulo-dia, .fecha-dia").all():
+    for vacio in semana.locator(".bloques li, .linea-dia, .fecha-linea, .pieza-dia").all():  # unit 175
         assert vacio.text_content().strip(), "an empty text in the open week"
     _sin_scroll(p, "semana-mover")

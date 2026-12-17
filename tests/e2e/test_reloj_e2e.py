@@ -64,6 +64,7 @@ def _miercoles(p):
     expect(semana).to_be_visible()
     dia = semana.locator(".dia-plan").nth(2)
     expect(dia).to_contain_text("Series 4×12'")
+    dia.locator(".linea-dia").click()  # unit 175 (R-548): its buttons, in the day unfolded
     return dia
 
 

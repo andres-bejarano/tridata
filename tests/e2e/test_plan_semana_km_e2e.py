@@ -61,7 +61,11 @@ def test_los_km_de_la_semana(servidor, abrir, capturar, oscuro):  # R5
     expect(km).to_have_value("40")
     km.fill("48")
     p.locator("#plan-cambiar-semana-form").get_by_role("button", name="Guardar semana").click()
-    expect(p.locator("#plan-semana")).to_contain_text("48 km")
+    # unit 175 (R-547): the open week no longer says «Prevista … · 48 km previstos»; its form keeps the 48 it saved
+    expect(p.locator("#plan-cambiar-semana-form")).to_be_hidden()
+    p.get_by_role("button", name="Acciones de la semana").click()
+    p.locator("#plan-cambiar-semana").click()
+    expect(p.locator("#plan-cambiar-semana-form input[name=semana-km]")).to_have_value("48")
     capturar(p, f"plan-semana-km-cambiada{sufijo}", completa=True)
     p.locator("#plan-semana").get_by_role("button", name="Volver al plan").click()
     expect(semanas.nth(1)).to_contain_text("prev. ~5h00 · 48 km · series")

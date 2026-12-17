@@ -50,6 +50,13 @@
 // of today or to come asks title, start and end (or «Todo el día»), note and race of the plan (POST
 // /api/plan/evento/anadir); tapping an event opens the same form to change it (/evento/cambiar) or remove it after a
 // confirm() (/evento/quitar). The server says why it does not save one (an end before the start, an empty title).
+// Unit 175 (REC-90, R-546..R-549, R-478 changed): the plan simple. No card «En curso» (the race, its days and its target
+// are in «Carreras»); a week without its three figures, its line «Prevista …» nor the legend of zones; each day ONE line,
+// «Lun 14 · Rodaje Z2 · 5:45-6:15 ✓» (the short name of the session in Spanish, by the rule of Hoy, G-92, with the zone
+// that lasts most in its strip and the pace of its first block with one; never its title), ✓ for what was done (also
+// changed, also done without a session: «Bici 1h14 ✓»), nothing for what was not, «Descanso» for an empty day, today
+// marked. Tapping the line unfolds the day: what was planned, the laps, the buttons, events and notes, and «Analizar
+// entreno ›» (`#fitness/semanas/<lunes>/<id>`, the analysis of Fitness › Forma).
 
 import { diasCortos, diasLargos, mesesCortos, formatoNumero, valorCampo } from "./formato.js";
 import { filaVuelta } from "./fitness.js"; // unit 107: the laps painted as in Fitness
@@ -70,6 +77,7 @@ let planVisto = null; // id of the plan on screen (null: the one of the current 
 let ultimo = null; // the last answer of GET /api/plan
 let semanaVista = null; // n of the week on screen (unit 042: repainted after sending a session)
 let todasLasSemanas = false; // unit 130: «Ver las N semanas» pressed
+const diasAbiertos = new Set(); // unit 175: the days unfolded in the week seen (a repaint after a change keeps them)
 
 function el(etiqueta, props = {}, ...hijos) {
   const nodo = document.createElement(etiqueta);
@@ -104,8 +112,6 @@ function rangoLargo(desde, hasta) {
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 const unDia = 24 * 3600 * 1000;
 const diasHasta = (iso) => Math.round((fecha(iso) - fecha(ultimo?.hoy ?? iso)) / unDia);
-// «66 h» for the hours of a whole plan; under ten, as Andrés writes them
-const horas = (s) => (s >= 10 * 3600 ? `${Math.round(s / 3600)} h` : hm(s));
 
 export function iniciarPlan(opciones) {
   ({ api } = opciones);
@@ -155,7 +161,10 @@ async function abrirDia(datos, dia) {
   if (!semana) return;
   await abrirSemana(semana.n);
   if (semanaVista !== semana.n) return; // a later answer took the screen
-  document.querySelector(`#plan-semana .dia-plan[data-fecha="${dia}"]`)?.scrollIntoView({ block: "start" });
+  const fila = document.querySelector(`#plan-semana .dia-plan[data-fecha="${dia}"]`);
+  const linea = fila?.querySelector(".linea-dia");
+  if (linea?.getAttribute("aria-expanded") === "false") linea.click(); // unit 175: that day, unfolded
+  fila?.scrollIntoView({ block: "start" });
 }
 
 // -- unit 130: «⋯» and its menu ------------------------------------------------------------------------------------
@@ -333,7 +342,9 @@ function pintarPlan(datos) {
   caja.replaceChildren(...[
     el("div", { className: "plan-elige" }, selectorPlan(datos), menu),
     el("div", { className: "formularios-plan" }, ...formularios.filter(Boolean), error),
-    tarjetaCurso(plan),
+    // unit 175 (R-546): no card «En curso»; the open incidents stay at sight, on their own (R-406)
+    plan.abiertas ? el("button", { type: "button", id: "plan-incidencias-boton", className: "chip-incidencias",
+      textContent: `⚠️ Incidencias (${plan.abiertas})`, onclick: () => abrirIncidencias(plan.id) }) : null,
     plan.carreras.some((c) => c.principal) ? null
       : el("p", { id: "plan-sin-principal", className: "tarjeta suave", textContent: "Sin carrera principal: este plan no cuenta para el plan en curso. Elige una con «Hacer principal»." }),
     tarjetaCarreras(plan),
@@ -353,43 +364,6 @@ function selectorPlan(datos) {
     el("span", { className: "nombre-plan" }, el("span", { id: "plan-nombre", textContent: plan.nombre }),
       el("span", { className: "flecha-select", ariaHidden: "true", textContent: "▾" })),
     elegir);
-}
-
-// the card of the plan: the week in course, the days to the main race with its target, the hours done of the planned
-function tarjetaCurso(plan) {
-  const semanas = plan.semanas;
-  const hoy = ultimo?.hoy ?? "";
-  const i = semanas.findIndex((s) => s.hoy);
-  let cuando = "Sin semanas";
-  if (i >= 0) cuando = `En curso · semana ${i + 1} de ${semanas.length}`;
-  else if (semanas.length && hoy < semanas[0].desde) cuando = `Empieza el ${diaYMes(semanas[0].desde)}`;
-  else if (semanas.length) cuando = "Terminado";
-  const cab = el("div", { className: "cab-tarjeta" }, el("span", { className: "eb", textContent: cuando }),
-    semanas.length ? el("small", { className: "suave", textContent: rangoLargo(semanas[0].desde, semanas[semanas.length - 1].hasta) }) : null);
-  const caja = el("section", { id: "plan-curso", className: "tarjeta tarjeta-plan" }, cab);
-  const principal = plan.carreras.find((c) => c.principal && c.fecha);
-  if (principal && principal.fecha >= hoy) {
-    const dias = diasHasta(principal.fecha);
-    caja.append(el("div", { className: "cuenta-atras" },
-      el("span", { className: "cifra-grande", textContent: dias === 0 ? "Hoy" : plural(dias, "día", "días") }),
-      el("span", { textContent: `para ${principal.nombre}${principal.objetivo ? ` · objetivo ${principal.objetivo}` : ""}` })));
-  }
-  // bug 133: done against planned of the SAME weeks (the ones with a planned time); the km on foot, of every week
-  const conPrevisto = semanas.filter((s) => s.previsto_s);
-  const previsto = conPrevisto.reduce((t, s) => t + s.previsto_s, 0);
-  const hecho = conPrevisto.reduce((t, s) => t + (s.hecho?.carrera.segundos ?? 0), 0);
-  const aPie = semanas.reduce((t, s) => t + (s.hecho?.carrera.km ?? 0), 0);
-  if (previsto) {
-    const barra = el("span", { className: "barra-curso", ariaHidden: "true" });
-    barra.append(el("span", { style: `width:${Math.round(Math.min(1, hecho / previsto) * 100)}%` }));
-    caja.append(barra, el("small", { className: "suave",
-      textContent: `Hecho ${horas(hecho)} de ~${horas(previsto)} previstas${aPie ? ` · ${enteras.format(Math.round(aPie))} km a pie` : ""}` }));
-  }
-  if (plan.abiertas) {
-    caja.append(el("button", { type: "button", id: "plan-incidencias-boton", className: "chip-incidencias",
-      textContent: `⚠️ Incidencias (${plan.abiertas})`, onclick: () => abrirIncidencias(plan.id) }));
-  }
-  return caja;
 }
 
 function tarjetaCarreras(plan) {
@@ -739,7 +713,7 @@ function cabecera(titulo, alVolver) {
     el("h2", { textContent: titulo }));
 }
 
-const volverAlPlan = () => { aviso(""); ver("vista"); };
+const volverAlPlan = () => { aviso(""); diasAbiertos.clear(); ver("vista"); }; // unit 175: the week again, folded
 
 async function abrirSemana(n) {
   const id = ultimo?.plan?.id;
@@ -748,66 +722,34 @@ async function abrirSemana(n) {
   if (mia !== peticion) return;
   if (!ok) { aviso(datos.error ?? "No he podido cargar esa semana."); return; }
   aviso("");
+  if (semanaVista !== n) diasAbiertos.clear(); // unit 175: another week opens with its days folded
   semanaVista = n;
   pintarSemana(datos);
   ver("semana");
 }
 
-// unit 130 (R-405): three figures on top — done (of the planned), the run, the others
-function cifrasSemana(s) {
-  const h = s.hecho;
-  const sesiones = s.dias.reduce((t, d) => t + d.sesiones.length, 0);
-  const cifra = (nombre, grande, pie) => el("div", { className: "cifra-semana-plan" },
-    el("small", { className: "suave", textContent: nombre }), el("span", { className: "cifra-grande", textContent: grande }),
-    el("small", { className: "suave", textContent: pie }));
-  if (!h) {
-    return el("div", { className: "cifras-semana-plan" },
-      cifra("Hecho", "—", s.previsto_s ? `de ~${hm(s.previsto_s)}` : "por empezar"),
-      cifra("Carrera", "—", "aún no ha empezado"), cifra("Otros", "—", "por empezar"));
-  }
-  const c = h.carrera;
-  const otros = h.bici.n + h.natacion.n + h.gimnasio.n;
-  return el("div", { className: "cifras-semana-plan" },
-    cifra("Hecho", c.segundos ? hm(c.segundos) : "0'", s.previsto_s ? `de ~${hm(s.previsto_s)}` : (s.hoy ? "hasta hoy" : "sin previsto")),
-    cifra("Carrera", unDecimal.format(c.km), sesiones ? `km · ${c.n} de ${sesiones}` : `km · ${plural(c.n, "salida", "salidas")}`),
-    cifra("Otros", String(otros), `${h.bici.n} bici · ${h.natacion.n} nado · ${h.gimnasio.n} gym`));
-}
-
-// what was planned and the marks of what was done, in one line (nothing if there is nothing to say)
-function resumenSemana(s) {
-  const partes = [];
-  const h = s.hecho;
-  if (s.previsto_s) partes.push(`Prevista ~${hm(s.previsto_s)}`);
-  if (s.previsto_km !== undefined && s.previsto_km !== null) partes.push(`${kmPrevistos(s.previsto_km)} previstos`);
-  if (s.clave) partes.push(s.clave);
-  if (h?.carrera.tiempo_total) partes.push("alguna sin tiempo en movimiento: cuenta su tiempo total");
-  if (h?.fuente === "plan") partes.push("carrera según el plan");
-  return partes.length ? el("p", { className: "resumen-semana suave", textContent: partes.join(" · ") }) : null;
-}
-
-const ZONAS = [["z2", "suave (Z2)"], ["z3", "ritmo (Z3)"], ["z4", "fuerte (Z4)"], ["z5", "muy fuerte (Z5)"], ["rec", "recuperar"], ["sin", "sin zona"]];
-
-function leyendaZonas() {
-  return el("div", { className: "leyenda-zonas", ariaHidden: "true" },
-    ...ZONAS.map(([clase, texto]) => el("span", {}, el("i", { className: `muestra ${clase}` }), texto)));
-}
-
+// what was done, in the day unfolded: «✓ Rodaje · 6,7 km · 40' · 5:58 · FC 140», tapping it folds or unfolds its laps.
+// Unit 175 (R-478 changed, R-548): never «fuera del plan». {nodos, vueltas: opens its laps (null for strength)}
 function lineaHecha(a, dia) {
-  // unit 159 (R-478): done in Garmin without a session of its sport that day
-  const fuera = a.fuera_del_plan ? el("small", { className: "estado-dia fuera-del-plan", textContent: "fuera del plan" }) : null;
   const datos = [a.distancia_m ? (a.distancia_m >= 1000 ? km(a.distancia_m / 1000) : `${enteras.format(a.distancia_m)} m`) : null,
     a.segundos ? hm(a.segundos) : null, a.ritmo_s_km ? mmss(a.ritmo_s_km) : null,
     a.pulso_medio ? `FC ${enteras.format(Math.round(a.pulso_medio))}` : null].filter(Boolean);
   const boton = el("button", { type: "button", className: "hecha", ariaExpanded: "false" },
-    el("span", { textContent: `✓ ${[a.nombre, ...datos].join(" · ")}` }), fuera, el("span", { className: "chev", textContent: "›" }));
+    el("span", { textContent: `✓ ${[a.nombre, ...datos].join(" · ")}` }), el("span", { className: "chev", textContent: "›" }));
   const detalle = el("div", { className: "detalle-sesion", hidden: true });
   if (a.deporte === "Fuerza") { // unit 162 (R5): its session of strength, not laps
     boton.addEventListener("click", () => irAFuerza(dia, a.actividad_id));
-    return [boton];
+    return { nodos: [boton], vueltas: null };
   }
   boton.addEventListener("click", () => alternarDetalle(a.actividad_id, boton, detalle));
-  return [boton, detalle];
+  // unit 175 (R-549): «Analizar entreno ›», the analysis of that activity as Fitness › Forma opens it
+  const analizar = el("a", { className: "analizar-entreno", href: `#fitness/semanas/${lunesDe(dia)}/${encodeURIComponent(a.actividad_id)}`,
+    textContent: "Analizar entreno ›" });
+  return { nodos: [boton, detalle, analizar], vueltas: () => { if (detalle.hidden) alternarDetalle(a.actividad_id, boton, detalle); } };
 }
+
+// the Monday of the week of `iso` (the address of «Tus semanas» of Fitness)
+const lunesDe = (iso) => masDias(iso, -((fecha(iso).getUTCDay() + 6) % 7));
 
 // unit 130 (R-405, R-406): the strip of colours, one stretch per block as long as it lasts, and the blocks with their
 // repetitions grouped (in bold); a block without pace nor zone is grey
@@ -824,69 +766,163 @@ function bloques(s, lect) {
     ...partes.map((p) => el("li", {}, p.grupo ? el("strong", { textContent: p.texto }) : p.texto)));
 }
 
-// unit 159 (R-478, R-479): «✓ hecha» / «✗ no hecha[ · nota]» of a session of a day that is over (or today, done).
-// Unit 168 (S-146): «✓ cambiada», done but moved or changed in the plan after it was put there (not the «⚠ Cambiada
-// tras mandarla a tu Garmin» of the watch, R-205, which is `garmin-cambiada`)
-function chipSesion(s) {
-  if (s.estado === "hecha") return el("span", { className: "estado-dia hecho chip-sesion", textContent: "✓ hecha" });
-  if (s.estado === "cambiada") return el("span", { className: "estado-dia hecho cambiada-plan chip-sesion", textContent: "✓ cambiada" });
-  if (s.estado !== "no_hecha") return null;
-  return el("span", { className: "estado-dia no_hecho chip-sesion", textContent: `✗ no hecha${s.nota ? ` · ${s.nota}` : ""}` });
+// -- unit 175 (R-548): the line of a day ------------------------------------------------------------------------------
+// The short name of a session is the rule of Hoy (G-92, `plan/nombre_corto.py`: its sport, the one saved or read from
+// its title as the calendar reads it; series; long by its minutes or its word; the race day), said in Spanish as the
+// plan is written: Descanso, Natación, Gimnasio, Bici / Series bici / Bici larga, Carrera / Series / Tirada / Rodaje.
+
+// lowercase without accents, «×» as «x» and the primes as «'» (`_texto` of `plan/nombre_corto.py`)
+const plano = (t) => String(t ?? "").replace(/×/g, "x").replace(/″/g, "''").replace(/[′’]/g, "'")
+  .normalize("NFKD").replace(/[^\x00-\x7f]/g, "").toLowerCase();
+const DEPORTE_DEL_TITULO = [[/\b(bici|rodillo|ciclismo|btt|mtb|carretera en bici)\b/, "bici"],
+  [/\b(natacion|nadar|piscina|aguas abiertas|crol)\b/, "natacion"], [/\b(fuerza|gimnasio|gym|pesas)\b/, "gimnasio"]];
+const SERIES = /\d+\s*x\s*\d|\b(rectas?|fartlek|umbral|series?)\b/;
+
+// the sport of a session (`hoy._deporte_sesion`): its type (unit 171) or its title; null for a rest day
+function deporteSesion(s) {
+  if (s.tipo === "descanso") return null;
+  if (s.tipo) return s.tipo;
+  const titulo = plano(s.titulo);
+  if (/\bdescanso\b/.test(titulo)) return null;
+  return DEPORTE_DEL_TITULO.find(([patron]) => patron.test(titulo))?.[1] ?? "carrera";
 }
 
-// the title of a session, struck through when the athlete said «No la hice» (unit 159)
-const tituloSesion = (s) => (s.marcada ? el("s", { textContent: conHora(s) }) : conHora(s));
+// «1 h 40» → 100, «65 min» → 65, «60′» → 60 (`minutos_del_titulo`); null without a duration
+function minutosDelTitulo(titulo) {
+  const t = plano(titulo);
+  const h = /(?<![x\d])(\d+)\s*h\s*(\d{1,2})?\b/.exec(t);
+  if (h) return Number(h[1]) * 60 + Number(h[2] ?? 0);
+  const m = /(?<![x\d.,:])(\d+)\s*(?:min\b|')/.exec(t);
+  return m ? Number(m[1]) : null;
+}
+
+function nombreCorto(s, lect, diaDeCarrera) {
+  const deporte = deporteSesion(s);
+  if (deporte === null) return "Descanso";
+  if (deporte === "natacion") return "Natación";
+  if (deporte === "gimnasio") return "Gimnasio";
+  const titulo = plano(s.titulo);
+  const todo = [titulo, ...s.bloques.map(plano)].join(" ");
+  const duracion = minutosSesion(s, lect) ?? 0;
+  const series = SERIES.test(todo);
+  if (deporte === "bici") {
+    if (series) return "Series bici";
+    return duracion >= 120 || /\blarga\b/.test(titulo) ? "Bici larga" : "Bici";
+  }
+  if (diaDeCarrera) return "Carrera";
+  if (series) return "Series";
+  return duracion >= 75 || /\btirada\b/.test(titulo) ? "Tirada" : "Rodaje";
+}
+
+// the minutes of a session: the estimate of its blocks (its strip), else the ones of its title (`nombre_en_hoy`)
+function minutosSesion(s, lect) {
+  const segundos = (lect?.tira ?? []).reduce((t, x) => t + x.s, 0);
+  return segundos ? Math.round(segundos / 60) : minutosDelTitulo(s.titulo);
+}
+
+// the zone that lasts most in the strip («Z2»; a recovery or a block without zone is no zone)
+function zonaDominante(lect) {
+  const por = {};
+  for (const t of lect?.tira ?? []) if (/^z\d$/.test(t.zona ?? "")) por[t.zona] = (por[t.zona] ?? 0) + t.s;
+  const [zona] = Object.entries(por).sort((a, b) => b[1] - a[1])[0] ?? [];
+  return zona ? zona.toUpperCase() : null;
+}
+
+// the pace of the first block with one: «5:45-6:15», «3:55»
+function ritmoSesion(s) {
+  for (const b of s.bloques) {
+    const m = /(?<![\d:])(\d{1,2}:\d{2})(?:\s*[-–]\s*(\d{1,2}:\d{2}))?(?![\d:])/.exec(String(b));
+    if (m) return m[2] ? `${m[1]}-${m[2]}` : m[1];
+  }
+  return null;
+}
+
+// «Rodaje Z2 · 5:45-6:15»; without zone nor pace, its minutes when it has them («Gimnasio ~45′»); with its hour first
+function textoSesion(s, lect, diaDeCarrera) {
+  const nombre = nombreCorto(s, lect, diaDeCarrera);
+  const zona = nombre === "Descanso" ? null : zonaDominante(lect);
+  const ritmo = nombre === "Descanso" ? null : ritmoSesion(s);
+  const minutos = nombre !== "Descanso" && !zona && !ritmo ? minutosSesion(s, lect) : null;
+  const cabeza = [s.hora, `${nombre}${zona ? ` ${zona}` : ""}${minutos ? ` ~${minutos}′` : ""}`].filter(Boolean);
+  return [...cabeza, ritmo].filter(Boolean).join(" · ");
+}
+
+// one piece of the line: its text and, done, its ✓ glued to it (a no-break space: never alone in another line, R8)
+function piezaLinea(texto, hecha) {
+  const pieza = el("span", { className: "pieza-dia" }, texto);
+  if (hecha) pieza.append(" ", el("span", { className: "marca-hecha", textContent: "✓", title: "Hecho" }));
+  return pieza;
+}
+
+// the pieces of a day: each session (✓ done, also changed; nothing not done), then what was done without a session of
+// its sport («Bici 1h14 ✓»); «Descanso» when there is nothing
+function piezasDia(d) {
+  const lecturas = d.lectura ?? [];
+  const carrera = (ultimo?.plan?.carreras ?? []).some((c) => c.fecha === d.fecha);
+  const piezas = d.sesiones.map((s, i) => piezaLinea(textoSesion(s, lecturas[i], carrera), ["hecha", "cambiada"].includes(s.estado)));
+  for (const a of d.actividades.filter((x) => x.fuera_del_plan)) {
+    piezas.push(piezaLinea([a.deporte, a.segundos ? hm(a.segundos) : null].filter(Boolean).join(" "), true));
+  }
+  if (!piezas.length) piezas.push(piezaLinea("Descanso", false));
+  return piezas.flatMap((p, i) => (i ? [el("span", { className: "sep-dia", textContent: " · " }), p] : [p]));
+}
+
+// the note of «No la hice» (unit 159), inside the day: never «✗ no hecha» nor struck through (R-478 changed)
+const notaNoHecha = (s) => (s.marcada && s.nota ? el("p", { className: "nota-dia", textContent: `📝 ${s.nota}` }) : null);
 
 function filaDia(d) {
   const dia = fecha(d.fecha);
   const nombre = DIAS[dia.getUTCDay()];
   const varias = d.sesiones.length > 1; // unit 048: one row per session, each with its blocks and its watch
-  const titulo = varias ? `${d.sesiones.length} sesiones` : (d.sesiones[0] ? tituloSesion(d.sesiones[0]) : "Descanso");
   const reloj = d.reloj ?? [];
   const lecturas = d.lectura ?? [];
-  const cuerpo = el("div", { className: "cuerpo-dia" },
-    el("strong", { className: "titulo-dia" }, el("span", { className: "solo-lector", textContent: `${nombre} ${diaMes(d.fecha)} · ` }), titulo));
+  const esHoy = d.fecha === ultimo?.hoy;
+  const carrera = (ultimo?.plan?.carreras ?? []).some((c) => c.fecha === d.fecha);
+  // unit 175 (R-548): the line, a button that unfolds the day (R5: everything else is in its body)
+  const linea = el("button", { type: "button", className: "linea-dia" },
+    el("span", { className: "fecha-linea", textContent: `${nombre} ${dia.getUTCDate()}` }),
+    el("span", { className: "sep-dia", textContent: " · " }),
+    el("span", { className: "texto-linea" }, ...piezasDia(d))); // its «›», drawn by the styles
+  linea.setAttribute("aria-expanded", "false");
+  if (esHoy) linea.setAttribute("aria-current", "date");
+  const cuerpo = el("div", { className: "cuerpo-dia", hidden: true });
   const debajo = el("div", { className: "debajo-dia" }); // the forms, the width of the card
   const items = [];
-  // unit 159: the chips of each session take the place of the one of the day when they say something
-  const porSesion = d.sesiones.some((s) => ["hecha", "cambiada", "no_hecha"].includes(s.estado)); // unit 168: cambiada
-  const estado = d.sesiones.length && !d.actividades.length && !porSesion
-    ? { no_hecho: "✗ no hecho", hoy: "hoy: aún nada en Garmin" }[d.estado] : null;
-  const chipEstado = estado ? el("span", { className: `estado-dia ${d.estado}`, textContent: estado }) : null;
+  const vueltas = [];
   if (varias) {
     cuerpo.append(el("ul", { className: "sesiones-dia" }, ...d.sesiones.map((s, i) => {
       const fila = el("li", { className: "sesion-plan" });
       const acciones = reloj[i] ? accionesSesion(d, s, reloj[i]) : null;
       const relojCaja = reloj[i] ? filaReloj(d, reloj[i]) : null;
       fila.append(...[
-        el("div", { className: "cab-sesion" }, el("span", { className: "titulo-sesion" }, tituloSesion(s)),
+        el("div", { className: "cab-sesion" }, el("span", { className: "titulo-sesion", textContent: textoSesion(s, lecturas[i], carrera) }),
           acciones ? menuAcciones(`Acciones de ${s.titulo}`, acciones.items(relojCaja)) : null),
-        tira(lecturas[i]), bloques(s, lecturas[i]),
-        relojCaja || chipSesion(s) ? el("div", { className: "estados-dia" }, ...[chipSesion(s), relojCaja].filter(Boolean)) : null,
+        tira(lecturas[i]), bloques(s, lecturas[i]), notaNoHecha(s),
+        relojCaja?.childElementCount ? el("div", { className: "estados-dia" }, relojCaja) : null,
         acciones?.caja].filter(Boolean));
       return fila;
     })));
-    if (chipEstado) cuerpo.append(el("div", { className: "estados-dia" }, chipEstado));
   } else if (d.sesiones.length) {
     const s = d.sesiones[0];
     const relojCaja = reloj[0] ? filaReloj(d, reloj[0]) : null;
-    cuerpo.append(...[tira(lecturas[0]), bloques(s, lecturas[0])].filter(Boolean));
-    const chip = chipSesion(s);
-    if (chip || chipEstado || relojCaja) cuerpo.append(el("div", { className: "estados-dia" }, ...[chip, chipEstado, relojCaja].filter(Boolean)));
+    cuerpo.append(...[tira(lecturas[0]), bloques(s, lecturas[0]), notaNoHecha(s)].filter(Boolean));
+    if (relojCaja?.childElementCount) cuerpo.append(el("div", { className: "estados-dia" }, relojCaja));
     if (reloj[0]) {
       const acciones = accionesSesion(d, s, reloj[0]);
       items.push(...acciones.items(relojCaja));
       debajo.append(acciones.caja);
     }
-  } else {
-    cuerpo.append(el("small", { className: "suave", textContent: "sin sesión prevista" }));
   }
   const propios = (d.eventos ?? []).map((e) => filaEvento(d, e)); // unit 132: a row more of the day, by hour
   if (propios.length) {
     cuerpo.append(el("ul", { className: "sesiones-dia eventos-dia" }, ...propios.map((p) => p.fila)));
     debajo.append(...propios.map((p) => p.formulario));
   }
-  for (const a of d.actividades) cuerpo.append(...lineaHecha(a, d.fecha));
+  for (const a of d.actividades) {
+    const hecha = lineaHecha(a, d.fecha);
+    cuerpo.append(...hecha.nodos);
+    if (hecha.vueltas) vueltas.push(hecha.vueltas);
+  }
   for (const n of d.notas ?? []) cuerpo.append(el("p", { className: "nota-dia", textContent: `📝 ${n}` }));
   if (diaQueViene(d)) {
     const anadir = anadirSesion(d);
@@ -896,12 +932,19 @@ function filaDia(d) {
     items.push({ texto: "Añadir evento", clase: "anadir-evento", alHacer: () => alternar(evento.formulario) });
     debajo.append(evento.formulario);
   }
-  const nodo = el("li", { className: `dia-plan ${d.estado}` },
-    el("span", { className: "fecha-dia", ariaHidden: "true" }, nombre, el("b", { textContent: String(dia.getUTCDate()) })),
-    cuerpo,
-    items.length ? menuAcciones(`Acciones del ${DIAS_LARGOS[dia.getUTCDay()]}`, items) : el("span", { className: "sin-menu" }));
+  if (items.length) cuerpo.append(el("div", { className: "acciones-dia" }, menuAcciones(`Acciones del ${DIAS_LARGOS[dia.getUTCDay()]}`, items)));
+  if (debajo.childElementCount) cuerpo.append(debajo);
+  if (!cuerpo.childElementCount) cuerpo.append(el("small", { className: "suave", textContent: "Nada previsto ni hecho este día." }));
+  const desplegar = (abierto) => {
+    cuerpo.hidden = !abierto;
+    linea.setAttribute("aria-expanded", String(abierto));
+    if (abierto) { diasAbiertos.add(d.fecha); for (const abrir of vueltas.splice(0)) abrir(); } // R-549: its laps, at once
+    else diasAbiertos.delete(d.fecha);
+  };
+  linea.addEventListener("click", () => desplegar(cuerpo.hidden));
+  if (diasAbiertos.has(d.fecha)) desplegar(true);
+  const nodo = el("li", { className: `dia-plan ${d.estado}${esHoy ? " es-hoy" : ""}` }, linea, cuerpo);
   nodo.dataset.fecha = d.fecha; // unit 160: Hoy's «Semana del plan» brings that day into sight
-  if (debajo.childElementCount) nodo.append(debajo);
   return nodo;
 }
 
@@ -1203,11 +1246,7 @@ function pintarSemana(s) {
         el("h2", { textContent: rangoLargo(s.desde, s.hasta) })),
       menuAcciones("Acciones de la semana", gestion.items)),
     gestion.caja,
-    cifrasSemana(s),
-    resumenSemana(s),
-    leyendaZonas(),
-    el("ul", { className: "dias-plan" }, ...s.dias.map(filaDia)),
-    el("p", { className: "suave nota-plan", textContent: "Un día pasado sin nada en Garmin dice «no hecho», nunca un 0." }),
+    el("ul", { className: "dias-plan" }, ...s.dias.map(filaDia)), // unit 175 (R-547): the seven lines, nothing above
   ].filter(Boolean));
   pintarFuerza(s);
 }

@@ -9,6 +9,10 @@ not done and a ride of 74′ out of the plan, Wednesday nothing, today a gym to 
 semana» always open, a ✓ on what was done (also the changed and the out of the plan, never said as such), «descanso»
 on the days without anything, and under the days the movement of the day and the totals by sport. No «Entreno de hoy»
 and no «Ayer». Invented data only; Garmin is a `MagicMock`.
+
+Unit 178 (REC-91; R-550..R-554): the weight and the pulse go to the line of the title of «Cómo llegas» («Cómo llegas ·
+72,4 kg · 55 ppm», no change in 14 days, nothing under the rings); no movement of the day and no race in Hoy; each
+sport with its time and km (gym, its sessions), never «N de M». The tests below check that where it is now.
 """
 from __future__ import annotations
 
@@ -174,27 +178,23 @@ def test_flechas_y_la_semana_siguiente(servidor, abrir):  # R3 · R-507
     expect(_piezas(p, 0)).to_have_text(["descanso"])
 
 
-# -- R5 · C-708: the movement of the day and the totals by sport, in the same card ------------------------------------
+# -- R5 · C-708 → unit 178 (R-551, R-552): the totals by sport in the same card, no movement of the day ---------------
 
-def test_movimiento_y_totales_dentro_de_la_semana(servidor, abrir, capturar):  # R5 · row 8
+def test_movimiento_y_totales_dentro_de_la_semana(servidor, abrir, capturar):  # R5 · row 8 → 178 R-551, R-552
     _semana(servidor)
     p = _abrir(abrir, servidor)
     tarjeta = p.locator("#hoy-semana-plan")
     expect(p.locator("#hoy-semana")).to_have_count(0)  # no second card «Esta semana»
-    movimiento = tarjeta.locator("#hoy-movimiento")
-    expect(movimiento).to_be_visible()
-    expect(movimiento).to_contain_text("Movimiento del día")
-    expect(movimiento).to_contain_text("7.900 pasos")
+    expect(tarjeta.locator("#hoy-movimiento")).to_have_count(0)  # unit 178 (R-551)
+    expect(p.locator("section#hoy")).not_to_contain_text("Movimiento del día")
     filas = tarjeta.locator(".semana-hoy .fila-deporte")
     expect(filas.locator(".nombre-deporte")).to_have_text(["Natación", "Bici", "Carrera", "Gimnasio"])
     expect(filas.nth(1)).to_contain_text("2 h 19")
     expect(filas.nth(2)).to_contain_text("8 km")
-    expect(filas.nth(2)).to_contain_text("1 de 3")
-    expect(filas.nth(3)).to_contain_text("0 de 1")
-    caja = movimiento.bounding_box()
-    assert caja["y"] > _filas(p).last.bounding_box()["y"], "under the seven days"
-    assert tarjeta.locator(".semana-hoy").bounding_box()["y"] > caja["y"]
-    _una_linea(movimiento.locator(".linea-movimiento"), "movimiento")
+    expect(filas.nth(2)).to_contain_text("40 min")  # unit 178 (R-552): its time, not «1 de 3»
+    expect(filas.nth(3)).to_contain_text("0 sesiones")  # not «0 de 1»
+    expect(tarjeta.locator(".semana-hoy")).not_to_contain_text(re.compile(r"\d+ de \d+"))
+    assert tarjeta.locator(".semana-hoy").bounding_box()["y"] > _filas(p).last.bounding_box()["y"], "under the days"
     tarjeta.scroll_into_view_if_needed()
     capturar(p, "174-totales-claro")
 
@@ -247,7 +247,7 @@ def test_semana_vacia_dice_descanso_y_sin_entrenos(servidor, abrir):  # R10
     expect(_filas(p).locator(".sesion-semana-plan")).to_have_text(["descanso"] * 7)
 
 
-# -- R1, R2 · C-704, C-705: «Cómo llegas» with one line of weight and pulse, without the hour of Garmin -------------
+# -- R1, R2 · C-704, C-705 → unit 178 (R-550): weight and pulse in the title of «Cómo llegas», no hour of Garmin ------
 
 @TEMAS
 def test_como_llegas_una_linea(servidor, abrir, capturar, tema):  # R1 · row 1
@@ -255,8 +255,9 @@ def test_como_llegas_una_linea(servidor, abrir, capturar, tema):  # R1 · row 1
     p = _abrir(abrir, servidor, tema)
     tarjeta = p.locator("#hoy-como-llegas")
     expect(tarjeta.locator(".anillo")).to_have_count(3)
-    linea = p.locator("#hoy-llegas-linea")
-    expect(linea).to_have_text("72,4 kg · +2,4 en 14 d · Pulso 55 ppm")
+    linea = tarjeta.locator(".cab-hoy h2")
+    expect(linea).to_have_text("Cómo llegas · 72,4 kg · 55 ppm")  # unit 178 (R-550)
+    expect(p.locator("#hoy-llegas-linea")).to_have_count(0)  # nothing under the rings
     _una_linea(linea, "peso y pulso")
     expect(p.locator("#hoy-actualizar")).to_have_text("↻ Actualizar Garmin")
     expect(p.locator("#hoy-garmin-hora")).to_have_count(0)
@@ -273,12 +274,12 @@ def test_como_llegas_sin_peso_y_sin_pulso(arrancar, abrir):  # R1
     sin_peso.hoy = JUEVES
     sin_peso.store.save_daily_stats(DailyStats(stat_date=JUEVES, steps=7900, resting_hr=55))
     p = _abrir(abrir, sin_peso)
-    expect(p.locator("#hoy-llegas-linea")).to_have_text("Pulso 55 ppm")
+    expect(p.locator("#hoy-como-llegas .cab-hoy h2")).to_have_text("Cómo llegas · 55 ppm")  # unit 178 (R-550)
     expect(p.locator("#hoy-peso")).to_be_hidden()
     sin_pulso = arrancar()
     _semana(sin_pulso, pasos=False)
     p = _abrir(abrir, sin_pulso)
-    expect(p.locator("#hoy-llegas-linea")).to_have_text("72,4 kg · +2,4 en 14 d")
+    expect(p.locator("#hoy-como-llegas .cab-hoy h2")).to_have_text("Cómo llegas · 72,4 kg")  # unit 178 (R-550)
 
 
 def test_garmin_sin_sincronizar_sigue_avisando(servidor, abrir, capturar):  # R2 · C-705
@@ -382,10 +383,9 @@ def test_comida_sin_peso_sin_franja(servidor, abrir):  # R9
 
 # -- the order of Hoy, top to bottom --------------------------------------------------------------------------------
 
-def test_orden_de_hoy(servidor, abrir):  # R1, R3, R5, R8: Cómo llegas · Comida · Esta semana · the race
+def test_orden_de_hoy(servidor, abrir):  # R1, R3, R5, R8: Cómo llegas · Comida · Esta semana (178: no race)
     _semana(servidor)
     p = _abrir(abrir, servidor)
     ys = [p.locator(s).bounding_box()["y"] for s in ("#hoy-como-llegas", "#hoy-comida", "#hoy-semana-plan")]
     assert ys == sorted(ys), ys
-    expect(p.locator("#hoy-carrera")).to_be_visible()  # the next race, folded at the end
-    assert p.locator("#hoy-carrera").bounding_box()["y"] > ys[-1]
+    expect(p.locator("#hoy-carrera")).to_have_count(0)  # unit 178 (R-554): no race in Hoy

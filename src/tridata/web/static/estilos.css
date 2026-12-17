@@ -622,7 +622,8 @@ button.anadir-linea { margin-top: 0; }
 .chip-hoy.bien { background: var(--ico-fijo); color: var(--bien); }
 .chip-hoy.falta { color: var(--suave); font-style: italic; }
 .chip-hoy.incompleto { background: var(--alerta-fondo); color: var(--alerta); }
-/* «Cómo llegas»: three rings of their own (hoy.js); unit 174 (R-537): ONE line of weight and pulse, no hour of Garmin */
+/* «Cómo llegas»: three rings of their own (hoy.js); unit 174: no hour of Garmin. Unit 178 (R-550): the weight and the
+   pulse in the line of the title, «Cómo llegas · 80,9 kg · 59 ppm», in one line (the figures never cut) */
 .anillos { list-style: none; margin: 8px 0 4px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center; }
 .anillo { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
 .anillo svg { width: 76px; height: 76px; }
@@ -638,13 +639,17 @@ button.anadir-linea { margin-top: 0; }
 .arco-anillo.amarillo, .barra-deporte.amarillo span, .barra-macro.amarillo .lleno-macro { stroke: var(--amarillo); background: var(--amarillo); }
 .arco-anillo.peligro { stroke: var(--peligro); }
 .barra-deporte.nado span { background: var(--nado); }
-.linea-llegas-hoy { display: flex; justify-content: center; align-items: center; flex-wrap: nowrap; margin: 10px 0 8px;
-  font-size: .95rem; font-weight: 600; white-space: nowrap; }
-/* the weight is a link: its touch area is 44 px tall (the ::after) while the line keeps the height of one line */
-.linea-llegas-hoy .peso-llegas { position: relative; color: var(--texto);
+#hoy .cab-hoy h2.titulo-llegas { white-space: nowrap; min-width: 0; }
+.datos-llegas { text-transform: none; letter-spacing: normal; font-size: .88rem; color: var(--texto); }
+#hoy-como-llegas .cab-hoy { gap: 4px; }
+.datos-llegas .punto-llegas { white-space: pre; color: var(--suave); }
+/* the weight is a link: its touch area is 44 px tall (the ::after) while the title keeps the height of one line */
+.datos-llegas .peso-llegas { position: relative; color: var(--texto);
   text-decoration: underline dotted var(--suave); text-underline-offset: 4px; }
-.linea-llegas-hoy .peso-llegas::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
-.linea-llegas-hoy .punto-llegas { white-space: pre; color: var(--suave); }
+.datos-llegas .peso-llegas::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+/* «›» alone (aria-label «Ver Fitness»), 44 px wide to tap, so the title has the room */
+#hoy-como-llegas .ver-mas.ir-fitness { flex: none; min-width: 44px; min-height: 44px; margin: -12px 0;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 1.2rem; }
 .pulso-hoy.incompleto { color: var(--alerta); }
 #hoy-garmin-aviso { margin: 6px 0 0; }
 #hoy-actualizar { width: 100%; min-height: 48px; margin-top: 6px; }
@@ -672,36 +677,16 @@ button.anadir-linea { margin-top: 0; }
 .barra-macro .marca-macro { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--texto); z-index: 1; }
 .barra-macro .lleno-macro { position: absolute; left: 0; top: 2px; bottom: 2px; width: 0; border-radius: 0 3px 3px 0; background: var(--acento); }
 .objetivos-macros { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: .9rem; }
-/* unit 174 (R-541): under the seven days, the movement of the day and the totals by sport (name · bar · what was done,
-   and «N de M» when the plan foresaw it) */
+/* unit 174 (R-541): under the seven days, the totals by sport (name · bar · what was done); unit 178 (R-552, R-553):
+   time and km, no movement of the day nor «N de M», every bar in sight (measured against the sport with the most time) */
 .pie-semana-hoy { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--borde); }
-.movimiento-hoy { margin: 0 0 4px; }
-.linea-movimiento { margin: 0; font-size: .9rem; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.linea-movimiento strong { color: var(--texto); font-weight: 600; }
 .semana-hoy { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; gap: 8px 10px; align-items: center; margin-top: 8px; }
 .fila-deporte { display: contents; }
 .nombre-deporte { font-size: .9rem; }
 .barra-deporte { height: 8px; border-radius: 4px; background: var(--pista); overflow: hidden; }
 .barra-deporte span { display: block; height: 100%; width: 0; }
-.barra-deporte.sin-plan { visibility: hidden; }
 .valor-deporte { text-align: right; font-size: .88rem; color: var(--suave); white-space: nowrap; }
-.valor-deporte small { font-size: inherit; }
-/* unit 160 (R-496), unit 167: the race folded at the end, one line (label · text · ›), no big figure nor chart */
-.etiqueta-carrera { font-size: .8rem; font-weight: 600; color: var(--suave); text-transform: uppercase; letter-spacing: .08em; white-space: nowrap; }
-#hoy .carrera-hoy { padding: 0 16px; }
-.carrera-hoy summary { display: flex; align-items: center; min-height: 48px; list-style: none; cursor: pointer; font-size: .95rem; font-weight: 600; }
-.carrera-hoy summary::-webkit-details-marker { display: none; }
-.carrera-hoy summary .cuando-carrera { white-space: pre; }
-.carrera-hoy summary::after { content: "›"; margin-left: auto; padding-left: 10px; color: var(--suave); font-size: 1.1rem; transition: transform .15s; }
-.carrera-hoy[open] summary::after { transform: rotate(90deg); }
-.linea-carrera { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 6px; border-top: 1px solid var(--borde);
-  color: var(--texto); text-decoration: none; }
-.linea-carrera .texto-linea-hoy { justify-content: flex-start; }
-.texto-linea-hoy { flex: 1 1 auto; min-width: 0; display: flex; justify-content: flex-end; font-weight: 600; font-size: .95rem; }
-/* always one line: a long name is cut with «…», the days (or the change of the weight) never */
-.texto-linea-hoy .nombre-linea { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.texto-linea-hoy .resto-linea { flex: none; white-space: pre; }
-.linea-carrera .chev, .dia-semana-plan .chev { color: var(--suave); font-size: 1.1rem; }
+.dia-semana-plan .chev { color: var(--suave); font-size: 1.1rem; }
 /* unit 160 (R-489..R-493, R12): «Semana del plan», a row per day: letter · its short names · ›
    unit 168 (R-507, R10) → 174 (R-539, R-540, R10): always open, «14–20 dic · N de M» between ‹ › (the
    word is what gets cut, never the dates nor «N de M»); each row ≥ 44 px and in ONE line, its link stretched over the

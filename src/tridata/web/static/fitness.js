@@ -64,7 +64,7 @@
 // either chart, or ← → on it, chooses it: below, its load and its activities (named by content, unit 123, each with
 // its load) or «Día de descanso»; tapping one opens its analysis (unit 124, `abrirActividad`). With less history than
 // the period the charts start where it does and say «desde el …»; a day of the first 42 says that the form is low.
-// Unit 157 (REC-80, R-468): in the list of a week a commute by bike (a ride outdoors under 45 min, `desplazamiento`
+// Unit 157 (REC-80, R-468): in the list of a week a commute by bike (a ride outdoors under 50 min, `desplazamiento`
 // of the server) goes at the end, dimmed (`.suave`) and with «Desplazamiento»; the detail of a ride outdoors carries
 // «Fue entrenamiento» (or «Fue desplazamiento»): POST /api/actividad/ID/clase, then Fitness and the week again. The
 // piece of the button (`botonClaseBici`) is shared with Hoy, as `lineaZapatilla`.

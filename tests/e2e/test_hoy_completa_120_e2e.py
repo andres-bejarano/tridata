@@ -6,9 +6,14 @@ on every screen and the phone remembers it. The figures are Barlow Condensed and
 itself (nothing asked to any other host) and kept for the app to open without network. Hoy shows the three rings, the
 training, the food «a N kcal del objetivo» with its three macros, the week by sport, the next race and the weight.
 Uses the `conftest.py` of unit 010 («today» is Wednesday 2026-10-21; Garmin is a `MagicMock`). Invented data only.
+
+Unit 174 (REC-89; R-99, R-373, R-503 changed on 2026-12-17; R-537..R-544): no hour of Garmin, no «Entreno de hoy» (today
+is its line in «Esta semana»), the food as «1.300 de 1.800 kcal» with the grams of each macro, the totals by sport
+inside «Esta semana» and the weight in the line of the pulse. The checks stay, where those things are now.
 """
 from __future__ import annotations
 
+import re
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -177,7 +182,7 @@ def test_abrir_oscuro_es_la_app_en_oscuro_de_verdad(servidor, abrir):  # unit 13
 def test_contraste_en_los_dos_temas(servidor, abrir, ir_a, tema):  # R1 · R-370: 4,5:1, the lime never as text on white
     _hoy_completa_de_prueba(servidor)
     p = _abrir_hoy(abrir, servidor, tema=tema)
-    expect(p.locator("#hoy-semana .fila-deporte")).to_have_count(4)
+    expect(p.locator("#hoy-semana-plan .fila-deporte")).to_have_count(4)  # unit 174 (R-541): inside the week
     _contraste(p, f"hoy-{tema}")
     ir_a(p, "dia")
     expect(p.locator("#queda-cifra")).not_to_have_text("—")
@@ -226,7 +231,7 @@ def test_hoy_completa(servidor, abrir, capturar, tema):  # R3, R4, R5, R6, R7 ·
     assert _fondo(p) == (NEGRO if tema == "oscuro" else CLARO)
     api = p.request.get(servidor.url + "/api/hoy").json()
 
-    # R7 · C-476: on top, the three rings with their state in words; the hour of Garmin and the button stay
+    # R7 · C-476: on top, the three rings with their state in words; the button stays (unit 174, R-537: no hour)
     llegas = p.locator("#hoy-como-llegas")
     assert llegas.bounding_box()["y"] < p.locator("#hoy-comida").bounding_box()["y"]
     expect(llegas.locator(".anillo svg")).to_have_count(3)
@@ -238,38 +243,42 @@ def test_hoy_completa(servidor, abrir, capturar, tema):  # R3, R4, R5, R6, R7 ·
     expect(p.locator("#hoy-hrv")).to_contain_text("en rango")
     expect(p.locator("#hoy-frescura")).to_contain_text("Forma")
     expect(p.locator("#hoy-frescura .estado-anillo")).not_to_be_empty()
-    expect(p.locator("#hoy-garmin-hora")).to_have_text("Garmin: sincronizado a las 9:05")
+    expect(p.locator("#hoy-garmin-hora")).to_have_count(0)
+    expect(llegas).not_to_contain_text("sincronizado")
     expect(p.locator("#hoy-actualizar")).to_have_text("↻ Actualizar Garmin")
+    expect(p.locator("#hoy-pulso")).to_have_text("Pulso 48 ppm")  # unit 174: in the line of the weight
 
-    # the training of today
-    expect(p.locator("#hoy-entreno")).to_contain_text("Rodaje Z2")
+    # the training of today (unit 174, R-540: its line in «Esta semana», the session done with a ✓)
+    expect(p.locator("#hoy-semana-plan .dia-semana-plan.hoy .sesion-semana-plan")).to_have_text(["Easy Run ✓ hecho"])
 
-    # R3 · C-470: the food in positive
-    queda = round(api["comida"]["queda_kcal"])
-    assert queda > 0
-    expect(p.locator("#hoy-comida .grande-hoy")).to_have_text(f"A {queda:,} kcal del objetivo".replace(",", "."))
+    # R3 · C-470 → unit 174 (R-544): «1.300 de N kcal», what is eaten of the objective
+    objetivo = f"{round(api['comida']['objetivo_kcal']):,}".replace(",", ".")
+    assert round(api["comida"]["queda_kcal"]) > 0
+    expect(p.locator("#hoy-comida .grande-hoy")).to_have_text(f"1.300 de {objetivo} kcal")
     expect(p.locator("#hoy-comida")).not_to_contain_text("quedan")
 
-    # R4 · C-472: protein, carbohydrates and fat with what was eaten, their objective in grams and a bar, unfolded
+    # R4 · C-472: protein, carbohydrates and fat with what was eaten and a bar, unfolded (unit 174, R-544: the grams
+    # eaten in the row; their objective in grams, in the detail)
     macros = p.locator("#hoy-macros-barras .macro-fila")
     expect(macros).to_have_count(3)
     expect(macros.nth(0)).to_contain_text("Proteína")
-    expect(macros.nth(0)).to_contain_text("112")
-    # unit 167 (R-372, R-502): «112 de 112–140 g», a row each
-    expect(macros.nth(0)).to_contain_text(f"112 de {api['macros']['hoy']['proteina']['objetivo_g'][0]}–")
+    expect(macros.nth(0).locator(".cifra-macro")).to_have_text("112 g")
     expect(macros.nth(1)).to_contain_text("Hidratos")
-    expect(macros.nth(1)).to_contain_text("150")
+    expect(macros.nth(1).locator(".cifra-macro")).to_have_text("150 g")
     expect(macros.nth(2)).to_contain_text("Grasa")
-    expect(macros.nth(2)).to_contain_text(f"40 de {api['grasa_objetivo_g']} g")
+    expect(macros.nth(2).locator(".cifra-macro")).to_have_text("40 g")
     expect(p.locator("#hoy-macros-barras .barra-macro")).to_have_count(3)
     expect(p.locator("#hoy-macros-semanas")).to_be_hidden()
     p.locator("#hoy-macros").click()  # the 8 weeks, one tap away
     expect(p.locator("#hoy-macros-semanas")).to_be_visible()
+    objetivo_p = api["macros"]["hoy"]["proteina"]["objetivo_g"]
+    expect(p.locator("#hoy-macros-semanas")).to_contain_text(f"Proteína: objetivo {objetivo_p[0]}–{objetivo_p[1]} g")
+    expect(p.locator("#hoy-macros-semanas")).to_contain_text(f"Grasa: objetivo ≥ {api['grasa_objetivo_g']} g")
     expect(p.locator("section#hoy")).to_be_visible()
     p.locator("#hoy-macros").click()
 
-    # R5 · C-473: this week by sport, with «1 de 2» in gym
-    semana = p.locator("#hoy-semana")
+    # R5 · C-473: this week by sport, with «1 de 2» in gym (unit 174, R-541: inside «Esta semana», under the days)
+    semana = p.locator("#hoy-semana-plan .semana-hoy")
     expect(semana.locator(".fila-deporte")).to_have_count(4)
     expect(semana.locator(".fila-deporte").nth(0)).to_contain_text("Natación")
     expect(semana.locator(".fila-deporte").nth(0)).to_contain_text("2,4 km")
@@ -279,18 +288,20 @@ def test_hoy_completa(servidor, abrir, capturar, tema):  # R3, R4, R5, R6, R7 ·
     expect(semana.locator(".fila-deporte").nth(2)).to_contain_text("24 km")
     expect(semana.locator(".fila-deporte").nth(3)).to_contain_text("Gimnasio")
     expect(semana.locator(".fila-deporte").nth(3)).to_contain_text("1 de 2")
-    expect(semana).to_contain_text("5 de 6 sesiones")
+    # unit 174 (R-539): the «N de M» of the week is its header now (what was done of the sessions planned)
+    expect(p.locator("#hoy-semana-plan-linea")).to_have_text("Esta semana · 19–25 oct · 5 de 6")
 
     # R6 · C-474, C-475: the next race and the weight with its trend
     expect(p.locator("#hoy-carrera")).to_be_visible()
     # unit 160 (R-496, R-497): one line each, without the big figure, the objective nor the chart
     expect(p.locator("#hoy-carrera")).to_contain_text("Maratón de Valencia · en 4 días")
     expect(p.locator("#hoy-carrera")).not_to_contain_text("objetivo")
-    expect(p.locator("#hoy-peso")).to_contain_text("71,4 kg · −0,6 en 14 días")
+    expect(p.locator("#hoy-peso")).to_contain_text("71,4 kg · −0,6 en 14 d")
     expect(p.locator("#hoy-peso svg")).to_have_count(0)
 
-    # unit 167 (R-98, C-139): «Entreno de hoy» unfolds now; Comida and «Cómo llegas» still navigate
+    # unit 167 (R-98, C-139) → unit 174: no «Entreno de hoy»; «Cómo llegas» navigates and Comida opens its detail
     expect(p.locator("section#hoy .tarjeta-hoy")).to_have_count(2)
+    expect(p.locator("#hoy-entreno")).to_have_count(0)
     _sin_scroll(p, f"hoy-{tema}")
     capturar(p, f"120-hoy-{tema}", completa=True)
     capturar(p, f"120-hoy-arriba-{tema}")
@@ -302,11 +313,14 @@ def test_kcal_por_encima_y_sin_carrera_ni_peso(servidor, abrir):  # R3 · C-471;
     api = p.request.get(servidor.url + "/api/hoy").json()
     encima = -round(api["comida"]["queda_kcal"])
     assert encima > 0
-    expect(p.locator("#hoy-comida .grande-hoy")).to_have_text(f"{encima} kcal por encima del objetivo")
+    # unit 174 (R-544): «2.300 de N kcal», in red past the objective
+    expect(p.locator("#hoy-comida .grande-hoy")).to_have_text(
+        f"2.300 de {round(api['comida']['objetivo_kcal']):,} kcal".replace(",", "."))
+    expect(p.locator("#hoy-comida")).to_have_class(re.compile(r"\bpasado\b"))
     expect(p.locator("#hoy-carrera")).to_be_hidden()  # no plan: no card
     expect(p.locator("#hoy-peso")).to_be_hidden()  # no weight: no card
-    expect(p.locator("#hoy-semana .fila-deporte")).to_have_count(4)
-    expect(p.locator("#hoy-semana")).not_to_contain_text(" de ")  # nothing foreseen: no «N de M»
+    expect(p.locator("#hoy-semana-plan .fila-deporte")).to_have_count(4)
+    expect(p.locator("#hoy-semana-plan .semana-hoy")).not_to_contain_text(" de ")  # nothing foreseen: no «N de M»
 
 
 def test_la_cifra_grande_de_nutricion_en_positivo(servidor, abrir):  # R3 · C-470, C-471 (Nutrición › Día)
@@ -348,11 +362,13 @@ def test_lo_de_al_lado_en_los_dos_temas(servidor, abrir, ir_a, capturar, tema): 
 def test_las_tarjetas_de_hoy_llevan_a_su_sitio(servidor, abrir):  # R8
     _hoy_completa_de_prueba(servidor)
     p = _abrir_hoy(abrir, servidor)
-    # unit 167 (R-98, C-139, R-496..R-498): «Entreno de hoy» unfolds instead (test_hoy_compacta_167_e2e.py); the race
-    # is opened before tapping its line, and the weight is its own line inside «Cómo llegas»
-    for tarjeta, url, visible in (("#hoy-comida h2", "#dia", "section#dia"),
+    # unit 167 (R-98, C-139, R-496..R-498): the race is opened before tapping its line, and the weight is its own
+    # line inside «Cómo llegas». Unit 174: the food goes to Día by «Ver Nutrición ›» (tapping it opens its detail,
+    # R-544) and «Esta semana» by its days (R-542: a day without anything done, that day in Fitness › Plan)
+    for tarjeta, url, visible in (("#hoy-comida .ver-mas", "#dia", "section#dia"),
                                   ("#hoy-como-llegas h2", "#fitness", "section#fitness"),
-                                  ("#hoy-semana h2", "#fitness/plan", "#fitness-plan"),
+                                  ("#hoy-semana-plan .dia-semana-plan[data-fecha='2026-10-25'] .letra-dia",
+                                   "#fitness/plan", "#fitness-plan"),
                                   ("#hoy-carrera-linea", "#fitness/plan", "#fitness-plan"),
                                   ("#hoy-peso", "#balance", "section#balance")):
         if tarjeta == "#hoy-carrera-linea":

@@ -53,7 +53,9 @@
          macros, this week by sport, the next race and the weight. The `.tarjeta-hoy` still take to their place; the
          new ones (`.tarjeta-ir`) too. Unit 167 (S-147): «Cómo llegas» with the weight · «Ayer» · «Entreno de hoy»
          folded with the movement · Comida · «Esta semana» · «Semana del plan» · «Próxima carrera» folded; the
-         training no longer navigates: it unfolds) ================= -->
+         training no longer navigates: it unfolds. Unit 174 (REC-89): «Cómo llegas» with one line of weight and pulse
+         · Comida in little room · «Esta semana» always open with the movement and the totals inside · «Próxima
+         carrera» folded; no «Entreno de hoy» and no «Ayer») ================= -->
     <section id="hoy" class="pantalla" data-pestana="hoy" aria-label="Hoy" hidden>
       <div class="hoy-cab">
         <h1 class="titulo-pantalla">Hoy</h1>
@@ -63,9 +65,10 @@
            is not a `.tarjeta-hoy` (those are the three cards of always and they navigate). Unit 106 (R-308): also the
            line of each run of today and yesterday with its shoe and «Cambiar» / «Elegir» -->
       <article id="hoy-zapatillas" class="tarjeta aviso-zapatillas" role="status" aria-live="polite" hidden></article>
-      <!-- unit 120 (R-376): sleep, HRV and form in three rings with their state in words; the resting HR under them.
-           Unit 167 (R-497, R-498, S-147): the weight in one line under the rings, a link to Nutrición › Balance (the
-           card itself takes to Fitness; its links do their own thing) -->
+      <!-- unit 120 (R-376): sleep, HRV and form in three rings with their state in words. Unit 174 (R-537, R-538):
+           under them ONE line «80,9 kg · +4,0 en 14 d · Pulso 59 ppm» (the weight a link to Nutrición › Balance; the
+           card itself takes to Fitness), no hour of the last sync, and the warning of Garmin only while it is not
+           syncing (`garmin_sync.aviso` of /api/hoy, the words of Nutrición › Día) -->
       <article id="hoy-como-llegas" class="tarjeta tarjeta-hoy llegas-hoy" data-ir="fitness">
         <div class="cab-hoy"><h2>Cómo llegas</h2><a class="ver-mas" href="#fitness">Ver Fitness ›</a></div>
         <ul class="anillos">
@@ -73,76 +76,53 @@
           <li id="hoy-hrv" class="anillo"></li>
           <li id="hoy-frescura" class="anillo"></li>
         </ul>
-        <a id="hoy-peso" class="linea-peso-hoy" href="#balance" hidden>
-          <span class="etiqueta-linea">Peso</span>
-          <span id="hoy-peso-texto" class="texto-linea-hoy"></span>
-          <span class="chev" aria-hidden="true">›</span>
-        </a>
-        <p id="hoy-pulso" class="pulso-hoy"></p>
-        <p id="hoy-garmin-hora" class="suave"></p>
+        <p id="hoy-llegas-linea" class="linea-llegas-hoy"><a id="hoy-peso" class="peso-llegas" href="#balance"
+           hidden></a><span id="hoy-llegas-punto" class="punto-llegas"></span><span id="hoy-pulso"
+           class="pulso-hoy"></span></p>
+        <p id="hoy-garmin-aviso" class="aviso" role="status" hidden></p>
         <p id="hoy-garmin-error" class="aviso" role="status" aria-live="polite" hidden></p>
         <button id="hoy-actualizar" type="button" class="principal">↻ Actualizar Garmin</button>
       </article>
-      <!-- unit 167 (R-505, G-88): «Ayer: Carrera · 45′ · 420 kcal» (or «Ayer: descanso»), taking to that day in
-           Fitness › Plan; hidden without Garmin data in the app -->
-      <a id="hoy-ayer" class="tarjeta linea-hoy linea-ayer" href="#fitness/plan" hidden>
-        <span class="texto-ayer"></span>
-        <span class="chev" aria-hidden="true">›</span>
-      </a>
-      <!-- unit 167 (R-503, R-504, R-98): one or two lines (the summary, a button) and the detail of always unfolded in
-           place by tapping it; the card does not navigate, its link does. The movement of the day in its line, also
-           folded -->
-      <article id="hoy-entreno" class="tarjeta entreno-hoy">
-        <div class="cab-hoy"><h2>Entreno de hoy</h2><a class="ver-mas" href="#fitness">Ver Fitness ›</a></div>
-        <button id="hoy-entreno-resumen" type="button" class="resumen-entreno" aria-expanded="false"
-                aria-controls="hoy-actividades"></button>
-        <div id="hoy-actividades" class="actividades-hoy" hidden></div>
-        <div id="hoy-movimiento" class="movimiento-hoy" hidden></div>
-      </article>
-      <!-- unit 120 (R-371, R-372): «A N kcal del objetivo» (or «N kcal por encima del objetivo») and, without opening
-           anything, protein, carbohydrates and fat (unit 167, R-502: a row each with its bar and the band of its
-           objective); tapping the macros opens their 8 weeks in place (unit 099) -->
-      <article id="hoy-comida" class="tarjeta tarjeta-hoy" data-ir="dia">
+      <!-- unit 174 (R-544, R-545): «X de Y kcal» with its bar and three short rows (Proteína, Hidratos, Grasa) with
+           the grams eaten and a thin bar with the band of the objective (R-502), always; tapping the food opens in
+           place its detail (the warning of foods without macros, the objectives and the 8 weeks, R-278). «Ver
+           Nutrición ›» still takes to Día -->
+      <article id="hoy-comida" class="tarjeta tarjeta-hoy comida-hoy">
         <div class="cab-hoy"><h2>Comida</h2><a class="ver-mas" href="#dia">Ver Nutrición ›</a></div>
-        <p class="grande-hoy num"><span class="antes">A</span> <span class="cifra">—</span> <small id="hoy-queda-texto">kcal del objetivo</small></p>
-        <div class="barra-hoy" aria-hidden="true"><span id="hoy-comida-barra"></span></div>
-        <p id="hoy-comida-detalle" class="suave"></p>
         <div id="hoy-macros" class="macros-hoy" role="button" tabindex="0" aria-expanded="false"
-             aria-controls="hoy-macros-semanas">
-          <p class="cab-macros"><span>Macros</span><span class="ver-semanas">8 semanas</span></p>
-          <p id="hoy-macros-aviso" class="aviso-macros" hidden></p>
+             aria-controls="hoy-macros-semanas" aria-label="Comida de hoy: ver el detalle de los macros">
+          <p class="grande-hoy num"><span class="cifra">—</span> <small id="hoy-queda-texto">kcal</small></p>
+          <div class="barra-hoy" aria-hidden="true"><span id="hoy-comida-barra"></span></div>
           <ul id="hoy-macros-barras" class="macros-barras"></ul>
-          <p id="hoy-macros-ayer" class="suave"></p>
-          <div id="hoy-macros-semanas" class="macros-semanas" hidden></div>
+        </div>
+        <p id="hoy-comida-detalle" class="aviso" role="status" hidden></p>
+        <div id="hoy-macros-semanas" class="macros-semanas" hidden>
+          <p id="hoy-macros-aviso" class="aviso-macros" hidden></p>
+          <ul id="hoy-macros-objetivos" class="objetivos-macros"></ul>
+          <div id="hoy-macros-lista" class="lista-macro-semanas"></div>
         </div>
       </article>
-      <!-- unit 120 (R-373): Monday to Sunday, by sport, with «N de M» when the plan in course foresaw sessions of it -->
-      <article id="hoy-semana" class="tarjeta tarjeta-ir" data-ir="fitness/plan">
-        <div class="cab-hoy"><h2>Esta semana</h2><span id="hoy-semana-sesiones" class="suave"></span></div>
-        <div id="hoy-semana-filas" class="semana-hoy"></div>
-      </article>
-      <!-- unit 160 (R-489..R-493): Monday to Sunday of the plan in course, a short name per session (G-92), today marked
-           and the marks of Fitness › Plan on the past days; each day takes to it in Fitness › Plan (the card itself
-           does not navigate: it is not a `.tarjeta-ir`). Hidden without a plan in course. Unit 167 (S-147): after
-           «Esta semana», still open (unit 168 folds it). Unit 168 (R-489, R-506..R-508): the week alive, folded in one
-           line («Semana 14–20 dic · 3 de 5 hechas») that opens in place; open, ‹ › to the week before and after (only
-           those) and the seven days with what was planned and what was done (done ✓, changed ↻, not done struck
-           through, out of the plan); a day takes to it in Fitness › Plan, a training done to its detail in Fitness.
-           Always there (without a plan, what was done is out of the plan) -->
+      <!-- unit 174 (R-539..R-542; R-507, R-508, R-373): «Esta semana · 14–20 dic · N de M», always open, between ‹ ›
+           (the week before and the one after); a line per day L..D with what was planned or done by its short name,
+           a ✓ on what was done (also changed or out of the plan, never said as such), «descanso» on a day without
+           anything, today marked. A day with a training done takes to its analysis in Fitness (strength: its
+           session); without anything done, to that day in Fitness › Plan. Under the days, this week only: the
+           movement of the day in one line and the totals by sport -->
       <article id="hoy-semana-plan" class="tarjeta semana-plan-hoy">
         <h2 class="cab-semana-viva">
-          <button id="hoy-semana-plan-anterior" type="button" class="flecha-semana-viva" aria-label="Semana anterior"
-                  hidden>‹</button>
-          <button id="hoy-semana-plan-linea" type="button" class="linea-semana-viva" aria-expanded="false"
-                  aria-controls="hoy-semana-plan-cuerpo"><span class="texto-semana"><span
-                  class="palabra-semana">Semana</span><span class="fechas-semana"></span><span
-                  class="cuenta-semana"></span></span></button>
-          <button id="hoy-semana-plan-siguiente" type="button" class="flecha-semana-viva" aria-label="Semana siguiente"
-                  hidden>›</button>
+          <button id="hoy-semana-plan-anterior" type="button" class="flecha-semana-viva"
+                  aria-label="Semana anterior">‹</button>
+          <span id="hoy-semana-plan-linea" class="linea-semana-viva"><span class="texto-semana"><span
+                class="palabra-semana">Esta semana</span><span class="fechas-semana"></span><span
+                class="cuenta-semana"></span></span></span>
+          <button id="hoy-semana-plan-siguiente" type="button" class="flecha-semana-viva"
+                  aria-label="Semana siguiente">›</button>
         </h2>
-        <div id="hoy-semana-plan-cuerpo" class="cuerpo-semana-viva" hidden>
-          <p id="hoy-semana-plan-aviso" class="aviso" role="status" aria-live="polite" hidden></p>
-          <ol id="hoy-semana-plan-dias" class="dias-semana-plan"></ol>
+        <p id="hoy-semana-plan-aviso" class="aviso" role="status" aria-live="polite" hidden></p>
+        <ol id="hoy-semana-plan-dias" class="dias-semana-plan"></ol>
+        <div id="hoy-semana-pie" class="pie-semana-hoy">
+          <div id="hoy-movimiento" class="movimiento-hoy" hidden></div>
+          <div id="hoy-semana-filas" class="semana-hoy"></div>
         </div>
       </article>
       <!-- unit 167 (R-496, R-498): the next race of the plan in course, folded at the end («Próxima carrera · en 23

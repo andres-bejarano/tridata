@@ -9,7 +9,7 @@
 // are gone, and the new version makes the phone let go of the old cache and its pages; v15: unit 082, suplementacion.js)
 // unit 120 kept v19 (the letters went into that same cache); unit 121 moves to v20: the maskable icon with margin
 // (new name), and every piece is fetched skipping the browser's HTTP cache so no old CSS sneaks into a new worker
-const VERSION = "tridata-cascaron-v25";  // unit 171: plan.js (el tipo de sesión), app.js (previsto del plan)
+const VERSION = "tridata-cascaron-v26";  // unit 174: hoy.js, index.html, estilos.css (Hoy sencilla)
 const CASCARON = [
   "/", "/static/app.js", "/static/estilos.css",
   // unit 010: the Peso tab, the settings page and the home-screen icon

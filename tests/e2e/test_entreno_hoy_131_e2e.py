@@ -7,6 +7,11 @@ what was foreseen beside it.
   HR, kcal) and the foreseen beside it; without a session foreseen, only what was done, as before; with nothing, as
   before.
 
+Unit 174 (REC-89, R-539, R-540, R-542; R-503 changed on 2026-12-17): Hoy no longer has «Entreno de hoy»; today is its
+line in «Esta semana»: the session by its short name before training, with a ✓ once done, «descanso» without anything.
+The detail of the session (strip, blocks) is looked at where that line takes: Fitness › Plan; what was done, in its
+analysis in Fitness. Each test keeps its case and checks it on today's line.
+
 Every value is invented (the server's «today» is Wednesday 21/10/2026, `conftest.HOY`).
 """
 from __future__ import annotations
@@ -84,6 +89,11 @@ def _abrir_hoy(abrir, servidor, oscuro: bool):
     return p
 
 
+def _hoy(p):
+    """Unit 174: today's line in «Esta semana» (Wednesday, the third)."""
+    return p.locator("#hoy-semana-plan .dia-semana-plan.hoy")
+
+
 def _comprobar(p, tarjeta, pantalla: str) -> None:
     ancho = p.evaluate("document.documentElement.scrollWidth")
     assert ancho <= 390, f"{pantalla}: horizontal scroll ({ancho}px)"
@@ -92,77 +102,66 @@ def _comprobar(p, tarjeta, pantalla: str) -> None:
 
 
 @TEMAS
-def test_antes_de_entrenar_la_sesion_prevista(servidor, abrir, capturar, oscuro):  # R4 · R-400, C-503
+def test_antes_de_entrenar_la_sesion_prevista(servidor, abrir, capturar, oscuro):  # R4 · R-400, C-503 → 174 R-539
     _plan(servidor, [(HOY - timedelta(days=1), "Rodaje 40'", ["40' suave"]), (HOY, "Series 3×5′ a 4:05", SERIES)],
           al_garmin="Series 3×5′ a 4:05")
     sufijo = "-oscuro" if oscuro else "-claro"
     p = _abrir_hoy(abrir, servidor, oscuro)
-    tarjeta = p.locator("#hoy-entreno")
-    expect(tarjeta.locator("h2")).to_have_text("Entreno de hoy · previsto")
-    expect(tarjeta.locator(".ver-mas")).to_have_text("Ver plan ›")
-    expect(tarjeta.locator(".ver-mas")).to_have_attribute("href", "#fitness/plan")
-    tarjeta.locator("#hoy-entreno-resumen").click()  # unit 167 (R-503): C-503 is the detail, unfolded in place
-    previsto = tarjeta.locator(".previsto-131")
-    expect(previsto).to_be_visible()
-    expect(previsto.locator(".titulo-131")).to_have_text("Series 3×5′ a 4:05")
-    tira = previsto.locator(".tira > span")
-    expect(tira).to_have_count(8)  # 20′ · 3 × (5′ + 2′) · 15′
-    assert [c.split()[0] for c in tira.evaluate_all("ns => ns.map((n) => n.className)")] == [
-        "z2", "z4", "rec", "z4", "rec", "z4", "rec", "z2"]
-    lineas = previsto.locator(".bloques-131")
-    expect(lineas).to_have_text("20′ suave · 3 × 5′ a 4:05 (2′ rec) · 15′ suave · ~56′ · ⌚ en tu Garmin")
-    expect(lineas.locator(".grupo-131")).to_have_text("3 × 5′ a 4:05 (2′ rec)")
-    expect(tarjeta).not_to_contain_text("Hoy aún no has entrenado")
+    expect(p.locator("#hoy-entreno")).to_have_count(0)  # unit 174 (R-539): no card «Entreno de hoy»
+    hoy = _hoy(p)
+    expect(hoy).to_have_attribute("data-fecha", "2026-10-21")
+    expect(hoy.locator(".sesion-semana-plan")).to_have_text(["Series"])  # foreseen: its short name, no mark
+    expect(hoy.locator(".marca")).to_have_count(0)
+    expect(p.locator("section#hoy")).not_to_contain_text("Hoy aún no has entrenado")
+    tarjeta = p.locator("#hoy-semana-plan")
     _comprobar(p, tarjeta, "previsto" + sufijo)
     capturar(p, f"entreno-previsto{sufijo}")
 
-    tarjeta.locator(".ver-mas").click()  # unit 167 (R-98, C-139): its link goes to the plan, the card no longer
+    hoy.locator(".letra-dia").click()  # the line takes to that day in Fitness › Plan, where the session is detailed
     expect(p.locator("section#fitness")).to_be_visible()
     expect(p).to_have_url(f"{servidor.url}/#fitness/plan")
+    miercoles = p.locator('#plan-semana .dia-plan[data-fecha="2026-10-21"]')
+    expect(miercoles).to_be_in_viewport()
+    expect(miercoles).to_contain_text("Series 3×5′ a 4:05")
+    expect(miercoles).to_contain_text("5′ a 4:05")  # its blocks
 
 
 @TEMAS
-def test_despues_lo_hecho_con_lo_previsto_al_lado(servidor, abrir, capturar, oscuro):  # R4 · R-400, C-504
+def test_despues_lo_hecho_con_lo_previsto_al_lado(servidor, abrir, capturar, oscuro):  # R4 · C-504 → 174 R-540, R-542
     _plan(servidor, [(HOY, "Series 3×5′ a 4:05", SERIES)])
     _carrera(servidor)
     sufijo = "-oscuro" if oscuro else "-claro"
     p = _abrir_hoy(abrir, servidor, oscuro)
-    tarjeta = p.locator("#hoy-entreno")
-    expect(tarjeta.locator("h2")).to_have_text("Entreno de hoy · hecho")
-    expect(tarjeta.locator(".ver-mas")).to_have_text("Ver Fitness ›")
-    tarjeta.locator("#hoy-entreno-resumen").click()  # unit 167 (R-503): C-504 is the detail, unfolded in place
-    hecho = tarjeta.locator(".actividad-hoy")
-    expect(hecho).to_be_visible()
-    expect(hecho.locator("strong")).to_have_text("San Sebastián – Chispa 2×5′ · 42 min")
-    expect(hecho.locator("span").first).to_have_text("Carrera · 8,4 km · 5:00/km · FC 141 · 605 kcal")
-    comparar = tarjeta.locator(".comparar-131")
-    expect(comparar.locator(".fila-131")).to_have_count(2)
-    expect(comparar.locator(".fila-131").nth(0)).to_have_text("Previsto Series 3×5′ a 4:05 · ~56′")
-    expect(comparar.locator(".fila-131").nth(1)).to_have_text("Hecho 8,4 km · 42′")
-    expect(tarjeta.locator(".tira")).to_have_count(0)
-    _comprobar(p, tarjeta, "hecho" + sufijo)
+    expect(p.locator("#hoy-entreno")).to_have_count(0)
+    hoy = _hoy(p)
+    expect(hoy.locator(".sesion-semana-plan")).to_have_text(["Series ✓ hecho"])  # done: ✓ and nothing else
+    expect(hoy.locator(".tira")).to_have_count(0)
+    _comprobar(p, p.locator("#hoy-semana-plan"), "hecho" + sufijo)
     capturar(p, f"entreno-hecho{sufijo}")
+    hoy.locator(".sesion-semana-plan").click()  # what was done: its analysis in Fitness (name, distance, pace…)
+    expect(p).to_have_url(f"{servidor.url}/#fitness/semanas/2026-10-19/r-131")
+    expect(p.locator('#fitness-semana-lista button.actividad-semana[data-id="r-131"]')).to_have_attribute(
+        "aria-expanded", "true")
+    expect(p.locator("#fitness-sesion")).to_be_visible()
 
 
-def test_sin_plan_solo_lo_hecho_y_sin_nada_como_siempre(servidor, abrir):  # R4 · C-505
+def test_sin_plan_solo_lo_hecho_y_sin_nada_como_siempre(servidor, abrir):  # R4 · C-505 → 174 R-540
     p = _abrir_hoy(abrir, servidor, False)
-    tarjeta = p.locator("#hoy-entreno")
-    expect(tarjeta.locator("h2")).to_have_text("Entreno de hoy")
-    expect(tarjeta).to_contain_text("Hoy aún no has entrenado.")
-    expect(tarjeta.locator(".previsto-131, .comparar-131")).to_have_count(0)
+    expect(p.locator("#hoy-entreno")).to_have_count(0)
+    expect(_hoy(p).locator(".sesion-semana-plan")).to_have_text(["descanso"])  # nothing: «descanso»
+    expect(p.locator("section#hoy")).not_to_contain_text("Hoy aún no has entrenado")
 
     _carrera(servidor)
     p = _abrir_hoy(abrir, servidor, False)
-    tarjeta = p.locator("#hoy-entreno")
-    expect(tarjeta.locator("h2")).to_have_text("Entreno de hoy")
-    expect(tarjeta.locator(".actividad-hoy strong")).to_have_text("San Sebastián – Chispa 2×5′ · 42 min")
-    expect(tarjeta.locator(".comparar-131")).to_have_count(0)
-    expect(tarjeta.locator(".ver-mas")).to_have_attribute("href", "#fitness")
+    hoy = _hoy(p)
+    expect(hoy.locator(".sesion-semana-plan")).to_have_text(["Carrera 42′ ✓ hecho"])  # only what was done
+    expect(hoy.locator(".sesion-semana-plan")).to_have_attribute("href", "#fitness/semanas/2026-10-19/r-131")
 
 
-def test_un_dia_de_descanso_no_es_un_previsto(servidor, abrir):  # R4
+def test_un_dia_de_descanso_no_es_un_previsto(servidor, abrir):  # R4 → 174 R-539 (G-92: a rest day is «Rest»)
     _plan(servidor, [(HOY, "Descanso", ["descanso"])])
     p = _abrir_hoy(abrir, servidor, False)
-    tarjeta = p.locator("#hoy-entreno")
-    expect(tarjeta.locator("h2")).to_have_text("Entreno de hoy")
-    expect(tarjeta).to_contain_text("Hoy aún no has entrenado.")
+    expect(p.locator("#hoy-entreno")).to_have_count(0)
+    expect(_hoy(p).locator(".sesion-semana-plan")).to_have_text(["Rest"])
+    expect(_hoy(p).locator(".marca")).to_have_count(0)
+    expect(p.locator("section#hoy")).not_to_contain_text("Hoy aún no has entrenado")

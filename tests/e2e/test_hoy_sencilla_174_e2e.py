@@ -167,7 +167,8 @@ def test_flechas_y_la_semana_siguiente(servidor, abrir):  # R3 · R-507
     expect(linea).to_have_text("12–18 oct · 2 de 1")  # P-20261217-b7d9b4a4: only the dates
     expect(_piezas(p, 0)).to_have_text(["Easy Run ✓ hecho"])
     expect(_piezas(p, 6)).to_have_text(["Natación 40′ ✓ hecho"])  # out of the plan: a ✓ and nothing else
-    expect(p.locator("#hoy-semana-pie")).to_be_hidden()  # the movement and the totals are this week's
+    expect(p.locator("#hoy-semana-pie")).to_be_visible()  # unit 180 (R-568): the week before, its own totals
+    expect(p.locator("#hoy-semana-plan .semana-hoy .fila-deporte").first).to_contain_text("40 min")
     expect(p.locator("#hoy-semana-plan-anterior")).to_be_disabled()
     p.locator("#hoy-semana-plan-siguiente").click()
     expect(linea).to_have_text("19–25 oct · 3 de 5")  # P-20261217-b7d9b4a4: only the dates
@@ -192,7 +193,7 @@ def test_movimiento_y_totales_dentro_de_la_semana(servidor, abrir, capturar):  #
     expect(filas.nth(1)).to_contain_text("2 h 19")
     expect(filas.nth(2)).to_contain_text("8 km")
     expect(filas.nth(2)).to_contain_text("40 min")  # unit 178 (R-552): its time, not «1 de 3»
-    expect(filas.nth(3)).to_contain_text("0 sesiones")  # not «0 de 1»
+    expect(filas.nth(3).locator(".valor-deporte")).to_have_text("0 min")  # unit 180 (R-566); not «0 de 1»
     expect(tarjeta.locator(".semana-hoy")).not_to_contain_text(re.compile(r"\d+ de \d+"))
     assert tarjeta.locator(".semana-hoy").bounding_box()["y"] > _filas(p).last.bounding_box()["y"], "under the days"
     tarjeta.scroll_into_view_if_needed()

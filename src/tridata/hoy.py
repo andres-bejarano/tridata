@@ -240,14 +240,15 @@ def _previstas(planes: Planes | None, lunes: date, domingo: date, hoy: date) -> 
     return cuenta
 
 
-def semana(store: DataStore | None, planes: Planes | None, hoy: date) -> dict[str, Any]:
+def semana(store: DataStore | None, planes: Planes | None, hoy: date, lunes: date | None = None) -> dict[str, Any]:
     """R-373 (C-473): this Monday-to-Sunday week by sport — `{lunes, domingo, deportes, sesiones}`. Each sport
     `{clave, nombre, sesiones, km, segundos, texto, previstas}`: swimming and running say km, bike hours, gym sessions;
     `previstas` is how many sessions of it the plan in course has this week (None without any). `sesiones` is
-    `{hechas, previstas}` of the four sports when the plan foresees any this week, else None."""
+    `{hechas, previstas}` of the four sports when the plan foresees any this week, else None. Unit 180 (R-568): the
+    same count for the week of `lunes` (by default, today's), so the week before says its times as this one."""
     from .plan.semanas import hecho
 
-    lunes = hoy - timedelta(days=hoy.weekday())
+    lunes = lunes or hoy - timedelta(days=hoy.weekday())
     domingo = lunes + timedelta(days=6)
     h = hecho(store, lunes, domingo, hoy) or {}
     previstas = _previstas(planes, lunes, domingo, hoy)

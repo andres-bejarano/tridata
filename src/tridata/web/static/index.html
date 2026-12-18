@@ -90,12 +90,13 @@
       <!-- unit 174 (R-544, R-545): «X de Y kcal» with its bar and three short rows (Proteína, Hidratos, Grasa) with
            the grams eaten and a thin bar with the band of the objective (R-502), always; tapping the food opens in
            place its detail (the warning of foods without macros, the objectives and the 8 weeks, R-278). «Ver
-           Nutrición ›» still takes to Día -->
+           Nutrición ›» still takes to Día. Unit 180 (R-565): no «Comida» in sight (only for the screen reader) and
+           «X de Y kcal» in the line of «Ver Nutrición ›» -->
       <article id="hoy-comida" class="tarjeta tarjeta-hoy comida-hoy">
-        <div class="cab-hoy"><h2>Comida</h2><a class="ver-mas" href="#dia">Ver Nutrición ›</a></div>
+        <h2 class="solo-lector">Comida</h2>
+        <div class="cab-hoy"><p class="grande-hoy num"><span class="cifra">—</span> <small id="hoy-queda-texto">kcal</small></p><a class="ver-mas" href="#dia">Ver Nutrición ›</a></div>
         <div id="hoy-macros" class="macros-hoy" role="button" tabindex="0" aria-expanded="false"
              aria-controls="hoy-macros-semanas" aria-label="Comida de hoy: ver el detalle de los macros">
-          <p class="grande-hoy num"><span class="cifra">—</span> <small id="hoy-queda-texto">kcal</small></p>
           <div class="barra-hoy" aria-hidden="true"><span id="hoy-comida-barra"></span></div>
           <ul id="hoy-macros-barras" class="macros-barras"></ul>
         </div>

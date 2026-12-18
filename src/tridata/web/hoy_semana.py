@@ -10,7 +10,9 @@ Without a plan in course, or a week without anything of it, the week is still th
 plan» (R8 of unit 168): never None.
 
     GET /api/hoy/semana?lunes=AAAA-MM-DD   the week before, this one or the one after (400 any other day); read only,
-                                           behind the middleware `Origen` of the app, as every route
+                                           behind the middleware `Origen` of the app, as every route. Unit 180
+                                           (R-568): the week before and this one also bring `deportes`, the times
+                                           by sport of `hoy.semana` for that Monday; the one after, not
 """
 from __future__ import annotations
 
@@ -95,6 +97,17 @@ def semana_del_plan(planes: Any, store: Any, hoy: date) -> dict[str, Any]:
     return semana_viva(planes, store, hoy)
 
 
+def _semana_con_deportes(planes: Any, store: Any, hoy: date, lunes: date) -> dict[str, Any]:
+    """Unit 180 (R-568, C-737, C-738): the week alive plus its four sports (`deportes`, the same count as `semana` of
+    /api/hoy, `hoy.semana` with this Monday); the week after, without `deportes` (nothing done yet)."""
+    from ..hoy import semana
+
+    resultado = semana_viva(planes, store, hoy, lunes)
+    if lunes <= lunes_de(hoy):
+        resultado["deportes"] = semana(store, planes, hoy, lunes)["deportes"]
+    return resultado
+
+
 def rutas(planes: Any, store: Any, hoy: Callable[[], date]) -> list[Route]:
     async def ver_semana(request: Request) -> Response:
         dia_hoy = hoy()
@@ -104,7 +117,7 @@ def rutas(planes: Any, store: Any, hoy: Callable[[], date]) -> list[Route]:
             return JSONResponse({"error": SEMANA_MAL}, status_code=400)
         if lunes.weekday() != 0 or abs((lunes - lunes_de(dia_hoy)).days) > 7:
             return JSONResponse({"error": SEMANA_MAL}, status_code=400)
-        return JSONResponse(await run_in_threadpool(semana_viva, planes, store, dia_hoy, lunes))
+        return JSONResponse(await run_in_threadpool(_semana_con_deportes, planes, store, dia_hoy, lunes))
 
     return [Route("/api/hoy/semana", ver_semana)]
 

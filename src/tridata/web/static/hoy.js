@@ -104,6 +104,7 @@ let desplazamiento = 0; // unit 168: the week on screen, −1 · 0 · +1 from th
 let peticionSemana = 0; // unit 168: drops a late answer of another week
 let toquesSemana = 0; // unit 168: taps on the week (‹ ›): a late /api/hoy does not undo them
 let semanaDeHoy = null; // unit 174 (R-541): the totals by sport of this week (`semana` of /api/hoy)
+let deportesOtra = null; // unit 180 (R-568): the totals by sport of the week before (`deportes` of /api/hoy/semana)
 let detalleMacros = null; // unit 174 (R-545): what the detail of the food paints when it is opened
 
 export function iniciarHoy(opciones) {
@@ -434,10 +435,13 @@ function tiempo(segundos) {
 
 const unDecimal = formatoNumero({ maximumFractionDigits: 1 }); // «32», «6,6» (as `hoy.py::_coma`)
 
-// unit 178 (R-552): «1 h 14 · 32 km», «0 min»; the gym, «1 sesión», «0 sesiones». Never «N de M»
+// unit 178 (R-552): «1 h 14 · 32 km», «0 min». Never «N de M». Unit 180 (R-566): the gym, its time and its sessions,
+// «1 h 19 · 1 sesión», «2 h 05 · 2 sesiones»; without anything, «0 min»
 function valorDeporte(d) {
-  if (d.clave === "gimnasio") return `${d.sesiones} ${d.sesiones === 1 ? "sesión" : "sesiones"}`;
-  return [tiempo(d.segundos || 0), d.km > 0 ? `${unDecimal.format(d.km)} km` : null].filter(Boolean).join(" · ");
+  const otro = d.clave === "gimnasio"
+    ? (d.sesiones > 0 ? `${d.sesiones} ${d.sesiones === 1 ? "sesión" : "sesiones"}` : null)
+    : (d.km > 0 ? `${unDecimal.format(d.km)} km` : null);
+  return [tiempo(d.segundos || 0), otro].filter(Boolean).join(" · ");
 }
 
 // unit 178 (R-553): each bar against the sport with the most time of the week (the gym by its time too); a week
@@ -454,14 +458,19 @@ function pintarSemana(s) {
     fila.append(nodo("span", "nombre-deporte", d.nombre), pista, nodo("span", "valor-deporte num", valorDeporte(d)));
     return fila;
   }));
+  // unit 180 (R-567): «Total 3 h 13», the sum of the four with the same hours as each sport; nothing, «Total 0 min»
+  const total = nodo("div", "fila-total");
+  const suma = s.deportes.reduce((n, d) => n + (d.segundos || 0), 0);
+  total.append(nodo("span", "nombre-deporte", "Total"), nodo("span"), nodo("span", "valor-deporte num", tiempo(suma)));
+  $("hoy-semana-filas").append(total);
 }
 
-// the totals are this week's: only under this week (on the week before or after, hidden)
+// unit 180 (R-568): the totals of the week on screen — this one (/api/hoy), the week before (its `deportes` of
+// /api/hoy/semana, once they arrive); the one after, or a week that did not load, none (hidden)
 function pintarPie() {
-  const enEsta = desplazamiento === 0;
-  $("hoy-semana-pie").hidden = !enEsta;
-  if (!enEsta) return;
-  pintarSemana(semanaDeHoy);
+  const s = desplazamiento === 0 ? semanaDeHoy : (desplazamiento < 0 && deportesOtra ? { deportes: deportesOtra } : null);
+  $("hoy-semana-pie").hidden = !s;
+  pintarSemana(s);
 }
 
 // -- unit 160: «Semana del plan»; unit 168: the week alive; unit 174: always open, a ✓ on what was done -------------
@@ -569,6 +578,7 @@ async function irASemana(paso) {
   if (!lunesActual || otro < -1 || otro > 1) return;
   toquesSemana++;
   desplazamiento = otro;
+  deportesOtra = null; // the old times never mix with the new week
   pintarFlechas();
   pintarPie();
   const mia = ++peticionSemana;
@@ -584,6 +594,7 @@ async function irASemana(paso) {
     $("hoy-semana-plan-aviso").hidden = false;
     return;
   }
+  deportesOtra = datos.deportes?.length ? datos.deportes : null;
   pintarSemanaViva(datos);
 }
 

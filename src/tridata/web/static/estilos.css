@@ -612,6 +612,10 @@ button.anadir-linea { margin-top: 0; }
 .grande-hoy small { font-size: .95rem; font-weight: 500; color: var(--suave); }
 .grande-hoy .cifra { font-family: var(--letra-cifra); font-size: 2.4rem; font-weight: 700; color: var(--lima-texto); }
 .tarjeta-hoy.pasado .cifra { color: var(--peligro); }
+/* unit 180 (R-565): the figure is the first line of the food, at the height of «Ver Nutrición ›» (one line at 360 px) */
+.comida-hoy .cab-hoy { margin-bottom: 8px; }
+.comida-hoy .cab-hoy .grande-hoy { margin: 0; flex-wrap: nowrap; min-width: 0; white-space: nowrap; }
+.comida-hoy .cab-hoy .grande-hoy .cifra { font-size: 2.1rem; }
 .barra-hoy { height: 8px; border-radius: 4px; background: var(--pista); overflow: hidden; }
 .barra-hoy span { display: block; height: 100%; width: 0; background: var(--acento); }
 .tarjeta-hoy.pasado .barra-hoy span { background: var(--peligro); }
@@ -681,11 +685,13 @@ button.anadir-linea { margin-top: 0; }
    time and km, no movement of the day nor «N de M», every bar in sight (measured against the sport with the most time) */
 .pie-semana-hoy { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--borde); }
 .semana-hoy { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; gap: 8px 10px; align-items: center; margin-top: 8px; }
-.fila-deporte { display: contents; }
+.fila-deporte, .fila-total { display: contents; }
 .nombre-deporte { font-size: .9rem; }
 .barra-deporte { height: 8px; border-radius: 4px; background: var(--pista); overflow: hidden; }
 .barra-deporte span { display: block; height: 100%; width: 0; }
 .valor-deporte { text-align: right; font-size: .88rem; color: var(--suave); white-space: nowrap; }
+/* unit 180 (R-567): under the four sports, «Total 3 h 13» (no bar) */
+.fila-total .nombre-deporte, .fila-total .valor-deporte { font-weight: 600; color: var(--texto); }
 .dia-semana-plan .chev { color: var(--suave); font-size: 1.1rem; }
 /* unit 160 (R-489..R-493, R12): «Semana del plan», a row per day: letter · its short names · ›
    unit 168 (R-507, R10) → 174 (R-539, R-540, R10): always open, «14–20 dic · N de M» between ‹ › (the

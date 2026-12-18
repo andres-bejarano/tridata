@@ -232,7 +232,7 @@ def test_las_demas_tarjetas_siguen_navegando(servidor, abrir):  # R5 · C-139 �
     expect(p).to_have_url(f"{servidor.url}/#fitness")
     p.locator("nav.pestanas .pestana", has_text="Hoy").click()
     expect(p.locator("section#hoy")).to_be_visible()
-    p.locator("#hoy-comida h2").click()  # unit 174: tapping the food opens its detail in place
+    p.locator("#hoy-comida .grande-hoy").click()  # unit 174 → 180 (R-565): tapping the food opens its detail
     expect(p.locator("#hoy-macros-semanas")).to_be_visible()
     expect(p.locator("section#hoy")).to_be_visible()
     p.locator("#hoy-comida .ver-mas").click()  # «Ver Nutrición ›» still takes to Día

@@ -194,7 +194,9 @@ def test_semana_por_deporte(servidor, abrir, capturar, tema, ancho):  # R3, R4 (
     p = _abrir(abrir, servidor, tema, ancho)
     filas = _deportes(p)
     expect(filas.locator(".nombre-deporte")).to_have_text(DEPORTES)
-    expect(filas.locator(".valor-deporte")).to_have_text(["0 min", "1 h 14 · 32 km", "40 min · 6,6 km", "1 sesión"])
+    # unit 180 (R-566): the gym says its time and its sessions
+    expect(filas.locator(".valor-deporte")).to_have_text(["0 min", "1 h 14 · 32 km", "40 min · 6,6 km",
+                                                          "45 min · 1 sesión"])
     expect(p.locator("#hoy-semana-plan .semana-hoy")).not_to_contain_text(re.compile(r"\d+ de \d+"))
     partes = [_parte_llena(filas.nth(i)) for i in range(4)]
     assert partes[1] == pytest.approx(1, abs=0.01), partes  # the bike: the most time, full
@@ -215,7 +217,7 @@ def test_semana_vacia_barras_vacias(servidor, abrir, capturar):  # R3, R4 · C-7
     servidor.ahora = datetime(2026, 10, 19, 8, 0)
     p = _abrir(abrir, servidor)
     filas = _deportes(p)
-    expect(filas.locator(".valor-deporte")).to_have_text(["0 min", "0 min", "0 min", "0 sesiones"])
+    expect(filas.locator(".valor-deporte")).to_have_text(["0 min", "0 min", "0 min", "0 min"])  # unit 180 (R-566)
     assert [_parte_llena(filas.nth(i)) for i in range(4)] == [0, 0, 0, 0]
     for i in range(4):
         expect(filas.nth(i).locator(".barra-deporte")).to_be_visible()
@@ -245,7 +247,10 @@ def test_comida_y_siete_dias_igual(servidor, abrir):  # R6 · row 5
     expect(p.locator("#hoy-semana-plan-anterior")).to_be_visible()
     expect(p.locator("#hoy-semana-plan-siguiente")).to_be_visible()
     p.locator("#hoy-semana-plan-anterior").click()
-    expect(p.locator("#hoy-semana-pie")).to_be_hidden()  # the totals are this week's
+    # unit 180 (R-568): the week before shows its own totals (the swim of 40 min of every test server, Sunday 18)
+    expect(linea).to_contain_text("12–18 oct")
+    expect(p.locator("#hoy-semana-pie")).to_be_visible()
+    expect(_deportes(p).locator(".valor-deporte")).to_have_text(["40 min", "0 min", "0 min", "0 min"])
     p.locator("#hoy-semana-plan-siguiente").click()
     expect(p.locator("#hoy-semana-pie")).to_be_visible()
     expect(linea).to_have_text("19–25 oct · 3 de 2")

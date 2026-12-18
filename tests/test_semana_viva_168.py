@@ -303,7 +303,10 @@ def test_la_anterior_y_la_siguiente(tmp_path):  # R5 · C-645
     assert _sesiones(despues, 1) == [("Easy Run", None)] and _sesiones(despues, 3) == [("Series", None)]
     assert (despues["planeadas"], despues["hechas"]) == (2, 0)
     actual = e.cliente.get("/api/hoy/semana?lunes=2026-10-19").json()
-    assert actual == e.hoy_api()["semana_plan"]
+    hoy_api = e.hoy_api()
+    # unit 180 (R-568): the route adds this week's `deportes`, the very same `semana.deportes` of /api/hoy
+    assert actual.pop("deportes") == hoy_api["semana"]["deportes"]
+    assert actual == hoy_api["semana_plan"]
 
 
 @pytest.mark.parametrize("lunes", ["2026-10-20", "2026-10-05", "2026-11-02", "nada", ""])

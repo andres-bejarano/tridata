@@ -688,7 +688,9 @@ def a_garmin(sesion: Mapping[str, Any], zonas: ZonasDelDia | None = None,
         grupo: dict[str, Any] = {"type": "RepeatGroupDTO", "stepOrder": orden, "stepType": _tipo_paso("repeat"),
                                  "childStepId": grupos, "numberOfIterations": veces, "smartRepeat": False,
                                  "endCondition": dict(_FIN["iterations"]), "endConditionValue": float(veces),
-                                 "workoutSteps": []}
+                                 # bug 182: Garmin's «skip last recovery» box, so the last repetition goes straight
+                                 # to the cool-down (the recovery goes between repetitions, C-199)
+                                 "skipLastRestStep": True, "workoutSteps": []}
         orden += 1
         if nado:  # unit 173: the series with its stroke and, always, its rest (by time, or until the button)
             grupo["workoutSteps"].append(_paso_nado(orden, "interval", b.cuanto, b.estilo or 0, grupos))

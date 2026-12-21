@@ -57,7 +57,7 @@ def resumen_completo(fecha: date, *, registro: RegistroComidas, pesos: RegistroP
     cuando = "de hoy" if fecha == hoy else "de ese día"
     try:
         _, basal, config = config_gasto_del_dia(fecha, ajustes, pesos)
-        estimado = gasto_estimado_del_dia(fecha, ajustes, pesos, objetivos, store, cuando=cuando)
+        estimado = gasto_estimado_del_dia(fecha, ajustes, pesos, objetivos, store, cuando=cuando, hoy=hoy)  # bug 181
     except ValueError as exc:
         raise FaltanAjustes(str(exc)) from None
     ventana = pesos.entre(fecha - timedelta(days=6), fecha)

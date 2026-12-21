@@ -4,7 +4,7 @@ The app of `conftest.py` («today» Wednesday 2026-10-21, every outside service 
 (week 19-25/10, «Rodaje 40′» on Sunday) and invented rides of 60 min and 480 kcal in the last weeks. In Fitness › Plan
 he adds on Thursday «Fuerza tren inferior» of type gimnasio (Hoy says «Gym» that day), on Friday «Bici 1 h» of type
 bici (Nutrición › día of Friday shows its planned training «del plan», without «Cambiar» nor «Quitar», and the
-expenditure 480 kcal up), and changes Sunday's run to type descanso (Hoy says «Rest», Nutrición no planned training).
+expenditure 480 − 66.7 of the basal of its 60 min up, bug 181), and changes Sunday's run to type descanso (Hoy says «Rest», Nutrición no planned training).
 With `TRIDATA_CAPTURAS` the form with the selector is saved at 390 and 360 px, light and dark.
 """
 from __future__ import annotations
@@ -144,7 +144,7 @@ def test_tipo_de_sesion_y_su_previsto(servidor, abrir, ir_a, capturar):  # R1, R
     expect(filas.first.locator("button")).to_have_count(0)
     expect(p.locator("#desglose")).to_contain_text("Entreno previsto · Bici 1 h (60 min)")
     p.wait_for_function(f"() => document.querySelector('#gasto-total').textContent.replace(/\\D/g, '') === "
-                        f"'{gasto_viernes + 480}'")
+                        f"'{gasto_viernes + round(480 - 66.7)}'")  # bug 181: minus the basal of its 60 min
     capturar(p, "171-nutricion-previsto-del-plan", completa=True)
     _cerrar_hoja(p)
 

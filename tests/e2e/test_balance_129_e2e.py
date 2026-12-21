@@ -54,8 +54,8 @@ def _pesos_de_tres_meses(servidor) -> None:
 
 def _trece_semanas(servidor) -> None:
     """The history of conftest from Monday 27 Jul (each full week −60 kcal/day on 1,940 eaten and 2,000 spent) and
-    700 kcal more each day of the week of 12 Oct; that Sunday conftest's swim spends 310 more: +4.170 in the week,
-    +596 kcal/day, 2,044 spent on average."""
+    700 kcal more each day of the week of 12 Oct; that Sunday conftest's swim spends 310 − 44.4 of the basal of its
+    40 min (bug 181) = 265.6 more: +4.214 in the week, +602 kcal/day, 2,038 spent on average."""
     for i in range(7):
         servidor.apuntar("Extra de prueba", DOCE + timedelta(days=i), None, 700, hoy=HOY)
     servidor.historial_de_prueba(INICIO_HISTORIAL)
@@ -181,7 +181,7 @@ def test_tus_semanas_abrir_y_comparar(servidor, abrir, capturar, oscuro, ir_a): 
     assert _texto(filas.nth(0).locator(".sem-fechas")) == "19 – 25 oct · 2 d"  # R5: 2 days, their mean
     assert _texto(filas.nth(0).locator(".sem-kcal")) == "−360"
     assert _texto(filas.nth(1).locator(".sem-fechas")) == "12 – 18 oct"
-    assert _texto(filas.nth(1).locator(".sem-kcal")) == "+596"
+    assert _texto(filas.nth(1).locator(".sem-kcal")) == "+602"  # bug 181: was +596 with the gross swim
     assert re.fullmatch(r"\d\d,\d", _texto(filas.nth(1).locator(".sem-peso")))
     expect(caja).not_to_contain_text("Semana del")  # no long sentences any more
     todas = caja.locator("#balance-semanas-todas")
@@ -202,9 +202,9 @@ def test_tus_semanas_abrir_y_comparar(servidor, abrir, capturar, oscuro, ir_a): 
     abierta = caja.locator("#balance-semana-abierta")
     expect(abierta).to_be_visible()
     expect(abierta.locator("#abierta-titulo")).to_have_text("12 – 18 oct")
-    expect(abierta.locator("#abierta-balance")).to_contain_text("+4.170")
-    expect(abierta.locator("#abierta-media")).to_contain_text("+596")
-    expect(abierta.locator("#abierta-media")).to_contain_text("kcal/día · +29,1 %")
+    expect(abierta.locator("#abierta-balance")).to_contain_text("+4.214")  # bug 181: +4.170 + 44.4 of basal
+    expect(abierta.locator("#abierta-media")).to_contain_text("+602")
+    expect(abierta.locator("#abierta-media")).to_contain_text("kcal/día · +29,5 %")
     expect(abierta.locator("#abierta-peso")).to_contain_text(re.compile(r"\d\d,\d"))
     expect(abierta.locator("#abierta-peso")).to_contain_text(re.compile(r"[▲▼] \d,\d kg|igual"))
     barras = abierta.locator("svg#abierta-barras g.bal-dia")
@@ -223,11 +223,11 @@ def test_tus_semanas_abrir_y_comparar(servidor, abrir, capturar, oscuro, ir_a): 
     comparar = abierta.locator("#balance-comparar")
     expect(abierta.locator("#balance-comparar-con")).to_have_value(CINCO.isoformat())
     assert _textos(comparar.locator("tr")) == [
-        "esta 5 – 11 oct", "kcal/día +596 −60", "Comido de media 2.640 1.940", "Gasto de media 2.044 2.000",
+        "esta 5 – 11 oct", "kcal/día +602 −60", "Comido de media 2.640 1.940", "Gasto de media 2.038 2.000",
         _textos(comparar.locator("tr"))[-1]]
     assert re.fullmatch(r"Peso \d\d,\d kg \d\d,\d kg", _textos(comparar.locator("tr"))[-1])
     abierta.locator("#balance-comparar-con").select_option("2026-10-19")
-    expect(comparar.locator("tr").nth(1)).to_have_text(re.compile(r"kcal/día\s*\+596\s*−360"))
+    expect(comparar.locator("tr").nth(1)).to_have_text(re.compile(r"kcal/día\s*\+602\s*−360"))
     comparar.scroll_into_view_if_needed()
     capturar(p, "129-comparar" + sufijo)
 

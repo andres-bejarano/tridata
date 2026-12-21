@@ -247,7 +247,9 @@ def test_r3_las_kcal_de_ejercicio_del_dia_son_las_de_los_tramos(store):
     assert del_dia[DIA.isoformat()]["exercise_calories"] == pytest.approx(kcal)
     gasto = estimar_gasto(ConfigGasto(basal_kcal=1600.0, kcal_por_paso=0.04), {"stat_date": DIA.isoformat(),
                           "steps": 20000}, store.activities_between(DIA, DIA))
-    assert gasto["desglose"]["entreno_hecho_kcal"] == pytest.approx(kcal)
+    # bug 181 (R1): each leg adds its kcal minus the basal of its minutes (1600 / 1440 per minute)
+    netas = sum(h[7] - round(1600.0 * h[3] / 60 / 1440, 1) for h in HIJAS)
+    assert gasto["desglose"]["entreno_hecho_kcal"] == pytest.approx(netas)
     # the daily metrics of the coach (`get_daily_metrics`, from `export_all`) too
     exportadas = MarkdownExporter._daily_activity_aggregates(store.export_all()["activities"])
     assert exportadas[DIA.isoformat()]["exercise_calories"] == pytest.approx(kcal)

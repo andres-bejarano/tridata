@@ -23,6 +23,8 @@ HOY = date(2026, 10, 21)
 AYER = HOY - timedelta(days=1)
 JUEVES = HOY + timedelta(days=1)
 CONFIG = ConfigGasto(basal_kcal=1600, kcal_por_paso=0.04, pasos=10000)
+# bug 181 (R1): a training adds its kcal minus the basal of its minutes (1600 / 1440 per minute): the planned swim of
+# 45 min adds 400 − 50 = 350; the run of 30 min, 400 − 33.3 = 366.7
 NATACION = {"actividad_id": "n0", "nombre": "Natación", "minutos": 45, "kcal": 400}
 
 
@@ -34,9 +36,9 @@ def _carrera(dia, id_="c1"):
 # -- gasto_hecho: pure, from the breakdown -------------------------------------------------------
 
 @pytest.mark.parametrize(("stats", "actividades", "previsto", "previsto_kcal", "hecho", "aviso"), [
-    ({"steps": 6000}, [], NATACION, 2400, 1840, None),                       # R10
-    ({"steps": 14000}, [], NATACION, 2560, 2160, None),                      # R11
-    ({"steps": 3000}, [_carrera(HOY)], None, 2400, 2000, "incompletos"),     # R11: 5,100 running steps > 3,000
+    ({"steps": 6000}, [], NATACION, 2350, 1840, None),                       # R10
+    ({"steps": 14000}, [], NATACION, 2510, 2160, None),                      # R11
+    ({"steps": 3000}, [_carrera(HOY)], None, 2366.7, 1966.7, "incompletos"),  # R11: 5,100 running steps > 3,000
     (None, [], None, 2000, 1600, "sin datos de Garmin"),                    # R11
 ])
 def test_lo_hecho_sale_del_desglose(stats, actividades, previsto, previsto_kcal, hecho, aviso):  # R10, R11 · R-13
@@ -45,7 +47,7 @@ def test_lo_hecho_sale_del_desglose(stats, actividades, previsto, previsto_kcal,
     h = gasto_hecho(estimado)
     assert h["kcal"] == hecho
     assert h["kcal"] <= estimado["kcal"]  # by construction, never past the planned
-    assert h["previsto_kcal"] == (400 if previsto else 0)
+    assert h["previsto_kcal"] == (350 if previsto else 0)
     assert h["pasos_del_dia"] == 10000
     if aviso is None:
         assert h["aviso"] is None
@@ -56,13 +58,13 @@ def test_lo_hecho_sale_del_desglose(stats, actividades, previsto, previsto_kcal,
 def test_lo_hecho_campos():  # R10
     h = gasto_hecho(estimar_gasto(CONFIG, {"steps": 6000}, [], NATACION))
     assert h == {"kcal": 1840, "pasos_hechos": 6000, "pasos_del_dia": 10000, "entreno_hecho_kcal": 0,
-                 "previsto_kcal": 400, "previsto_nombre": "Natación", "aviso": None}
+                 "previsto_kcal": 350, "previsto_nombre": "Natación", "aviso": None}
 
 
 def test_lo_hecho_pasos_incompletos_lo_dice():  # R11 · R-26
     h = gasto_hecho(estimar_gasto(CONFIG, {"steps": 3000}, [_carrera(HOY)]))
     assert h["aviso"] == "los pasos de Garmin de hoy están incompletos: lo hecho no cuenta pasos"
-    assert h["pasos_hechos"] is None and h["entreno_hecho_kcal"] == 400
+    assert h["pasos_hechos"] is None and h["entreno_hecho_kcal"] == 366.7
 
 
 def test_lo_hecho_sin_garmin_lo_dice():  # R11
@@ -109,22 +111,22 @@ def w(tmp_path):
 
 def test_barra_real_de_hoy(w):  # R10 · R-23
     dia = w.dia()
-    assert dia["gasto"]["kcal"] == 2400 and dia["gasto"]["hecho_kcal"] == 1840
+    assert dia["gasto"]["kcal"] == 2350 and dia["gasto"]["hecho_kcal"] == 1840
     b = dia["barra"]
-    assert (b["objetivo_kcal"], b["quedan_kcal"]) == (2160, 1160)  # the big number, as always
+    assert (b["objetivo_kcal"], b["quedan_kcal"]) == (2115, 1115)  # the big number, as always
     r = b["real"]
     assert (r["objetivo_kcal"], r["quedan_kcal"], r["comido_kcal"], r["pct"]) == (1656, 656, 1000, 60)
-    assert r["hecho"]["pasos_hechos"] == 6000 and r["hecho"]["previsto_kcal"] == 400
+    assert r["hecho"]["pasos_hechos"] == 6000 and r["hecho"]["previsto_kcal"] == 350
     assert r["texto"] == "quedan 656 kcal"
 
 
 def test_la_capa_nueva_no_cambia_lo_de_antes(w):  # R10 · R-13, R-15
     dia = w.dia()
-    assert [(m["nivel"], m["kcal"]) for m in dia["margenes"]] == [(-10, 1160), (0, 1400), (10, 1640)]
+    assert [(m["nivel"], m["kcal"]) for m in dia["margenes"]] == [(-10, 1115), (0, 1350), (10, 1585)]
     assert {k: v for k, v in dia["barra"].items() if k != "real"} == {
-        "objetivo_kcal": 2160, "comido_kcal": 1000, "pct": 46, "quedan_kcal": 1160, "pasado_kcal": 0,
-        "texto": "quedan 1.160 kcal", "limite": dia["barra"]["limite"]}
-    assert dia["con_planeado"]["barra"]["objetivo_kcal"] == 2160  # «Con lo planeado…» still with the planned
+        "objetivo_kcal": 2115, "comido_kcal": 1000, "pct": 47, "quedan_kcal": 1115, "pasado_kcal": 0,
+        "texto": "quedan 1.115 kcal", "limite": dia["barra"]["limite"]}
+    assert dia["con_planeado"]["barra"]["objetivo_kcal"] == 2115  # «Con lo planeado…» still with the planned
 
 
 def test_cuando_garmin_trae_la_natacion(w):  # R10
@@ -133,8 +135,8 @@ def test_cuando_garmin_trae_la_natacion(w):  # R10
     r = w.cliente.post("/api/dia/objetivo", json={"previsto": None})  # «Ya hecho»
     assert r.status_code == 200, r.text
     dia = w.dia()
-    assert dia["gasto"]["kcal"] == 2400 and dia["gasto"]["hecho_kcal"] == 2240
-    assert (dia["barra"]["real"]["objetivo_kcal"], dia["barra"]["real"]["quedan_kcal"]) == (2016, 1016)
+    assert dia["gasto"]["kcal"] == 2350 and dia["gasto"]["hecho_kcal"] == 2190
+    assert (dia["barra"]["real"]["objetivo_kcal"], dia["barra"]["real"]["quedan_kcal"]) == (1971, 971)
 
 
 def test_con_14000_pasos_y_pasado(tmp_path):  # R11
@@ -143,8 +145,8 @@ def test_con_14000_pasos_y_pasado(tmp_path):  # R11
     w.cliente.post("/api/dia/objetivo", json={"previsto": {"actividad_id": "n0", "minutos": 45}})
     w.comer(HOY, 2100)
     dia = w.dia()
-    assert (dia["gasto"]["kcal"], dia["gasto"]["hecho_kcal"]) == (2560, 2160)
-    assert dia["barra"]["quedan_kcal"] == 204
+    assert (dia["gasto"]["kcal"], dia["gasto"]["hecho_kcal"]) == (2510, 2160)
+    assert dia["barra"]["quedan_kcal"] == 159
     assert dia["barra"]["real"]["pasado_kcal"] == 156 and dia["barra"]["real"]["texto"] == "te has pasado 156 kcal"
 
 
@@ -154,7 +156,7 @@ def test_pasos_incompletos_y_sin_garmin(tmp_path):  # R11 · R-26
     w.store.save_activities([Activity(activity_id="c1", activity_date=HOY, activity_type="running", name="Carrera",
                                       duration_seconds=1800, calories=400, avg_cadence=170)])
     dia = w.dia()
-    assert dia["gasto"]["hecho_kcal"] == 2000
+    assert dia["gasto"]["hecho_kcal"] == 1966.7
     assert "incompletos" in dia["barra"]["real"]["hecho"]["aviso"]
     sin = Web(tmp_path / "otra").dia()
     assert sin["gasto"]["hecho_kcal"] == 1600 and "sin datos de Garmin" in sin["barra"]["real"]["hecho"]["aviso"]

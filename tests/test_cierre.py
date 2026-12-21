@@ -221,11 +221,12 @@ def test_al_empezar_el_dia_siguiente_se_cierra_sola(m):  # R2 · R-24, C-79
 # -- closing with Garmin ----------------------------------------------------------------------------
 
 def _martes_de_r3(m):
-    """Food closed in 2,000; estimated 2,400 (10,000 steps without running + a 400 kcal run)."""
+    """Food closed in 2,000; estimated 2,366.7 (10,000 steps without running + a 400 kcal run − 33.3 of the basal of
+    its 30 min, bug 181)."""
     m.comer(MARTES, "Comida", 2000)
     m.cierres.cerrar_comida(MARTES, "boton")
     m.store.save_activities([_carrera(MARTES)])
-    assert m.estimado(MARTES) == 2400
+    assert m.estimado(MARTES) == 2366.7
 
 
 def test_cierre_con_garmin_sustituye_el_estimado(m):  # R3 · R-25, C-25 (criterio portante)
@@ -236,7 +237,7 @@ def test_cierre_con_garmin_sustituye_el_estimado(m):  # R3 · R-25, C-25 (criter
 
     cierre = m.cierres.del_dia(MARTES)
     assert cierre["estado"] == "cerrado_garmin"
-    assert cierre["gasto_real"] == 2550 and cierre["gasto_estimado"] == 2400
+    assert cierre["gasto_real"] == 2550 and cierre["gasto_estimado"] == 2366.7
     assert cierre["cerrado_garmin_en"] is not None
     bloque = m.cierres.bloque_del_dia(MARTES, 2000, 2400)
     assert bloque["estado"] == "cerrado_garmin"
@@ -408,18 +409,19 @@ def _tres_dias(m, real, *, incompleto=None):
 
 def test_calibracion_guardada_con_vigencia(m):  # R6 · R-28, C-28
     _tres_dias(m, 2450)
-    assert m.estimado(TRES_DIAS[0]) == 2300
+    assert m.estimado(TRES_DIAS[0]) == 2250  # the swim adds 300 − 50 of the basal of its 45 min (bug 181)
 
     m.cierres.al_dia(HOY)
 
-    assert m.ajustes.vigentes(HOY).kcal_por_paso == 0.055
+    # bug 181 (R3): (2450 − 1600 − 250 net) / 10,000 steps
+    assert m.ajustes.vigentes(HOY).kcal_por_paso == 0.06
     assert m.ajustes.vigentes(MARTES).kcal_por_paso == 0.04  # the days before do not change
     assert m.ajustes.vigentes(HOY).desde["kcal_por_paso"] == HOY
-    assert m.estimado(HOY) == 2150  # 10,000 steps and no training: 2,000 → 2,150
-    assert m.estimado(TRES_DIAS[0]) == 2300  # still with 0.04
+    assert m.estimado(HOY) == 2200  # 10,000 steps and no training: 2,000 → 2,200
+    assert m.estimado(TRES_DIAS[0]) == 2250  # still with 0.04
     cal = m.cierres.ultima_calibracion(HOY)
-    assert cal["fecha"] == HOY.isoformat() and cal["kcal_por_paso"] == 0.055
-    assert cal["dias"] == 3 and cal["diferencia_media"] == 150 and cal["descartada_motivo"] is None
+    assert cal["fecha"] == HOY.isoformat() and cal["kcal_por_paso"] == 0.06
+    assert cal["dias"] == 3 and cal["diferencia_media"] == 200 and cal["descartada_motivo"] is None
     assert len(m.filas("calibracion")) == 1
 
     m.cierres.al_dia(HOY)  # nothing new: no new calibration

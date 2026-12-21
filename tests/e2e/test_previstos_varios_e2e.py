@@ -71,7 +71,8 @@ def test_tres_entrenos_previstos_en_la_hoja(servidor, abrir, capturar):  # R1, R
     for i in range(3):
         expect(filas.nth(i).get_by_role("button", name="Cambiar")).to_be_visible()
         expect(filas.nth(i).get_by_role("button", name="Ya hecho")).to_be_visible()
-    _gasto_es(p, gasto + 310 + 540 + 330)
+    # bug 181: each minus the basal of its minutes (40 min 44.4, 60 min 66.7, 30 min 33.3)
+    _gasto_es(p, round(gasto + (310 - 44.4) + (540 - 66.7) + (330 - 33.3)))
     for texto in ("Entreno previsto · Natación técnica (40 min)", "Entreno previsto · Bici de prueba (60 min)",
                   "Entreno previsto · Carrera de prueba (30 min)"):  # unit 122 (R-378): one line per part
         expect(p.locator("#desglose")).to_contain_text(texto)
@@ -86,14 +87,14 @@ def test_tres_entrenos_previstos_en_la_hoja(servidor, abrir, capturar):  # R1, R
     expect(filas.nth(1)).to_contain_text("90 min")
     expect(filas.nth(0)).to_contain_text("40 min")
     expect(filas.nth(2)).to_contain_text("30 min")
-    _gasto_es(p, gasto + 310 + 810 + 330)
+    _gasto_es(p, round(gasto + (310 - 44.4) + (810 - 100) + (330 - 33.3)))  # bug 181: 90 min, 100 of basal
 
     # R3: «Ya hecho» on the swim: only the swim goes
     filas.nth(0).get_by_role("button", name="Ya hecho").click()
     expect(filas).to_have_count(2)
     expect(filas.nth(0)).to_contain_text("Bici de prueba")
     expect(filas.nth(1)).to_contain_text("Carrera de prueba")
-    _gasto_es(p, gasto + 810 + 330)
+    _gasto_es(p, round(gasto + (810 - 100) + (330 - 33.3)))  # bug 181
     expect(p.locator("#desglose")).not_to_contain_text("Natación técnica")
 
     stored = servidor.objetivos.del_dia(HOY)["previstos"]

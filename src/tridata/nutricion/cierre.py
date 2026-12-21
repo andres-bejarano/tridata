@@ -34,7 +34,7 @@ from ..exporters import MarkdownExporter
 from ..movimiento import clasificar
 from ..storage import DEFAULT_DB_PATH
 from .ajustes import Ajustes, AjustesDelDia
-from .gasto import estimar_gasto
+from .gasto import estimar_gasto, para_calibrar
 from .margen import PASOS_POR_DEFECTO, ConfigGasto, config_del_dia, kcal_enteras, total_del_dia
 from .objetivo_dia import ObjetivosDia
 from .peso import BasalDelDia, RegistroPeso, basal_del_dia
@@ -141,11 +141,12 @@ def config_gasto_del_dia(dia: date, ajustes: Ajustes, pesos: RegistroPeso) -> tu
 
 
 def gasto_estimado_del_dia(dia: date, ajustes: Ajustes, pesos: RegistroPeso, objetivos: ObjetivosDia,
-                           store: Any, *, cuando: str = "de ese día") -> dict:
+                           store: Any, *, cuando: str = "de ese día", hoy: date | None = None) -> dict:
     """The estimated expenditure of `dia` as `estimar_gasto` gives it (`kcal`, `pasos`, `desglose`,
     `avisos`, `garmin`), with the settings, weight, objective and Garmin rows of THAT day.
 
     `store` is the `DataStore` (or None: no Garmin data). `ValueError` without basal or kcal per step.
+    Bug 181 (R4): with `hoy`, a day before it is over and its planned trainings not done add nothing.
     """
     _, basal, config = config_gasto_del_dia(dia, ajustes, pesos)
     objetivo_dia = objetivos.del_dia(dia)
@@ -156,7 +157,7 @@ def gasto_estimado_del_dia(dia: date, ajustes: Ajustes, pesos: RegistroPeso, obj
         previstos = objetivo_dia["previstos"] if "previstos" in objetivo_dia else objetivo_dia.get("previsto")
     clases = clasificar(store, actividades) if store is not None else None  # unit 157 (R-462): the commutes
     return estimar_gasto(config_del_dia(config, basal, objetivo_dia), stats, actividades, previstos, cuando=cuando,
-                         clases=clases)
+                         clases=clases, terminado=hoy is not None and dia < hoy)
 
 
 # -- pure rules -------------------------------------------------------------------------------------
@@ -239,7 +240,9 @@ def calibrar(dias: Iterable[Mapping[str, Any]]) -> float | None:
     """kcal/step = Σ(real − basal − kcal of activities) / Σ steps without running (R-28), to 0.001.
 
     Each day: `dia`, `real`, `basal`, `actividades_kcal`, `pasos_sin_carrera` (None if Garmin's steps
-    were incomplete). None with fewer than 3 valid days. The range is NOT checked here.
+    were incomplete). None with fewer than 3 valid days. The range is NOT checked here. Bug 181 (R3): the
+    caller gives the kcal of the activities NET of the basal of their minutes and the steps without running nor
+    strength, exactly as `estimar_gasto` counts them (`gasto.para_calibrar`).
     """
     usados = dias_para_calibrar(dias)
     if len(usados) < MIN_DIAS_CALIBRACION:
@@ -472,7 +475,7 @@ class Cierres:
                 "SELECT dia, espera_motivo FROM cierre_dia WHERE estado = 'comida_cerrada' AND dia < ? ORDER BY dia",
                 (hoy.isoformat(),))]
         for texto, espera in abiertos:
-            if self._cerrar_con_garmin(date.fromisoformat(texto), espera):
+            if self._cerrar_con_garmin(date.fromisoformat(texto), espera, hoy):
                 resultado["cerrados_garmin"] += 1
             else:
                 resultado["esperan"] += 1
@@ -482,7 +485,7 @@ class Cierres:
             resultado["calibracion"] = self._calibrar(hoy)
         return resultado
 
-    def _cerrar_con_garmin(self, dia: date, espera_antes: str | None) -> bool:
+    def _cerrar_con_garmin(self, dia: date, espera_antes: str | None, hoy: date) -> bool:
         stats, actividades = self._garmin_del_dia(dia)
         motivo = garmin_incompleto(stats, actividades, None)  # without a total there is no need for the basal
         if motivo is None and self._store is not None:
@@ -493,7 +496,8 @@ class Cierres:
                 _, basal, _ = config_gasto_del_dia(dia, self._ajustes, self._pesos)
                 motivo = garmin_incompleto(stats, actividades, basal.kcal)
                 if motivo is None:
-                    estimado = gasto_estimado_del_dia(dia, self._ajustes, self._pesos, self._objetivos, self._store)
+                    estimado = gasto_estimado_del_dia(dia, self._ajustes, self._pesos, self._objetivos, self._store,
+                                                      hoy=hoy)
             except ValueError:
                 return False  # without settings for that day there is no estimate to keep beside the real one
         if stats is None or estimado is None:
@@ -559,11 +563,12 @@ class Cierres:
                 _, basal, _ = config_gasto_del_dia(dia, self._ajustes, self._pesos)
             except ValueError:
                 continue
-            ejercicio, carrera = _agregados(actividades)
+            _, carrera = _agregados(actividades)
+            netas, fuerza = para_calibrar(actividades, basal.kcal or 0)  # bug 181 (R3): as the estimate counts them
             pasos = stats.get("steps") if stats else None
             carrera = round(carrera)
-            sin_carrera = None if pasos is None or carrera > pasos else int(pasos) - carrera
-            datos = {"dia": dia, "real": f["gasto_real"], "basal": basal.kcal, "actividades_kcal": ejercicio,
+            sin_carrera = None if pasos is None or carrera > pasos else max(0, int(pasos) - carrera - fuerza)
+            datos = {"dia": dia, "real": f["gasto_real"], "basal": basal.kcal, "actividades_kcal": netas,
                      "pasos_sin_carrera": sin_carrera, "estimado": f["gasto_estimado"]}
             dias.append(datos)
             if len(dias_para_calibrar(dias)) >= DIAS_CALIBRACION:

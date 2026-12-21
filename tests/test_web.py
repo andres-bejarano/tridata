@@ -457,21 +457,22 @@ def test_dia_con_garmin_trae_gasto_desglose_niveles_y_barra(dia8):  # R1, R11
     _comer8(dia8, 1000)
 
     dia = _dia(dia8)
-    assert dia["gasto"]["kcal"] == 2300
+    assert dia["gasto"]["kcal"] == 2250  # bug 181 (R1): the swim adds 300 − 50 of the basal of its 45 min
     d = dia["gasto"]["desglose"]
     assert (d["basal_kcal"], d["pasos_hechos"], d["pasos_supuestos"], d["kcal_por_paso"]) == (1600, 4000, 6000, 0.04)
-    assert [(a["nombre"], a["kcal"]) for a in d["entreno_hecho"]] == [("Natación", 300)]
+    assert [(a["nombre"], a["kcal_garmin"], a["basal_kcal"], a["kcal"]) for a in d["entreno_hecho"]] == [
+        ("Natación", 300, 50, 250)]
     assert d["previsto"] is None
-    assert [(m["nivel"], m["kcal"]) for m in dia["margenes"]] == [(-20, 840), (-15, 955)]
+    assert [(m["nivel"], m["kcal"]) for m in dia["margenes"]] == [(-20, 800), (-15, 912.5)]
     assert dia["gasto"]["garmin"]["hay_datos"] is True
     assert dia["objetivo"]["origen"] == "sin_plan" and "mantenimiento" in dia["objetivo"]["texto"]
-    assert dia["barra"]["objetivo_kcal"] == 2300 and dia["barra"]["quedan_kcal"] == 1300
+    assert dia["barra"]["objetivo_kcal"] == 2250 and dia["barra"]["quedan_kcal"] == 1250
 
 
 def test_dia_con_pasos_incompletos_avisa(dia8):  # R3
     _garmin8(dia8, pasos=3000, actividades=[_act8("c1", "running", 400, 30, cadencia=170)])
     dia = _dia(dia8)
-    assert dia["gasto"]["kcal"] == 2400
+    assert dia["gasto"]["kcal"] == 2366.7  # bug 181: the run adds 400 − 33.3 of the basal of its 30 min
     assert any("incompleto" in a for a in dia["gasto"]["avisos"])
 
 
@@ -573,7 +574,7 @@ def test_simular_no_guarda_nada(dia8):  # R10
     assert r.status_code == 200
     cuerpo = r.json()
     assert cuerpo["kcal_lista"] == 500
-    assert [(m["nivel"], m["kcal"]) for m in cuerpo["margenes"]] == [(-20, 340), (-15, 455)]
+    assert [(m["nivel"], m["kcal"]) for m in cuerpo["margenes"]] == [(-20, 300), (-15, 412.5)]  # bug 181: 2250
     assert cuerpo["barra"]["comido_kcal"] == 1500
     assert _cuentas8(dia8) == antes
     assert _dia(dia8)["total_kcal"] == 1000
@@ -617,9 +618,9 @@ def test_previsto_desde_la_web(dia8):  # R5
     r = dia8.cliente.post("/api/dia/objetivo", json={"previsto": {"actividad_id": "l1", "minutos": 30}})
     assert r.status_code == 200
     dia = r.json()["dia"]
-    assert dia["gasto"]["kcal"] == sin + 300
+    assert dia["gasto"]["kcal"] == round(sin + 266.7, 1)  # bug 181: 300 − 33.3 of the basal of its 30 min
     assert dia["gasto"]["desglose"]["previsto"]["nombre"] == "Rodaje"
-    assert dia["gasto"]["desglose"]["previsto_kcal"] == 300
+    assert dia["gasto"]["desglose"]["previsto_kcal"] == 266.7
 
     r = dia8.cliente.post("/api/dia/objetivo", json={"previsto": None})
     assert r.json()["dia"]["gasto"]["kcal"] == sin

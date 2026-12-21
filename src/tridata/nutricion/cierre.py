@@ -337,11 +337,13 @@ class Cierres:
     def _comido(self, dia: date) -> float:
         return total_del_dia(self._registro.apuntes_del_dia(dia), dia)
 
-    def semana(self, dia: date, comido_kcal: float | None = None, gasto_kcal: float | None = None) -> dict:
+    def semana(self, dia: date, comido_kcal: float | None = None, gasto_kcal: float | None = None, *,
+               hoy: date | None = None) -> dict:
         """Monday to Sunday around `dia`, over the days with the food closed (R-24).
 
         Each day with its real expenditure if closed with Garmin, else the estimated one. `comido_kcal`
-        and `gasto_kcal` are those of `dia` itself, already computed by the caller.
+        and `gasto_kcal` are those of `dia` itself, already computed by the caller. Bug 183: with `hoy`, a day
+        before it estimates as the day screen does (its planned trainings not done add nothing).
         """
         lunes = dia - timedelta(days=dia.weekday())
         domingo = lunes + timedelta(days=6)
@@ -358,7 +360,8 @@ class Cierres:
                 gasto = f["gasto_real"]
             else:
                 try:
-                    gasto = gasto_estimado_del_dia(d, self._ajustes, self._pesos, self._objetivos, self._store)["kcal"]
+                    gasto = gasto_estimado_del_dia(d, self._ajustes, self._pesos, self._objetivos, self._store,
+                                                   hoy=hoy)["kcal"]  # bug 183
                 except ValueError:
                     continue  # a day without settings cannot be averaged
             dias.append({"comido": self._comido(d), "gasto": gasto})
@@ -372,12 +375,12 @@ class Cierres:
         return {"desde": lunes.isoformat(), "hasta": domingo.isoformat(), **media, "texto": texto}
 
     def bloque_del_dia(self, dia: date, comido_kcal: float, gasto_estimado_kcal: float, *,
-                       semanas: dict[date, dict] | None = None) -> dict:
+                       semanas: dict[date, dict] | None = None, hoy: date | None = None) -> dict:
         """The `cierre` block of the day screen (and of unit 015): state, its text, balance, trail and week.
 
         `semanas` (unit 017) is a dictionary that lives only during ONE request that composes many days: the
         week of each Monday is computed once and the other days of that week take it from there (it is the
-        same for every day of the week). Nothing is kept after the request.
+        same for every day of the week). Nothing is kept after the request. `hoy` (bug 183) goes to `semana`.
         """
         fila = self.del_dia(dia)
         estado = fila["estado"] if fila else "abierto"
@@ -405,15 +408,15 @@ class Cierres:
             "motivo_cierre": fila["motivo_cierre"] if fila else None,
             "cerrado_garmin_en": fila["cerrado_garmin_en"] if fila else None,
             "rastro": [{k: v for k, v in r.items() if k not in ("id", "visto")} for r in self.rastro(dia)],
-            "semana": self._semana_del_dia(dia, comido_kcal, gasto, fila is not None, semanas),
+            "semana": self._semana_del_dia(dia, comido_kcal, gasto, fila is not None, semanas, hoy),
         }
 
     def _semana_del_dia(self, dia: date, comido_kcal: float, gasto: float, cerrado: bool,
-                        semanas: dict[date, dict] | None) -> dict:
+                        semanas: dict[date, dict] | None, hoy: date | None = None) -> dict:
         lunes = dia - timedelta(days=dia.weekday())
         if semanas is not None and lunes in semanas:
             return dict(semanas[lunes])
-        semana = self.semana(dia, comido_kcal, gasto) if cerrado else self.semana(dia)
+        semana = self.semana(dia, comido_kcal, gasto, hoy=hoy) if cerrado else self.semana(dia, hoy=hoy)
         if semanas is not None:
             semanas[lunes] = semana
         return dict(semana)

@@ -90,5 +90,6 @@ def resumen_completo(fecha: date, *, registro: RegistroComidas, pesos: RegistroP
     planeado = round(sum(a["kcal"] for a in resumen["alimentos"] if a["estado"] == "planeado"
                          and a["kcal"] is not None and not a["pendiente_cantidad"]), 1)
     return {**resumen, "plan": plan, "planeado_kcal": planeado, "con_planeado": simular(resumen, planeado),
-            "cierre": cierres.bloque_del_dia(fecha, resumen["total_kcal"], estimado["kcal"], semanas=semanas),
+            "cierre": cierres.bloque_del_dia(fecha, resumen["total_kcal"], estimado["kcal"], semanas=semanas,
+                                             hoy=hoy),
             "avisos_cierre": cierres.avisos_pendientes()}

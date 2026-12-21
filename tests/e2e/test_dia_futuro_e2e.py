@@ -56,7 +56,8 @@ def test_la_hoja_de_manana_pone_el_entreno_previsto(servidor, abrir, capturar): 
     expect(p.locator("#gasto-total")).to_have_text(re.compile(r"\d"))
     expect(p.locator("#previsto-quitar")).to_have_text("Quitar")
     p.wait_for_function(f"() => document.querySelector('#gasto-total').textContent.replace(/\\D/g, '') "
-                        f"=== '{gasto_antes + 465}'")  # 310 kcal in 40 min -> 465 in 60
+                        f"=== '{gasto_antes + round(465 - 66.7)}'")  # 310 kcal in 40 min -> 465 in 60, bug 181:
+    # minus 66.7 of the basal of its 60 min
     expect(p.locator("#titulo")).to_have_text("Mañana")  # the screen stays on tomorrow
     capturar(p, "034-hoja-manana")
 

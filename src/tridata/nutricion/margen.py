@@ -223,29 +223,45 @@ def simular(resumen: Mapping[str, Any], kcal: float) -> dict:
     }
 
 
+def _sin_basal(parte: Mapping[str, Any], de: str, antes: str = "") -> str:
+    """Bug 181 (R1): «412 de Garmin − 96 de basal de sus 79 min»; a breakdown from before has no `kcal_garmin`."""
+    if parte.get("kcal_garmin") is None:
+        return "Garmin" if de == "Garmin" else ""
+    origen = "de Garmin" if de == "Garmin" else "brutas"
+    return (f"{antes}{_texto_numero(float(parte['kcal_garmin']))} {origen} − {_texto_numero(float(parte['basal_kcal']))} de basal de sus "
+            f"{_texto_numero(round(float(parte.get('minutos') or 0)))} min")
+
+
 def _explicacion_completa(gasto: Mapping[str, Any], basal: Any, entreno: str | None, de_pasos: str) -> str:
     d = gasto["desglose"]
     de_basal = f" ({basal.explicacion})" if basal is not None else ""
     if d["pasos_hechos"] is None:
         pasos = f"{gasto['pasos']} pasos {de_pasos}"
     else:
-        pasos = f"{gasto['pasos']} pasos ({d['pasos_hechos']} hechos + {d['pasos_supuestos']} supuestos)"
+        pasos = f"{gasto['pasos']} pasos ({d['pasos_hechos']} hechos + {d['pasos_supuestos']} supuestos"
+        if d.get("pasos_fuerza"):  # bug 181 (R2)
+            pasos += f"; quitados {d['pasos_fuerza']} de la fuerza"
+        pasos += ")"
     partes = [f"basal {d['basal_kcal']:g} kcal{de_basal}",
               f"{pasos} × {_texto_numero(d['kcal_por_paso'])} kcal/paso"]
     for h in d["entreno_hecho"]:
         if h.get("clase") == "desplazamiento":  # unit 164 (R-462): a commute is movement of the day, not training
             partes.append(f"movimiento del día: bici {round(float(h.get('minutos') or 0))} min {h['kcal']:g} kcal "
-                          "(desplazamiento, Garmin)")
+                          f"(desplazamiento, {_sin_basal(h, 'Garmin')})")
         else:
-            partes.append(f"{h['nombre']} {h['kcal']:g} kcal (hecho, Garmin)")
+            partes.append(f"{h['nombre']} {h['kcal']:g} kcal (hecho, {_sin_basal(h, 'Garmin')})")
     # unit 047: one part per planned training (a breakdown from before has only `previsto`)
     previstos = d.get("previstos", [d["previsto"]] if d["previsto"] else [])
     for p in previstos:
         kcal = d["previsto_kcal"] if len(previstos) == 1 else round(float(p["kcal"]), 1)
         partes.append(f"{kcal:g} kcal de entreno previsto ({p.get('nombre') or 'entreno'}, "
-                      f"{_texto_numero(p['minutos'])} min)")
+                      f"{_texto_numero(p['minutos'])} min{_sin_basal(p, 'previsto', ', ')})")
     texto = " + ".join(partes)
-    if entreno and not d["previsto"]:
+    sin_sumar = d.get("previstos_sin_sumar") or []  # bug 181 (R4)
+    for p in sin_sumar:
+        motivo = "ya está hecho" if p.get("motivo") == "hecho" else "el día acabó sin hacerlo"
+        texto += f"; el entreno previsto «{p.get('nombre') or 'entreno'}» no suma: {motivo}"
+    if entreno and not d["previsto"] and not sin_sumar:
         texto += f"; el entreno «{entreno}» que dijiste no suma kcal hasta que elijas el entreno previsto"
     return texto
 

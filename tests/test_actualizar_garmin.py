@@ -56,8 +56,8 @@ def test_actualizar_trae_la_natacion_y_recalcula(tmp_path):  # R13
     assert r.status_code == 200
     actualizar.assert_called_once_with(HOY)
     dia = r.json()["dia"]
-    assert dia["gasto"]["kcal"] == 2300
-    assert dia["barra"]["objetivo_kcal"] == 2300
+    assert dia["gasto"]["kcal"] == 2250  # bug 181: the swim adds 300 − 50 of the basal of its 45 min
+    assert dia["barra"]["objetivo_kcal"] == 2250
     assert [a["nombre"] for a in dia["gasto"]["desglose"]["entreno_hecho"]] == ["Natación"]
 
 

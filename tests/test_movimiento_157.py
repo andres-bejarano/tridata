@@ -163,10 +163,12 @@ def test_reparto_del_gasto_sin_mover_el_total():  # R4 · R-462 · C-583
     ahora = estimar_gasto(config, stats, acts, clases=clases)
     assert ahora["kcal"] == antes["kcal"]
     d = ahora["desglose"]
-    assert d["pasos_kcal"] == 316 and d["desplazamientos_kcal"] == 160 and d["movimiento_kcal"] == 476
-    assert d["entreno_kcal"] == 520
-    assert ahora["kcal"] == 1700 + 476 + 520 == 2696
-    assert d["entreno_hecho_kcal"] == antes["desglose"]["entreno_hecho_kcal"] == 680  # what margen.py reads
+    # bug 181 (R1): each one adds its kcal minus the basal of its minutes (1700 / 1440 per minute): the commute of
+    # 25 min 160 − 29.5 = 130.5, the run of 45 min 520 − 53.1 = 466.9
+    assert d["pasos_kcal"] == 316 and d["desplazamientos_kcal"] == 130.5 and d["movimiento_kcal"] == 446.5
+    assert d["entreno_kcal"] == 466.9
+    assert ahora["kcal"] == round(1700 + 446.5 + 466.9, 1) == 2613.4
+    assert d["entreno_hecho_kcal"] == antes["desglose"]["entreno_hecho_kcal"] == 597.4  # what margen.py reads
     assert [x["actividad_id"] for x in d["desplazamientos"]] == ["bici"]
     assert d["desplazamientos"][0]["minutos"] == 25 and d["desplazamientos"][0]["origen"] == "regla"
     assert {h["actividad_id"]: h["clase"] for h in d["entreno_hecho"]} == {"bici": "desplazamiento", "carrera": None}
@@ -194,7 +196,7 @@ def test_calibracion_resta_tambien_los_desplazamientos(tmp_path):  # R7 · R-465
                      "gasto_real) VALUES (?, 'cerrado_garmin', ?, 'boton', 2400, 2900)",
                      (dia.isoformat(), datetime(2026, 10, 20, 9).isoformat()))
     (fila,) = cierres._dias_cerrados_para_calibrar()
-    assert fila["actividades_kcal"] == 160
+    assert fila["actividades_kcal"] == 130.5  # bug 181 (R3): 160 − 29.5 of the basal of its 25 min
 
 
 # -- R3: Hoy ---------------------------------------------------------------------------------------------------------
@@ -214,9 +216,9 @@ def test_hoy_movimiento_del_dia_y_entreno(tmp_path):  # R3 · R-461 · C-580, C-
     assert m["texto"] == "7.900 pasos + bici 25 min"
     assert m["pasos"] == 7900
     assert [x["actividad_id"] for x in m["desplazamientos"]] == ["bici-hoy"]
-    assert m["desplazamientos"][0]["kcal"] == 160 and m["desplazamientos"][0]["minutos"] == 25
+    assert m["desplazamientos"][0]["kcal"] == 130.5 and m["desplazamientos"][0]["minutos"] == 25  # bug 181: net
     dia = e.get(f"/api/dia?fecha={HOY.isoformat()}")
-    assert m["kcal"] == dia["gasto"]["desglose"]["movimiento_kcal"] == 316 + 160
+    assert m["kcal"] == dia["gasto"]["desglose"]["movimiento_kcal"] == 316 + 130.5
     assert [a["actividad_id"] for a in h["entreno"]] == ["carrera-hoy"]
     assert [a["actividad_id"] for a in h["entreno_hecho"]] == ["carrera-hoy"]
     assert h["entreno_hecho"][0]["nombre"].startswith("running")

@@ -70,8 +70,9 @@ def test_el_entreno_previsto_va_a_manana_y_hoy_no_cambia(w):  # R1 · R-23 (crit
     assert r.status_code == 200, r.text
     assert r.json()["dia"]["fecha"] == MANANA.isoformat()  # the answer is that day, recomputed
     manana = w.dia(MANANA)
-    assert manana["gasto"]["kcal"] == manana_antes["gasto"]["kcal"] + 400
-    assert _previsto(manana)["minutos"] == 45 and _previsto(manana)["kcal"] == 400
+    assert manana["gasto"]["kcal"] == manana_antes["gasto"]["kcal"] + 350  # bug 181: 400 − 50 of basal of 45 min
+    assert _previsto(manana)["minutos"] == 45 and _previsto(manana)["kcal"] == 350
+    assert _previsto(manana)["kcal_garmin"] == 400
     hoy = w.dia()
     assert hoy["gasto"]["kcal"] == hoy_antes["gasto"]["kcal"]
     assert _previsto(hoy) is None

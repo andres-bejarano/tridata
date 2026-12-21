@@ -232,12 +232,13 @@ def test_anadir_cambiar_mover_y_borrar_la_sesion_mueve_su_previsto(mundo):  # R2
     assert previsto["nombre"] == "Bici 1 h" and previsto["minutos"] == 60 and previsto["kcal"] == 480.0
     assert previsto["origen"] == "plan" and previsto["sesion_id"] == ident
     gasto = mundo.gasto(MANANA)
-    assert gasto["kcal"] == pytest.approx(antes + 480) and gasto["desglose"]["previsto_kcal"] == 480.0
+    # bug 181 (R1): the planned training adds its kcal minus the basal of its minutes (1600 / 1440 per minute)
+    assert gasto["kcal"] == pytest.approx(antes + 480 - 66.7) and gasto["desglose"]["previsto_kcal"] == 413.3
 
     mundo.planes.cambiar_sesion(ident, "Bici 1 h 30", [], HOY)
     (previsto,) = mundo.previstos(MANANA)
     assert previsto["minutos"] == 90 and previsto["kcal"] == 720.0
-    assert mundo.gasto(MANANA)["kcal"] == pytest.approx(antes + 720)
+    assert mundo.gasto(MANANA)["kcal"] == pytest.approx(antes + 720 - 100)  # bug 181: − basal of 90 min
 
     viernes = HOY + timedelta(days=2)
     mundo.planes.mover_sesion(ident, viernes.isoformat(), HOY)
@@ -280,7 +281,7 @@ def test_gimnasio_mananana_cuenta_una_vez(mundo):  # R5 · C-679
     mundo.sesion(MANANA, "Gimnasio 45′", tipo="gimnasio")
     (previsto,) = mundo.previstos(MANANA)
     assert previsto["minutos"] == 45 and previsto["kcal"] == 270.0
-    assert mundo.gasto(MANANA)["kcal"] == pytest.approx(antes + 270)
+    assert mundo.gasto(MANANA)["kcal"] == pytest.approx(antes + 270 - 50)  # bug 181: − basal of 45 min
 
 
 def test_un_previsto_a_mano_del_mismo_deporte_gana(mundo):  # R5 · G-97
@@ -290,7 +291,8 @@ def test_un_previsto_a_mano_del_mismo_deporte_gana(mundo):  # R5 · G-97
     mundo.sesion(MANANA, "Fuerza", tipo="gimnasio")
     previstos = mundo.previstos(MANANA)
     assert [p.get("actividad_id") or p["nombre"] for p in previstos] == ["bici-0", "Fuerza"]  # a mano first
-    assert mundo.gasto(MANANA)["desglose"]["previsto_kcal"] == pytest.approx(480 + 300)
+    # bug 181: each minus the basal of its minutes (60 min: 66.7; 50 min: 55.6)
+    assert mundo.gasto(MANANA)["desglose"]["previsto_kcal"] == pytest.approx(480 - 66.7 + 300 - 55.6)
 
 
 def test_escribir_no_guarda_los_del_plan(mundo):  # R5, G-97
@@ -416,9 +418,10 @@ def test_web_el_dia_trae_el_previsto_de_la_sesion(web):  # R2
     web.post("/api/plan/sesion/anadir", id=web.m.plan_id, fecha=MANANA.isoformat(), titulo="Bici 1 h", bloques="",
              tipo="bici")
     (previsto,) = web.previstos(MANANA)
-    assert (previsto["nombre"], previsto["minutos"], previsto["kcal"], previsto["origen"]) == \
-        ("Bici 1 h", 60, 480.0, "plan")
-    assert web.dia(MANANA)["gasto"]["kcal"] == pytest.approx(antes + 480)
+    # bug 181 (R1): the breakdown says the gross kcal and what it adds (480 − 66.7 of the basal of 60 min)
+    assert (previsto["nombre"], previsto["minutos"], previsto["kcal_garmin"], previsto["kcal"], previsto["origen"]) == \
+        ("Bici 1 h", 60, 480.0, 413.3, "plan")
+    assert web.dia(MANANA)["gasto"]["kcal"] == pytest.approx(antes + 413.3)
 
 
 def test_web_el_previsto_del_plan_no_se_cambia_ni_se_quita_en_nutricion(web):  # R5

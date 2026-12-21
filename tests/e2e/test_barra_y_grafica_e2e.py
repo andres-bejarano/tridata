@@ -51,19 +51,20 @@ def test_barra_de_dos_capas(arrancar, abrir, capturar, oscuro):  # R10, R11 · R
     servidor.apuntar("Comida de ayer", AYER, None, 2000, hoy=AYER)
     servidor.store.save_daily_stats(DailyStats(stat_date=AYER, steps=10000, total_calories=2550))
     p = abrir(servidor, oscuro=oscuro)
-    expect(p.locator("#queda-cifra")).to_contain_text("1.160")
-    # unit 122: what is done now is its own bar under the day's, on the same scale (the day's objective, 2.160)
+    # bug 181: the planned swim adds 400 − 44.4 of the basal of its 40 min: 2,355.6 × 0.9 = 2,120 − 1,000
+    expect(p.locator("#queda-cifra")).to_contain_text("1.120")
+    # unit 122: what is done now is its own bar under the day's, on the same scale (the day's objective, 2.120)
     ahora = p.locator("#barra-ahora")
     expect(ahora).to_be_visible()
     expect(p.locator("#barra-ahora-titulo")).to_have_text("a 656")  # P-20261202-bd4a6935: «Actual · a N» (objective 1.656)
     pista = p.locator("#barra-pista").bounding_box()
     comido = p.locator("#barra-relleno").bounding_box()["width"] / pista["width"]
-    assert abs(comido - 1000 / 2160) < 0.01, comido
+    assert abs(comido - 1000 / 2120) < 0.01, comido
     pista_ahora = ahora.locator(".barra-pista")
     meta = pista_ahora.evaluate("(e) => parseFloat(getComputedStyle(e).getPropertyValue('--meta'))")
-    assert abs(meta / 100 - 1656 / 2160) < 0.01, meta
+    assert abs(meta / 100 - 1656 / 2120) < 0.01, meta
     comido_ahora = p.locator("#barra-ahora-relleno").bounding_box()["width"] / pista_ahora.bounding_box()["width"]
-    assert abs(comido_ahora - 1000 / 2160) < 0.01, comido_ahora
+    assert abs(comido_ahora - 1000 / 2120) < 0.01, comido_ahora
     # the steps done and the planned swim not yet in Garmin are said in «ajustar el día», one line each
     desglose = p.locator("#desglose")
     expect(desglose).to_contain_text("Pasos hechos · 6.000")
@@ -116,7 +117,8 @@ def test_barra_pasos_incompletos(arrancar, abrir):  # R11 · R-26
                                              name="Carrera", duration_seconds=1800, calories=400, avg_cadence=170)])
     servidor.apuntar("Comida", HOY, None, 1000)
     p = abrir(servidor)
-    expect(p.locator("#barra-ahora-titulo")).to_have_text("a 800")  # 2,000 × 0.9 − 1,000
+    # bug 181: the run adds 400 − 33.3 of the basal of its 30 min: (1,600 + 366.7) × 0.9 − 1,000
+    expect(p.locator("#barra-ahora-titulo")).to_have_text("a 770")
     expect(p.locator("#gasto-avisos")).to_contain_text(
         "os pasos de Garmin de hoy están incompletos: lo hecho no cuenta pasos")
 

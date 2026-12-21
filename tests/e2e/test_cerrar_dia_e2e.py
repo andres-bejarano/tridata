@@ -57,7 +57,8 @@ def test_cerrar_el_dia_de_hoy(servidor, abrir, capturar, oscuro):  # R1, R8 · R
     boton = p.get_by_role("button", name="Cerrar el día")
     expect(boton).to_be_visible()
     expect(p.locator("#cierre-estado")).to_be_hidden()  # unit 122 (R-380): «Abierto» is not said any more
-    expect(p.locator("#cierre-balance")).to_have_text("Balance de hoy −900 kcal (−39,1 %)")
+    # bug 181: the swim adds 300 − 50 of the basal of its 45 min: 1,400 − 2,250
+    expect(p.locator("#cierre-balance")).to_have_text("Balance de hoy −850 kcal (−37,8 %)")
     expect(p.locator("#cierre-balance-nota")).to_have_text("según el gasto estimado")
     _alto_minimo(boton, "cerrar")
 
@@ -65,10 +66,12 @@ def test_cerrar_el_dia_de_hoy(servidor, abrir, capturar, oscuro):  # R1, R8 · R
 
     expect(p.locator("#cierre-estado")).to_have_text("Comida cerrada · gasto estimado")
     expect(p.locator("#total")).to_have_text("2.000 kcal comidas")
-    expect(p.locator("#cierre-balance")).to_have_text("Balance del día −300 kcal (−13 %)")  # unit 122 (R-380)
+    # unit 122 (R-380); bug 181: 2,000 − 2,250
+    expect(p.locator("#cierre-balance")).to_have_text("Balance del día −250 kcal (−11,1 %)")
     expect(p.locator("#cierre-balance-nota")).to_have_text("provisional, según el gasto estimado")
-    expect(p.locator("#cierre-semana")).to_have_text("Media de la semana −400 kcal/día (2 días)")
-    expect(p.locator("#cierre-semana")).to_have_attribute("title", "−16,7 % de media")
+    # bug 181: (−500 − 250) / 2; −750 / 4,750
+    expect(p.locator("#cierre-semana")).to_have_text("Media de la semana −375 kcal/día (2 días)")
+    expect(p.locator("#cierre-semana")).to_have_attribute("title", "−15,8 % de media")
     expect(boton).to_have_count(0)
     expect(p.locator(".fila[data-grupo='planeado']")).to_have_count(0)  # the dinner is eaten now
     _sin_scroll(p, "cerrado" + sufijo)
@@ -89,7 +92,8 @@ def test_ayer_cerrado_con_garmin(servidor, abrir, capturar, oscuro):  # R3, R8 �
     p.locator("#anterior").click()
 
     expect(p.locator("#titulo")).to_have_text("Ayer")
-    expect(p.locator("#cierre-estado")).to_have_text("Cerrado con Garmin: gasto real 2.550 (estimado 2.400)")
+    # bug 181: the run adds 400 − 33.3 of the basal of its 30 min
+    expect(p.locator("#cierre-estado")).to_have_text("Cerrado con Garmin: gasto real 2.550 (estimado 2.367)")
     expect(p.locator("#cierre-balance")).to_have_text("Balance del día −550 kcal (−21,6 %)")  # unit 122 (R-380)
     expect(p.locator("#cierre-balance-nota")).to_have_text("con el gasto real de Garmin")
     expect(p.get_by_role("button", name="Cerrar el día")).to_have_count(0)
@@ -161,7 +165,8 @@ def test_desglose_con_la_calibracion(servidor, abrir, capturar, oscuro):  # R6 �
 
     expect(p.locator("#como-se-calcula")).to_contain_text("calibrado con Garmin el 2026-10-21")  # unit 122: folded
     p.locator("#como-se-calcula summary").click()
-    expect(p.locator("#gasto-total")).to_have_text("2.150 kcal")
+    # bug 181 (R3): (2,450 − 1,600 − 250 net) / 10,000 = 0,06 kcal/step: 1,600 + 600
+    expect(p.locator("#gasto-total")).to_have_text("2.200 kcal")
     _sin_scroll(p, "calibracion" + sufijo)
     p.locator("#como-se-calcula").scroll_into_view_if_needed()
     capturar(p, f"cierre-calibracion{sufijo}")

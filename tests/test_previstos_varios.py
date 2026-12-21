@@ -38,6 +38,9 @@ CONFIG = ConfigGasto(basal_kcal=1600, kcal_por_paso=0.04, pasos=10000)
 NAT = {"actividad_id": "p-nat", "nombre": "Natación de prueba", "tipo": "lap_swimming", "minutos": 45, "kcal": 360}
 BICI = {"actividad_id": "p-bici", "nombre": "Bici de prueba", "tipo": "cycling", "minutos": 60, "kcal": 540}
 CARRERA = {"actividad_id": "p-carrera", "nombre": "Carrera de prueba", "tipo": "running", "minutos": 30, "kcal": 330}
+# bug 181 (R1): each planned training adds its kcal minus the basal of its minutes (1600 / 1440 per minute):
+# swim 360 − 50 = 310, ride 540 − 66.7 = 473.3, run 330 − 33.3 = 296.7 (1,080 the three)
+NAT_SUMA = {**NAT, "kcal_garmin": 360, "basal_kcal": 50, "kcal": 310}
 
 
 def _actividad(ident, hace, tipo, nombre, minutos, kcal):
@@ -108,13 +111,13 @@ def test_mas_de_diez_no_cambia_nada(tmp_path):  # R6
 
 def test_el_gasto_suma_todos(tmp_path):  # R1
     estimado = estimar_gasto(CONFIG, None, [], [NAT, BICI, CARRERA])
-    assert estimado["kcal"] == 2000 + 360 + 540 + 330
+    assert estimado["kcal"] == 2000 + 310 + 473.3 + 296.7
     d = estimado["desglose"]
     assert [p["nombre"] for p in d["previstos"]] == ["Natación de prueba", "Bici de prueba", "Carrera de prueba"]
-    assert d["previsto"] == NAT
-    assert d["previsto_kcal"] == 1230
+    assert d["previsto"] == NAT_SUMA
+    assert d["previsto_kcal"] == 1080
     h = gasto_hecho(estimado)
-    assert h["previsto_kcal"] == 1230
+    assert h["previsto_kcal"] == 1080
     assert h["previsto_nombre"] == "Natación de prueba, Bici de prueba y Carrera de prueba"
     assert h["kcal"] == 1600  # what is done does not count anything planned
 
@@ -122,8 +125,8 @@ def test_el_gasto_suma_todos(tmp_path):  # R1
 def test_un_objeto_y_una_lista_de_uno_dan_lo_mismo():  # R7
     assert estimar_gasto(CONFIG, None, [], NAT) == estimar_gasto(CONFIG, None, [], [NAT])
     uno = estimar_gasto(CONFIG, {"steps": 6000}, [], NAT)
-    assert uno["kcal"] == 2360 and uno["desglose"]["previsto_kcal"] == 360
-    assert uno["desglose"]["previstos"] == [NAT] and uno["desglose"]["previsto"] == NAT
+    assert uno["kcal"] == 2310 and uno["desglose"]["previsto_kcal"] == 310
+    assert uno["desglose"]["previstos"] == [NAT_SUMA] and uno["desglose"]["previsto"] == NAT_SUMA
     assert gasto_hecho(uno)["previsto_nombre"] == "Natación de prueba"
     nada = estimar_gasto(CONFIG, None, [], [])
     assert nada == estimar_gasto(CONFIG, None, [], None)
@@ -183,43 +186,43 @@ def test_tres_previstos_suman_y_se_nombran_uno_a_uno(w):  # R1 (portante)
     assert w.dia()["gasto"]["kcal"] == 2000
     _tres(w)
     dia = w.dia()
-    assert dia["gasto"]["kcal"] == 2000 + 360 + 540 + 330
+    assert dia["gasto"]["kcal"] == 2000 + 310 + 473.3 + 296.7
     d = dia["gasto"]["desglose"]
-    assert [(p["nombre"], p["minutos"], p["kcal"]) for p in d["previstos"]] == [
-        ("Natación de prueba", 45, 360), ("Bici de prueba", 60, 540), ("Carrera de prueba", 30, 330)]
-    assert d["previsto"]["nombre"] == "Natación de prueba" and d["previsto_kcal"] == 1230
+    assert [(p["nombre"], p["minutos"], p["kcal_garmin"], p["kcal"]) for p in d["previstos"]] == [
+        ("Natación de prueba", 45, 360, 310), ("Bici de prueba", 60, 540, 473.3), ("Carrera de prueba", 30, 330, 296.7)]
+    assert d["previsto"]["nombre"] == "Natación de prueba" and d["previsto_kcal"] == 1080
     explicacion = dia["gasto"]["explicacion"]
-    for parte in ("360 kcal de entreno previsto (Natación de prueba, 45 min)",
-                  "540 kcal de entreno previsto (Bici de prueba, 60 min)",
-                  "330 kcal de entreno previsto (Carrera de prueba, 30 min)"):
+    for parte in ("310 kcal de entreno previsto (Natación de prueba, 45 min, 360 brutas − 50 de basal de sus 45 min)",
+                  "473.3 kcal de entreno previsto (Bici de prueba, 60 min, 540 brutas − 66,7 de basal de sus 60 min)",
+                  "296.7 kcal de entreno previsto (Carrera de prueba, 30 min, 330 brutas − 33,3 de basal de sus 30 min)"):
         assert parte in explicacion
-    assert dia["barra"]["real"]["hecho"]["previsto_kcal"] == 1230
+    assert dia["barra"]["real"]["hecho"]["previsto_kcal"] == 1080
     assert dia["barra"]["real"]["hecho"]["previsto_nombre"] == "Natación de prueba, Bici de prueba y Carrera de prueba"
     assert [p["actividad_id"] for p in dia["objetivo_dia"]["previstos"]] == ["p-nat", "p-bici", "p-carrera"]
 
 
 def test_un_dia_futuro_tambien(w):  # R1
     _tres(w, MANANA)
-    assert w.dia(MANANA)["gasto"]["kcal"] == 3230
+    assert w.dia(MANANA)["gasto"]["kcal"] == 3080
     assert w.objetivos.del_dia(HOY) is None
 
 
 def test_cambiar_uno_solo_toca_ese(w):  # R2
     _tres(w)
     respuesta = w.ok({"previsto_cambiar": {"posicion": 1, "minutos": 90}})
-    assert respuesta["dia"]["gasto"]["kcal"] == 3230 + 270
+    assert respuesta["dia"]["gasto"]["kcal"] == 3080 + 236.7  # the ride of 90 min adds 810 − 100
     assert w.previstos() == [("p-nat", 45, 360), ("p-bici", 90, 810), ("p-carrera", 30, 330)]
     # the activity too: the run becomes 30 min like the swim (kcal recomputed from the swim)
     w.ok({"previsto_cambiar": {"posicion": 2, "minutos": 30, "actividad_id": "p-nat"}})
     assert w.previstos() == [("p-nat", 45, 360), ("p-bici", 90, 810), ("p-nat", 30, 240)]
     assert w.objetivos.del_dia(HOY)["previstos"][2]["nombre"] == "Natación de prueba"
-    assert w.dia()["gasto"]["kcal"] == 2000 + 360 + 810 + 240
+    assert w.dia()["gasto"]["kcal"] == 2000 + 310 + 710 + 206.7
 
 
 def test_quitar_uno_solo_quita_ese(w):  # R3
     _tres(w)
     respuesta = w.ok({"previsto_quitar": 0})
-    assert respuesta["dia"]["gasto"]["kcal"] == 2000 + 540 + 330
+    assert respuesta["dia"]["gasto"]["kcal"] == 2000 + 473.3 + 296.7
     assert w.previstos() == [("p-bici", 60, 540), ("p-carrera", 30, 330)]
     w.ok({"previsto_quitar": 1})
     assert w.previstos() == [("p-bici", 60, 540)]
@@ -244,12 +247,12 @@ def test_una_fila_antigua_se_suma_y_se_le_anade_otro(w):  # R4
         conn.execute("INSERT INTO objetivo_dia (dia, previsto, creado) VALUES (?, ?, ?)",
                      (HOY.isoformat(), json.dumps(NAT), "2026-10-20T08:00:00"))
     dia = w.dia()
-    assert dia["gasto"]["kcal"] == 2360
+    assert dia["gasto"]["kcal"] == 2310
     assert dia["gasto"]["desglose"]["previsto"]["nombre"] == "Natación de prueba"
     assert len(dia["gasto"]["desglose"]["previstos"]) == 1
     w.ok({"previsto_anadir": {"actividad_id": "p-carrera", "minutos": 30}})
     assert w.previstos() == [("p-nat", 45, 360), ("p-carrera", 30, 330)]
-    assert w.dia()["gasto"]["kcal"] == 2690
+    assert w.dia()["gasto"]["kcal"] == 2606.7
 
 
 def test_uno_solo_da_los_mismos_numeros_que_antes(tmp_path):  # R7
@@ -259,7 +262,7 @@ def test_uno_solo_da_los_mismos_numeros_que_antes(tmp_path):  # R7
     a, n = antiguo.dia(), nuevo.dia()
     for clave in ("margenes", "barra", "objetivo", "con_planeado", "cierre"):
         assert a[clave] == n[clave], clave
-    assert a["gasto"]["kcal"] == n["gasto"]["kcal"] == 2360
+    assert a["gasto"]["kcal"] == n["gasto"]["kcal"] == 2310
     assert a["gasto"]["explicacion"] == n["gasto"]["explicacion"]
     assert a["gasto"]["explicacion"].count("entreno previsto") == 1
 
@@ -352,7 +355,7 @@ def test_el_asistente_anade_otro_de_otra_actividad(a):  # R5
     assert t["tipo"] == "propuesta" and t["error"] is None
     assert any("se suma" in aviso for aviso in t["avisos"]), t["avisos"]
     assert not any("sustituye" in aviso for aviso in t["avisos"])
-    assert "Gasto estimado del 22-10: 2.360 → 2.690 kcal" in t["lineas"]
+    assert "Gasto estimado del 22-10: 2.310 → 2.607 kcal" in t["lineas"]
     confirmar(t, a.ctx)
     assert a.previstos(MANANA) == [("p-nat", 45), ("p-carrera", 30)]
 

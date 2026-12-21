@@ -52,13 +52,14 @@ CARRERA = _actividad("c1", "running", 400, 30, cadencia=170, nombre="Carrera")  
 def test_gasto_completo_con_pasos_y_natacion(tmp_path):  # R1
     gasto = estimar_gasto(_config(tmp_path), _stats(4000), [NATACION], None)
 
-    assert gasto["kcal"] == 2300  # 1600 + 10000 x 0.04 + 300
+    assert gasto["kcal"] == 2250  # 1600 + 10000 x 0.04 + 300 − 50 (bug 181: the basal of its 45 min)
     d = gasto["desglose"]
     assert d["basal_kcal"] == 1600
     assert d["pasos_hechos"] == 4000 and d["pasos_supuestos"] == 6000
     assert d["kcal_por_paso"] == 0.04 and d["pasos_kcal"] == 400
-    assert [(a["nombre"], a["kcal"]) for a in d["entreno_hecho"]] == [("Natación", 300)]
-    assert d["entreno_hecho_kcal"] == 300
+    assert [(a["nombre"], a["kcal_garmin"], a["basal_kcal"], a["kcal"]) for a in d["entreno_hecho"]] == [
+        ("Natación", 300, 50, 250)]
+    assert d["entreno_hecho_kcal"] == 250
     assert d["previsto"] is None and d["previsto_kcal"] == 0
     assert gasto["garmin"]["hay_datos"] is True
 
@@ -74,8 +75,8 @@ def test_margen_con_niveles_menos_20_y_menos_15(tmp_path):  # R1
     resumen = resumen_del_dia(apuntes, HOY, vigentes.config_gasto(), objetivo_dia=objetivo, basal=basal,
                               gasto_estimado=gasto)
 
-    assert resumen["gasto"]["kcal"] == 2300
-    assert [(m["nivel"], m["kcal"]) for m in resumen["margenes"]] == [(-20, 840), (-15, 955)]
+    assert resumen["gasto"]["kcal"] == 2250  # bug 181: the swim adds 300 − 50 of basal
+    assert [(m["nivel"], m["kcal"]) for m in resumen["margenes"]] == [(-20, 800), (-15, 912.5)]
     assert resumen["gasto"]["desglose"]["pasos_hechos"] == 4000
     assert resumen["gasto"]["entreno_suma_kcal"] is True
 
@@ -83,7 +84,7 @@ def test_margen_con_niveles_menos_20_y_menos_15(tmp_path):  # R1
 def test_pasos_previstos_por_la_007_cuentan_en_vez_de_los_por_defecto(tmp_path):  # R1
     objetivo = {"tipo": None, "porcentaje": None, "niveles": None, "entreno": None, "pasos": 8000}
     gasto = estimar_gasto(_config(tmp_path, objetivo), _stats(4000), [NATACION], None)
-    assert gasto["kcal"] == 2220
+    assert gasto["kcal"] == 2170  # 1600 + 8000 x 0.04 + 300 − 50 (bug 181)
     assert gasto["desglose"]["pasos_supuestos"] == 4000
 
 
@@ -95,24 +96,24 @@ def test_pasos_de_carrera_no_cuentan_dos_veces(tmp_path):  # R2
     assert d["pasos_carrera_estimados"] == 5100
     assert d["pasos_hechos"] == 10900 and d["pasos_supuestos"] == 0
     assert gasto["pasos"] == 10900
-    assert gasto["kcal"] == 2436  # 1600 + 436 + 400
+    assert gasto["kcal"] == 2402.7  # 1600 + 436 + 400 − 33,3 (bug 181: the basal of its 30 min)
 
 
 # -- R3: steps lower than what the run alone estimates are not used ------------------------------
 
 def test_pasos_incompletos_no_se_usan_y_avisa(tmp_path):  # R3
     gasto = estimar_gasto(_config(tmp_path), _stats(3000), [CARRERA], None)
-    assert gasto["kcal"] == 2400  # 1600 + 10000 x 0.04 + 400
+    assert gasto["kcal"] == 2366.7  # 1600 + 10000 x 0.04 + 400 − 33,3 (bug 181)
     assert gasto["desglose"]["pasos_hechos"] is None and gasto["desglose"]["pasos_supuestos"] == 10000
     assert gasto["desglose"]["pasos_garmin"] == 3000
     assert any("incompleto" in aviso for aviso in gasto["avisos"])
-    assert gasto["desglose"]["entreno_hecho_kcal"] == 400
+    assert gasto["desglose"]["entreno_hecho_kcal"] == 366.7
 
 
 def test_el_total_de_kcal_del_dia_de_garmin_no_se_usa(tmp_path):  # R3
     con_total = estimar_gasto(_config(tmp_path), _stats(4000), [NATACION], None)
     sin_total = estimar_gasto(_config(tmp_path), {**_stats(4000), "total_calories": None}, [NATACION], None)
-    assert con_total["kcal"] == sin_total["kcal"] == 2300
+    assert con_total["kcal"] == sin_total["kcal"] == 2250
 
 
 # -- R4: no Garmin data today ---------------------------------------------------------------------
@@ -128,7 +129,7 @@ def test_sin_datos_de_garmin(tmp_path):  # R4
 def test_actividad_sin_kcal_suma_cero_y_se_nombra(tmp_path):  # R4
     sin_kcal = _actividad("f1", "strength_training", None, 40, nombre="Fuerza")
     gasto = estimar_gasto(_config(tmp_path), _stats(12000), [sin_kcal], None)
-    assert gasto["kcal"] == 2080  # 1600 + 12000 x 0.04 + 0
+    assert gasto["kcal"] == 2056  # 1600 + (12000 − 600 of 40′ of strength, bug 181) x 0.04 + 0
     (hecho,) = gasto["desglose"]["entreno_hecho"]
     assert hecho["nombre"] == "Fuerza" and hecho["kcal"] == 0 and hecho["sin_kcal"] is True
     assert any("Fuerza" in aviso for aviso in gasto["avisos"])
@@ -143,8 +144,8 @@ def test_previsto_escalado_por_duracion(tmp_path):  # R5
     previsto = {"actividad_id": "l1", "nombre": "Running", "minutos": 30, "kcal": 300}
     sin = estimar_gasto(_config(tmp_path), None, [], None)
     con = estimar_gasto(_config(tmp_path), None, [], previsto)
-    assert con["kcal"] - sin["kcal"] == 300
-    assert con["desglose"]["previsto_kcal"] == 300 and con["desglose"]["previsto"]["minutos"] == 30
+    assert round(con["kcal"] - sin["kcal"], 1) == 266.7  # bug 181: 300 − 33,3 of the basal of its 30 min
+    assert con["desglose"]["previsto_kcal"] == 266.7 and con["desglose"]["previsto"]["minutos"] == 30
 
 
 @pytest.mark.parametrize("minutos", [0, -5, "mucho", None])
@@ -278,7 +279,7 @@ def test_simular_una_lista_de_500(tmp_path):  # R10
     resumen = resumen_del_dia(apuntes, HOY, config, objetivo_dia=objetivo,
                               gasto_estimado=estimar_gasto(config, _stats(4000), [NATACION], None))
     despues = simular(resumen, 500)
-    assert [(m["nivel"], m["kcal"]) for m in despues["margenes"]] == [(-20, 340), (-15, 455)]
+    assert [(m["nivel"], m["kcal"]) for m in despues["margenes"]] == [(-20, 300), (-15, 412.5)]  # bug 181
     assert despues["barra"]["comido_kcal"] == 1500
     assert resumen["total_kcal"] == 1000  # the day itself is untouched
 

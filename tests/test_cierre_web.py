@@ -85,7 +85,7 @@ def test_cerrar_el_dia_de_hoy(w):  # R1 · R-24, C-24
     w.garmin(HOY, None, pasos=4000, actividades=[_natacion(HOY)])
     antes = w.dia()
     assert antes["cierre"]["estado"] == "abierto" and antes["cierre"]["texto"] == "Abierto"
-    assert antes["gasto"]["kcal"] == 2300 and antes["total_kcal"] == 1400
+    assert antes["gasto"]["kcal"] == 2250 and antes["total_kcal"] == 1400  # bug 181: swim 300 − 50 of basal
 
     r = w.cliente.post("/api/dia/cerrar", json={})
 
@@ -96,13 +96,14 @@ def test_cerrar_el_dia_de_hoy(w):  # R1 · R-24, C-24
     c = dia["cierre"]
     assert c["estado"] == "comida_cerrada" and c["motivo_cierre"] == "boton" and c["comida_cerrada_en"]
     assert c["texto"] == "Comida cerrada · gasto estimado"
-    assert (c["comido_kcal"], c["gasto_estimado_kcal"], c["gasto_real_kcal"]) == (2000, 2300, None)
-    assert (c["balance_kcal"], c["balance_pct"]) == (-300, -13.0)
-    assert c["balance_texto"] == "balance provisional −300 kcal (−13 %), con el gasto estimado"
+    # bug 181: the swim adds 300 − 50 of basal, so today is 2000 − 2250 and the week (−500 − 250) / 2
+    assert (c["comido_kcal"], c["gasto_estimado_kcal"], c["gasto_real_kcal"]) == (2000, 2250, None)
+    assert (c["balance_kcal"], c["balance_pct"]) == (-250, -11.1)
+    assert c["balance_texto"] == "balance provisional −250 kcal (−11,1 %), con el gasto estimado"
     s = c["semana"]
     assert (s["desde"], s["hasta"], s["dias"]) == ("2026-10-19", "2026-10-25", 2)
-    assert (s["balance_medio_kcal"], s["balance_pct"]) == (-400, -16.7)
-    assert s["texto"] == "media de la semana −400 kcal/día (−16,7 %), 2 días"
+    assert (s["balance_medio_kcal"], s["balance_pct"]) == (-375, -15.8)
+    assert s["texto"] == "media de la semana −375 kcal/día (−15,8 %), 2 días"
 
 
 def test_tras_cerrar_se_puede_corregir_y_el_balance_se_recalcula(w):  # R1 · R-24
@@ -152,13 +153,13 @@ def test_dia_cerrado_con_garmin_calcula_con_el_real(tmp_path):  # R3 · R-25, C-
 
     g = dia["gasto"]
     assert g["kcal"] == 2550 and g["origen"] == "garmin"
-    assert g["estimado_kcal"] == 2400 and g["real_kcal"] == 2550
+    assert g["estimado_kcal"] == 2366.7 and g["real_kcal"] == 2550  # bug 181: run 400 − 33.3 of basal
     assert dia["objetivo"]["kcal"] == 2295
     assert dia["barra"]["objetivo_kcal"] == 2295
     assert next(m["kcal"] for m in dia["margenes"] if m["nivel"] == -10) == 295
     c = dia["cierre"]
     assert c["estado"] == "cerrado_garmin" and c["cerrado_garmin_en"]
-    assert c["texto"] == "Cerrado con Garmin: gasto real 2.550 (estimado 2.400)"
+    assert c["texto"] == "Cerrado con Garmin: gasto real 2.550 (estimado 2.367)"
     assert (c["balance_kcal"], c["balance_pct"]) == (-550, -21.6)
 
     r = w.cliente.post("/api/alimento", json={"nombre": "Olvido", "cantidad": 1, "unidad": "ud", "kcal": 150,
@@ -247,10 +248,11 @@ def test_desglose_dice_la_calibracion(w):  # R6 · R-28, C-28
 
     g = w.dia()["gasto"]
 
-    assert g["kcal"] == 2150 and g["kcal_por_paso"] == 0.055
+    # bug 181 (R3): (2450 − 1600 − 250 net of the swim) / 10,000 = 0.06; 1600 + 10,000 × 0.06
+    assert g["kcal"] == 2200 and g["kcal_por_paso"] == 0.06
     assert "calibrado con Garmin el 2026-10-21" in g["calibracion"]["texto"]
-    assert w.dia(date(2026, 10, 16))["gasto"]["estimado_kcal"] == 2300
-    assert w.cliente.get("/api/ajustes").json()["vigentes"]["kcal_por_paso"] == {"valor": 0.055,
+    assert w.dia(date(2026, 10, 16))["gasto"]["estimado_kcal"] == 2250
+    assert w.cliente.get("/api/ajustes").json()["vigentes"]["kcal_por_paso"] == {"valor": 0.06,
                                                                                  "desde": "2026-10-21"}
 
 

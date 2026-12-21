@@ -19,6 +19,14 @@ carries its `clase` (None when it is not a bike) and the breakdown says where th
 movement of the day (`movimiento_kcal` = `pasos_kcal` + the commutes by bike, `desplazamientos`) + training
 (`entreno_kcal`). The kcal of a commute are the ones Garmin gives for it: they only change box, so the total,
 `entreno_hecho` and `entreno_hecho_kcal` (what `margen.py` and `gasto_hecho` read) do not change.
+
+Bug 181: Garmin's kcal of an activity are GROSS, they carry the basal of its minutes, already in the basal of the day.
+Each training done, commute and planned training adds its kcal minus the basal of its minutes (basal of the day ×
+minutes / 1,440, never below 0): each one says `kcal_garmin`, `basal_kcal` and `kcal` (what it adds). The steps given
+during a strength training are taken out of the steps of the day as the running ones are (`pasos_fuerza`: 15 per
+minute of strength; the app keeps no Garmin step slots). A planned training stops adding once a training of its
+sport is done that day, and on a day already over (`terminado`) a planned training adds nothing: both go to
+`previstos_sin_sumar` with their `motivo` («hecho», «dia_terminado»). `calibrar` (cierre.py) uses the same helpers.
 """
 from __future__ import annotations
 
@@ -30,6 +38,8 @@ from ..exporters import MarkdownExporter
 from .margen import ConfigGasto
 
 MINUTOS_PREVISTO = (1, 600)
+PASOS_POR_MINUTO_FUERZA = 15  # bug 181 (R2): steps per minute of strength, without Garmin's step slots
+MINUTOS_DIA = 1440
 
 
 def _numero_es(n: float) -> str:
@@ -57,6 +67,37 @@ def kcal_previstas(actividad: Mapping[str, Any], minutos: Any) -> float:
     return round(float(actividad.get("calories") or 0) * n / duracion, 1)
 
 
+def basal_de_minutos(basal_dia: float, minutos: float) -> float:
+    """Bug 181 (R1): the basal of `minutos` of a day whose basal is `basal_dia`, to 0.1 kcal."""
+    return round(float(basal_dia) * float(minutos or 0) / MINUTOS_DIA, 1)
+
+
+def kcal_netas(kcal: float, minutos: float, basal_dia: float) -> float:
+    """Bug 181 (R1): the kcal of a training minus the basal of its minutes, never below 0."""
+    return round(max(0.0, float(kcal or 0) - basal_de_minutos(basal_dia, minutos)), 1)
+
+
+def deporte_de_actividad(actividad: Mapping[str, Any]) -> str | None:
+    """carrera, bici, natacion or fuerza for a Garmin activity (as the planned trainings are matched), or None."""
+    from ..plan.previsto_sesion import deporte_de_previsto  # here: the plan reads the objectives of `nutricion`
+
+    return deporte_de_previsto({"tipo": actividad.get("activity_type")})
+
+
+def pasos_de_fuerza(actividades: Iterable[Mapping[str, Any]]) -> int:
+    """Bug 181 (R2): the steps given during the strength trainings of the day (15 per minute)."""
+    return round(sum(float(a.get("duration_seconds") or 0) / 60 * PASOS_POR_MINUTO_FUERZA
+                     for a in actividades if deporte_de_actividad(a) == "fuerza"))
+
+
+def para_calibrar(actividades: Iterable[Mapping[str, Any]], basal_dia: float) -> tuple[float, int]:
+    """Bug 181 (R3): net kcal of the activities of a day and steps of strength, as `estimar_gasto` counts them."""
+    lista = [dict(a) for a in actividades]
+    netas = sum(kcal_netas(a.get("calories") or 0, float(a.get("duration_seconds") or 0) / 60, basal_dia)
+                for a in lista)
+    return round(netas, 1), pasos_de_fuerza(lista)
+
+
 def _previstos(previsto: Mapping[str, Any] | Iterable[Mapping[str, Any]] | None) -> list[dict]:
     """The planned trainings as a list: one object (as before unit 047), a list, or None."""
     if not previsto:
@@ -74,28 +115,28 @@ def nombres_juntos(nombres: list[str]) -> str:
 def estimar_gasto(
     config: ConfigGasto, stats: Mapping[str, Any] | None, actividades: Iterable[Mapping[str, Any]],
     previsto: Mapping[str, Any] | Iterable[Mapping[str, Any]] | None = None, *, cuando: str = "de hoy",
-    clases: Mapping[str, Mapping[str, Any]] | None = None,
+    clases: Mapping[str, Mapping[str, Any]] | None = None, terminado: bool = False,
 ) -> dict:
     """Expenditure of the day with its breakdown and warnings.
 
     `config` is the `ConfigGasto` of the day (basal of `basal_del_dia`, planned or default steps,
     kcal per step in force). `stats` and `actividades` are the `DataStore` payloads of that day.
     `previsto` is the planned training saved in `objetivo_dia` (with its scaled `kcal`): one, a list (unit 047)
-    or None.
+    or None. `terminado` (bug 181, R4): the day is already over, so a planned training not done adds nothing.
     """
-    previstos = _previstos(previsto)
     lista: list[dict] = [dict(a) for a in actividades]
     avisos: list[str] = []
     agregados = MarkdownExporter._daily_activity_aggregates(lista)
     carrera = round(sum(a["running_steps_est"] for a in agregados.values()))
     pasos_garmin = stats.get("steps") if stats else None
+    fuerza = pasos_de_fuerza(lista)
 
     pasos_hechos: int | None = None
     if pasos_garmin is not None and carrera > pasos_garmin:
         avisos.append(f"Los pasos de Garmin {cuando} están incompletos ({_numero_es(pasos_garmin)}, pero la carrera "
                       f"sola estima ~{_numero_es(carrera)}): cuento los {_numero_es(config.pasos)} del día.")
     elif pasos_garmin is not None:
-        pasos_hechos = int(pasos_garmin) - carrera
+        pasos_hechos = max(0, int(pasos_garmin) - carrera - fuerza)
     pasos = max(pasos_hechos or 0, config.pasos)
     supuestos = pasos - (pasos_hechos or 0)
 
@@ -106,13 +147,34 @@ def estimar_gasto(
         if sin_kcal:
             avisos.append(f"«{nombre}» no trae kcal en Garmin: suma 0.")
         clase = (clases or {}).get(str(a.get("activity_id"))) or {}
+        bruto = 0.0 if sin_kcal else round(float(a["calories"]), 1)
+        minutos = _minutos(a)
         hechos.append({"actividad_id": a.get("activity_id"), "nombre": nombre, "tipo": a.get("activity_type"),
-                       "minutos": _minutos(a), "kcal": 0.0 if sin_kcal else round(float(a["calories"]), 1),
+                       "minutos": minutos, "kcal_garmin": bruto,
+                       "basal_kcal": basal_de_minutos(config.basal_kcal, minutos),
+                       "kcal": kcal_netas(bruto, minutos, config.basal_kcal),
                        "sin_kcal": sin_kcal, "clase": clase.get("clase"), "origen": clase.get("origen")})
     hecho_kcal = round(sum(float(h["kcal"]) for h in hechos), 1)
     desplazamientos = [{"actividad_id": h["actividad_id"], "nombre": h["nombre"], "minutos": round(h["minutos"]),
-                        "kcal": h["kcal"], "origen": h["origen"]} for h in hechos if h["clase"] == "desplazamiento"]
+                        "kcal": h["kcal"], "kcal_garmin": h["kcal_garmin"], "basal_kcal": h["basal_kcal"],
+                        "origen": h["origen"]} for h in hechos if h["clase"] == "desplazamiento"]
     desplazamientos_kcal = round(sum(float(x["kcal"]) for x in desplazamientos), 1)
+    hechos_deportes = {deporte_de_actividad(a) for a, h in zip(lista, hechos, strict=True) if h["clase"] != "desplazamiento"}
+    previstos: list[dict] = []
+    sin_sumar: list[dict] = []
+    from ..plan.previsto_sesion import deporte_de_previsto  # here: the plan reads the objectives of `nutricion`
+
+    for p in _previstos(previsto):
+        deporte = deporte_de_previsto(p)
+        motivo = ("hecho" if deporte is not None and deporte in hechos_deportes
+                  else "dia_terminado" if terminado else None)
+        if motivo is not None:
+            sin_sumar.append({**p, "motivo": motivo})
+            continue
+        bruto = round(float(p["kcal"]), 1)
+        minutos = float(p.get("minutos") or 0)
+        previstos.append({**p, "kcal_garmin": bruto, "basal_kcal": basal_de_minutos(config.basal_kcal, minutos),
+                          "kcal": kcal_netas(bruto, minutos, config.basal_kcal)})
     previsto_kcal = round(sum(float(p["kcal"]) for p in previstos), 1)
     pasos_kcal = round(pasos * config.kcal_por_paso, 1)
 
@@ -134,6 +196,7 @@ def estimar_gasto(
             "basal_kcal": config.basal_kcal,
             "pasos_garmin": pasos_garmin,
             "pasos_carrera_estimados": carrera,
+            "pasos_fuerza": fuerza,  # bug 181 (R2)
             "pasos_hechos": pasos_hechos,
             "pasos_supuestos": supuestos,
             "pasos_del_dia": config.pasos,
@@ -148,6 +211,7 @@ def estimar_gasto(
             "previsto": previstos[0] if previstos else None,
             "previstos": previstos,
             "previsto_kcal": previsto_kcal,
+            "previstos_sin_sumar": sin_sumar,  # bug 181 (R4)
         },
         "avisos": avisos,
         "garmin": {"hay_datos": hay_datos, "texto": texto},

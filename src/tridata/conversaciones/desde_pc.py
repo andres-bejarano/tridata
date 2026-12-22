@@ -572,7 +572,8 @@ def leche_cafes_desde_pc(equipo: Equipo, papel: str, dia: Any, ml: Any, kcal: An
     esta = next(x for x in resumen["leches"] if x["alimento_id"] == int(guardada["id"]))
     if esta["repartida"]:  # a coffee always has its hour (R-231), so its hours are its coffees
         n = len(esta["horas"])
-        reparto = (f"repartida entre {n} café{'s' if n != 1 else ''} ({' y '.join(esta['horas'])}, "
+        horas_dichas = " y ".join([", ".join(esta["horas"][:-1]), esta["horas"][-1]] if n > 1 else esta["horas"])
+        reparto = (f"repartida entre {n} café{'s' if n != 1 else ''} ({horas_dichas}, "
                    f"+{numero(round(esta['ml'] / n))} ml cada uno)")
     else:
         reparto = "a lo largo del día (no hay cafés con leche ese día)"

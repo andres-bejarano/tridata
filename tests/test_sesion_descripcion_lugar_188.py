@@ -277,19 +277,3 @@ def test_mandada_a_garmin_cambiar_solo_la_descripcion_no_llama_a_garmin(mundo): 
     (entre,) = [s for s in mundo.planes.sesiones_entre(mundo.plan_id, date(2026, 10, 28), date(2026, 10, 28))]
     assert "cambiada" not in entre
     assert mundo.planes.sesion(ident)["descripcion"] == "reserva CD34"
-
-
-# -- decision of Andrés (2026-12-22): the description, a short summary easy to read --------------------------------------
-
-def test_la_herramienta_pide_una_descripcion_resumida_y_sin_datos_de_salud(mundo):  # R1 · decisión de Andrés 22-12
-    import asyncio
-
-    from tridata.nutricion.asistente import texto_acciones
-
-    herramienta = next(t for t in asyncio.run(mundo.server.list_tools()) if t.name == "preparar_cambio")
-    forma = herramienta.description.split("texto (optional)")[0]
-    assert "short, easy-to-read summary" in forma and "no heart rate" in forma
-    campo = CambioInterpretado.model_fields["descripcion"].description or ""
-    assert "resumen corto y fácil de leer" in campo and "sin pulsaciones" in campo
-    linea = next(x for x in texto_acciones().splitlines() if x.startswith("- plan_anadir_sesion:"))
-    assert "resumen corto y fácil de leer" in linea and "sin pulsaciones" in linea

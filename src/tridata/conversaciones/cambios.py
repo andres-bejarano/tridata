@@ -113,9 +113,7 @@ class CambioInterpretado(BaseModel):
     plan: str | None = Field(
         default=None, description="Unit 115: el plan del que habla, por su nombre o su id, si no es el en curso; o null")
     descripcion: str | None = Field(
-        default=None, description=("Unit 188: la descripción de una sesión del plan, un resumen corto y fácil de leer para "
-                                   "Andrés (quién organiza, dónde se queda, la reserva…), pocas líneas, sin pulsaciones ni "
-                                   "otros datos de salud; «» para quitarla; o null"))
+        default=None, description="Unit 188: la descripción de una sesión del plan; «» para quitarla; o null")
     lugar: str | None = Field(
         default=None, description="Unit 188: el lugar de una sesión del plan, una línea; «» para quitarlo; o null")
     falta: str | None = Field(

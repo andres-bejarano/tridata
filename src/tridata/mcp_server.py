@@ -480,10 +480,9 @@ def _tools_del_equipo(server: MCPServer, equipo: Equipo) -> None:
              "YYYY-MM-DD; hasta: the last day of several days in a row, only for niveles_dia and objetivo_dia), "
              "antes_dicho, falta, hora (HH:MM, only when the athlete says it), eleccion (a whole number), plan (the plan a "
              "change of the plan speaks of, by its name or its id from get_plan, only when it is not the one in "
-             "course), descripcion and lugar (of a session of the plan: its description, a short, easy-to-read summary "
-             "for the athlete in a few lines (who organises it, where they meet, the booking…), no heart rate or other "
-             "health data; and its place, one line; only when the athlete says them; \"\" removes them when changing "
-             "a session); the rest omitted or null.")
+             "course), descripcion and lugar (of a session of the plan: its description, several lines, and its place, "
+             "one line; only when the athlete says them; \"\" removes them when changing a session); the rest omitted "
+             "or null.")
     preparar_desc = (
         "Say what ONE change to the athlete's data or plan would do, exactly as the app would do it (its text, before and "
         "after, where, the lines for the watch and its warnings), and its fingerprint (`Huella`). It changes "

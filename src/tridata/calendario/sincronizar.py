@@ -36,7 +36,13 @@ that the athlete marked «no hecha» (`plan_sesion.no_hecha`; marked, it stays e
 hecha · Rodaje en grupo», the icon first (`_dia_y_deporte` reads it). A session removed from a past day leaves the
 calendar on its own: its row is gone.
 
-Idempotent: a second pass in a row writes nothing. Only the type, the day and the blocks go to Google: no plan name,
+Unit 188 (R-582, C-760, G-59 of 2026-12-22): a session with a description carries it in `description` after its
+blocks and a blank line (only it, without blocks); one with a place, `location`. Putting, changing or removing either
+patches the event on the next pass (without a place, `location` empty); a session without them makes the event of
+always (no `location`), so the events of before are not patched.
+
+Idempotent: a second pass in a row writes nothing. Only the type, the day, the blocks (and, unit 188, the session's
+own description and place) go to Google: no plan name,
 no incidents, no figure of heart rate (G-59); of a training, only its sport, hour, duration and distance: no heart
 rate, kcal, load, pace, training effect, name of the activity or place (G-59 widened, R2). It does not touch the code
 of the plan: it reads its SQLite.
@@ -118,9 +124,12 @@ def cuerpo_del_evento(sesion_id: str, sesion: dict[str, Any], zona: str | None =
     dia = date.fromisoformat(sesion["fecha"])
     titulo = _sin_pulso(sesion["titulo"]) or sesion["titulo"]
     bloques = [b for b in (_sin_pulso(b) for b in sesion.get("bloques") or []) if b]
-    cuerpo: dict[str, Any] = {"summary": f"{_icono(titulo, sesion.get('deporte'))} {titulo}", "description": "\n".join(bloques),
+    descripcion = "\n\n".join(x for x in ("\n".join(bloques), sesion.get("descripcion") or "") if x)  # unit 188
+    cuerpo: dict[str, Any] = {"summary": f"{_icono(titulo, sesion.get('deporte'))} {titulo}", "description": descripcion,
                               "start": {"date": dia.isoformat()}, "end": {"date": (dia + timedelta(days=1)).isoformat()},
                               "extendedProperties": {"private": {CLAVE: sesion_id}}}
+    if sesion.get("lugar"):  # unit 188 (R-582): its place, as the location of the event
+        cuerpo["location"] = str(sesion["lugar"])
     hora = sesion.get("hora")
     if hora:
         horas, minutos = (int(x) for x in str(hora).split(":"))
@@ -144,13 +153,14 @@ def _previstas(planes: Planes, ident: int | None, zona: str | None = None,
     if ident is None:
         return {}
     with planes._connect() as conn:  # the same SQLite of `Planes`, as the cards of the 041 do
-        filas = conn.execute("SELECT orden, fecha, titulo, bloques, hora, deporte, no_hecha FROM plan_sesion "
+        filas = conn.execute("SELECT orden, fecha, titulo, bloques, hora, deporte, no_hecha, descripcion, lugar "
+                             "FROM plan_sesion "
                              "WHERE plan_id = ? ORDER BY fecha, orden", (ident,)).fetchall()
     if marcadas is not None:
         marcadas.update(f"{ident}-{f['orden']}" for f in filas if f["no_hecha"])
     return {f"{ident}-{f['orden']}": cuerpo_del_evento(f"{ident}-{f['orden']}", {
         "fecha": f["fecha"], "titulo": f["titulo"], "bloques": json.loads(f["bloques"]), "hora": f["hora"],
-        "deporte": f["deporte"]}, zona)
+        "deporte": f["deporte"], "descripcion": f["descripcion"], "lugar": f["lugar"]}, zona)
         for f in filas}
 
 
@@ -322,7 +332,19 @@ def _cambio(evento: dict, cuerpo: dict) -> dict:
     """What to patch so the event says what the session says now, keeping the hour the athlete gave it (R3).
 
     Unit 076: a session with its hour wins (its start and end, as `_cambio_hecho`); one that lost the hour TriData gave
-    its event (`tridata_hora`) goes back to all day."""
+    its event (`tridata_hora`) goes back to all day.
+
+    Unit 188 (R-582): its place too: an event without `location` is one without a place; a place removed is patched
+    as an empty `location`."""
+    cambio = _cambio_sin_lugar(evento, cuerpo)
+    lugar = cuerpo.get("location") or ""
+    if (evento.get("location") or "") != lugar:
+        cambio["location"] = lugar
+    return cambio
+
+
+def _cambio_sin_lugar(evento: dict, cuerpo: dict) -> dict:
+    """`_cambio` but the place (unit 076: the summary, the description and the hour)."""
     privado = (evento.get("extendedProperties") or {}).get("private") or {}
     hora_dada, hora = privado.get(CLAVE_HORA) or None, cuerpo["extendedProperties"]["private"].get(CLAVE_HORA)
     if hora or hora_dada:

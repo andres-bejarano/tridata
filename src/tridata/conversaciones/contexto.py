@@ -534,7 +534,8 @@ def plan_del_equipo(planes: Planes | None, plan: dict, store: DataStore | None, 
         "fases": [{k: f[k] for k in ("nombre", "desde_n", "hasta_n")} for f in vista["fases"]],  # unit 067
         "sesiones": [{"id": ident, "fecha": x["fecha"], "dia": _dia(x["fecha"]), "titulo": x["titulo"],
                       "bloques": x["bloques"], "clave": x["clave"],
-                      **({"hora": x["hora"]} if x.get("hora") else {})} for x, ident in sorted(_con_id(planes, plan), key=lambda x: x[0]["fecha"])],
+                      **{k: x[k] for k in ("hora", "descripcion", "lugar") if x.get(k)}}  # units 076, 188
+                     for x, ident in sorted(_con_id(planes, plan), key=lambda x: x[0]["fecha"])],
         "nutricion": [{"producto": n["producto"], "pauta": n["pauta"]} for n in plan["nutricion"]],
         "notas": [n["texto"] for n in plan["notas"] if n["tipo"] == "nota"],
         "comparativa": [n["texto"] for n in plan["notas"] if n["tipo"] == "comparativa"],  # unit 114 (R5)

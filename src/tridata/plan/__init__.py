@@ -99,6 +99,12 @@ Unit 166 (R-494, R-490, C-620): a session may keep the short name the team gave 
 reads it; it is not part of `leer`, the .md, the watch nor Google Calendar. It lives in its row: moving, changing, a
 pass of «Garmin manda» and «no hecha» keep it; deleting the session takes it away; reimporting the .md makes a new plan
 whose sessions have none.
+
+Unit 188 (REC-96, R-580..R-584): a session may have a description (several lines) and a place (one line):
+`plan_sesion.descripcion` and `plan_sesion.lugar`, NULL: none, as every session of before. Written only by the cards of
+the coach (`sesion_de_tarjeta`, `reescribir_sesion`, with `CONSERVA` to keep them); `sesion` and `leer` give them only
+when they have text. They live in their row: changing by hand, moving and «Garmin manda» keep them. They go to Google
+Calendar (`calendario.sincronizar`), never to the watch, so they never make a session «cambiada».
 """
 from __future__ import annotations
 
@@ -229,6 +235,8 @@ _NOMBRE_CORTO = (("nombre_corto", "TEXT"),)
 # (by hand, by a card of the team or by «Garmin manda»); NULL/0: never. The hour, the short name, the sport and «no
 # hecha» do not count. What changed before this unit is not known (NULL)
 _CAMBIADA = (("cambiada", "INTEGER"),)
+# unit 188 (R-580): the description and the place of a session, NULL: none
+_DESCRIPCION_LUGAR = (("descripcion", "TEXT"), ("lugar", "TEXT"))
 _COLUMNAS_GARMIN = {"titulo", "bloques", "fecha", "garmin_workout_id", "garmin_schedule_id", "garmin_actualizado",
                     "garmin_texto", "deporte", "garmin_revisado"}
 # unit 044: the columns of a live incident, added to an older base without them
@@ -304,6 +312,23 @@ def _rehacer_plan_sesion_138(db_path: Path) -> None:
         conn.close()
 
 
+def descripcion_de(texto: Any) -> str | None:
+    """Unit 188 (R-580): a description as it is kept: its lines without the spaces at their ends, the empty ones at the
+    start and end left out; None if nothing is left."""
+    if not isinstance(texto, str):
+        return None
+    lineas = [linea.rstrip() for linea in texto.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
+    limpio = "\n".join(lineas).strip()
+    return limpio or None
+
+
+def lugar_de(texto: Any) -> str | None:
+    """Unit 188 (R-580): a place is one line (line breaks and runs of spaces → one space); None if nothing is left."""
+    if not isinstance(texto, str):
+        return None
+    return " ".join(texto.split()) or None
+
+
 def texto_sesion(titulo: str, bloques: list[str]) -> str:
     """«título: bloque · bloque», how a session is said (and what was sent to the watch)."""
     return f"{titulo}: {' · '.join(bloques)}" if bloques else titulo
@@ -345,7 +370,7 @@ class Planes:
             conn.executescript(_AL_BORRAR_SESION)
             # unit 166: after the 138, so a rebuild that fails leaves the base exactly as it was
             tiene = {f["name"] for f in conn.execute("PRAGMA table_info(plan_sesion)")}
-            for columna, tipo in (*_NOMBRE_CORTO, *_CAMBIADA):  # unit 168: `cambiada`, the same way
+            for columna, tipo in (*_NOMBRE_CORTO, *_CAMBIADA, *_DESCRIPCION_LUGAR):  # units 168, 188: the same way
                 if columna not in tiene:
                     conn.execute(f"ALTER TABLE plan_sesion ADD COLUMN {columna} {tipo}")
 
@@ -432,17 +457,18 @@ class Planes:
                 plan[clave] = [{c: _de_la_base(tabla, c, f[c]) for c in columnas} for f in filas]
             extra = conn.execute("SELECT estrategia, resultado FROM plan_carrera WHERE plan_id = ? ORDER BY orden",
                                  (ident,)).fetchall()
-            horas = [f["hora"] for f in conn.execute("SELECT hora FROM plan_sesion WHERE plan_id = ? ORDER BY orden",
-                                                     (ident,))]
+            extras = conn.execute("SELECT hora, descripcion, lugar FROM plan_sesion WHERE plan_id = ? ORDER BY orden",
+                                  (ident,)).fetchall()
             kms = [f[0] for f in conn.execute("SELECT previsto_km FROM plan_semana WHERE plan_id = ? ORDER BY orden",
                                               (ident,))]
             fases = self._fases(conn, ident)
         for semana, km in zip(plan["semanas"], kms, strict=True):  # unit 115: only when it has them
             if km is not None:
                 semana["previsto_km"] = km
-        for sesion, hora in zip(plan["sesiones"], horas, strict=True):  # unit 076: only when it has one
-            if hora:
-                sesion["hora"] = hora
+        for sesion, f in zip(plan["sesiones"], extras, strict=True):  # units 076, 188: only when it has them
+            for columna in ("hora", "descripcion", "lugar"):
+                if f[columna]:
+                    sesion[columna] = f[columna]
         if fases:  # unit 067: only when it has them
             plan["fases"] = fases
         for carrera, f in zip(plan["carreras"], extra, strict=True):  # unit 059: only when it has them
@@ -490,7 +516,8 @@ class Planes:
         return {"id": f["id"], "plan_id": f["plan_id"], "fecha": f["fecha"], "titulo": f["titulo"],
                 "bloques": json.loads(f["bloques"]), "clave": bool(f["clave"]), "hora": f["hora"],
                 "deporte": f["deporte"], "nombre_corto": f["nombre_corto"],
-                **{columna: f[columna] for columna, _ in _RELOJ}}
+                **{columna: f[columna] for columna, _ in _RELOJ},
+                **{columna: f[columna] for columna, _ in _DESCRIPCION_LUGAR if f[columna]}}  # unit 188: only with text
 
     def sesiones_reloj(self, plan_id: int) -> list[dict[str, Any]]:
         """`[{id, fecha, titulo, estado, enviada, aviso, hora, deporte}]` of the sessions of a plan, in the order of `leer`:
@@ -973,9 +1000,11 @@ class Planes:
     # what it says, as it did before, without the checks of Fitness › Plan.
 
     def sesion_de_tarjeta(self, plan_id: int, fecha: str, titulo: str, bloques: list[str], *, hora: str | None = None,
-                          clave: bool = False, deporte: str | None = None) -> int:
+                          clave: bool = False, deporte: str | None = None, descripcion: str | None = None,
+                          lugar: str | None = None) -> int:
         """A new session of a card, in the section of the session closest before it and with a new `orden`; its id.
-        Unit 171: `deporte`, its type (`previsto_sesion.tipo_valido`; None: read from its title)."""
+        Unit 171: `deporte`, its type (`previsto_sesion.tipo_valido`; None: read from its title). Unit 188: its
+        `descripcion` and `lugar` (`descripcion_de`, `lugar_de`; None: none)."""
         from .acciones import _sitio
         from .previsto_sesion import tipo_valido
 
@@ -983,27 +1012,36 @@ class Planes:
         with self._connect() as conn:
             apartado, orden = _sitio(conn, "plan_sesion", plan_id, fecha)
             cursor = conn.execute("INSERT INTO plan_sesion (plan_id, orden, apartado, fecha, titulo, bloques, clave, "
-                                  "hora, deporte) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                  "hora, deporte, descripcion, lugar) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                   (plan_id, orden, apartado, fecha, titulo, json.dumps(list(bloques), ensure_ascii=False),
-                                   int(clave), hora, tipo))
+                                   int(clave), hora, tipo, descripcion_de(descripcion), lugar_de(lugar)))
             return int(cursor.lastrowid or 0)
 
-    def reescribir_sesion(self, ident: int, bloques: list[str], *, titulo: str | None = None, hora: str | None = None,
-                          solo_si: tuple[int, str, str] | None = None) -> bool:
-        """Other blocks for that session in its row, and its title and hour if given (None: the ones it had). With
-        `solo_si` (plan_id, fecha, titulo), only if it is still that session. Whether a row was written."""
+    def reescribir_sesion(self, ident: int, bloques: list[str] | None, *, titulo: str | None = None,
+                          hora: str | None = None, solo_si: tuple[int, str, str] | None = None,
+                          descripcion: str | None | object = CONSERVA, lugar: str | None | object = CONSERVA) -> bool:
+        """Other blocks for that session in its row, and its title and hour if given (None: the ones it had; unit 188,
+        blocks None too). With `solo_si` (plan_id, fecha, titulo), only if it is still that session. Whether a row was
+        written. Unit 188 (R-581): `descripcion` and `lugar` not given (`CONSERVA`), the ones it had; empty or None,
+        none; they never make it `cambiada` (the watch does not carry them, R-584)."""
         donde = "id = ?"
         valores: tuple[Any, ...] = (ident,)
         if solo_si is not None:
             donde += " AND plan_id = ? AND fecha = ? AND titulo = ?"
             valores += solo_si
-        nuevos = json.dumps(list(bloques), ensure_ascii=False)
+        nuevos = json.dumps(list(bloques), ensure_ascii=False) if bloques is not None else None
+        extra, extras = "", ()  # type: tuple[str, tuple[Any, ...]]
+        if descripcion is not CONSERVA:
+            extra, extras = extra + ", descripcion = ?", (*extras, descripcion_de(descripcion))
+        if lugar is not CONSERVA:
+            extra, extras = extra + ", lugar = ?", (*extras, lugar_de(lugar))
         with self._connect() as conn:
             # unit 168 (S-146): another title or other blocks make it `cambiada` (the hour alone does not)
             return conn.execute(f"UPDATE plan_sesion SET cambiada = CASE WHEN titulo IS NOT COALESCE(?, titulo) "  # noqa: S608
-                                f"OR bloques IS NOT ? THEN 1 ELSE cambiada END, titulo = COALESCE(?, titulo), "
-                                f"bloques = ?, hora = COALESCE(?, hora) WHERE {donde}",
-                                (titulo, nuevos, titulo, nuevos, hora, *valores)).rowcount > 0
+                                f"OR bloques IS NOT COALESCE(?, bloques) THEN 1 ELSE cambiada END, "
+                                f"titulo = COALESCE(?, titulo), bloques = COALESCE(?, bloques), "
+                                f"hora = COALESCE(?, hora){extra} WHERE {donde}",
+                                (titulo, nuevos, titulo, nuevos, hora, *extras, *valores)).rowcount > 0
 
     def quitar_sesion_si(self, ident: int, plan_id: int, fecha: str, titulo: str) -> bool:
         """That session out of the plan only if it is still that one (its plan, day and title); whether it went."""
@@ -1500,4 +1538,4 @@ def zona_lado(texto: str) -> tuple[str, str | None, str]:
 
 
 __all__ = ["ABIERTA", "APARTADOS_NUEVO", "CERRADA", "CONSERVA", "HECHA", "Planes", "comprobar_semanas", "con_hora",
-           "hora_de", "km_de", "texto_sesion", "titulo_incidencia", "zona_lado"]
+           "descripcion_de", "hora_de", "km_de", "lugar_de", "texto_sesion", "titulo_incidencia", "zona_lado"]

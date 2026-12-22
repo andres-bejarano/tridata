@@ -14,6 +14,9 @@ objective); `eleccion` only takes a whole number (`true`, «1» or 1,5 are not o
 
 Unit 115 (R-349): `plan`, the plan a change of the plan speaks of (its name or its id, a number given as one too);
 null, the plan in course.
+
+Unit 188 (R-580, R-581): `descripcion` and `lugar` of a session of the plan; null, not said (changing, the one it had
+stays); «» said empty (changing, it is removed), so for these two «» is not none.
 """
 from __future__ import annotations
 
@@ -25,6 +28,10 @@ from pydantic import BaseModel, Field, StrictInt, model_validator
 _FORMA = {"dia": "una fecha AAAA-MM-DD", "desde": "una fecha AAAA-MM-DD", "fecha": "una fecha AAAA-MM-DD",
           "hasta": "una fecha AAAA-MM-DD", "accion": "un id de la lista de cambios, u «otra»",
           "eleccion": "un número entero"}
+
+
+# unit 188 (R-581): fields where «» means «remove it», not «not said»
+_VACIO_ES_QUITAR = frozenset({"descripcion", "lugar"})
 
 
 def cambio_no_entendido(campos: list[str]) -> str:
@@ -70,7 +77,7 @@ class CambioInterpretado(BaseModel):
         """«» and [] mean none; a line given as text becomes a LineaInterpretada (bug 036)."""
         if not isinstance(datos, dict):
             return datos
-        datos = {k: (None if v == "" or v == [] else v) for k, v in datos.items()}
+        datos = {k: (None if (v == "" and k not in _VACIO_ES_QUITAR) or v == [] else v) for k, v in datos.items()}
         if isinstance(datos.get("lineas"), list):
             datos["lineas"] = [_linea_enviada(x) if isinstance(x, str) else x for x in datos["lineas"]]
         for campo in ("valor", "cantidad", "kcal_estimadas"):  # bug 055: a number given as text, or not a number at all
@@ -105,6 +112,12 @@ class CambioInterpretado(BaseModel):
         default=None, description="Bug 085: el número de cuál es, si hay más de uno con ese nombre; o null")
     plan: str | None = Field(
         default=None, description="Unit 115: el plan del que habla, por su nombre o su id, si no es el en curso; o null")
+    descripcion: str | None = Field(
+        default=None, description=("Unit 188: la descripción de una sesión del plan, un resumen corto y fácil de leer para "
+                                   "Andrés (quién organiza, dónde se queda, la reserva…), pocas líneas, sin pulsaciones ni "
+                                   "otros datos de salud; «» para quitarla; o null"))
+    lugar: str | None = Field(
+        default=None, description="Unit 188: el lugar de una sesión del plan, una línea; «» para quitarlo; o null")
     falta: str | None = Field(
         default=None, description="Si no entiendes una parte o falta un dato, una frase corta que lo diga; o null")
 

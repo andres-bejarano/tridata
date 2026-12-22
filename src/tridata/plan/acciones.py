@@ -80,6 +80,12 @@ Unit 171 (R-523, C-673, C-674): the cards `plan_anadir_sesion` and `plan_cambiar
 in their warnings the planned training the session puts («Entreno previsto: natación 45 min, ~405 kcal», changing «bici
 60 → 90 min, ~480 → ~720 kcal») and its effect on the expenditure; a rest day says none. Applying writes only the
 session: its planned training is read from it (`plan.previsto_sesion`).
+
+Unit 188 (REC-96, R-580, R-581, R-584): `plan_anadir_sesion` and `plan_cambiar_sesion` take a `descripcion` (several
+lines: who organises, the booking…) and a `lugar` (one line), optional. The card shows them («· Descripción: … · Lugar:
+…», before → after when changing) and they are in its parameters, so in its fingerprint. Changing without saying them
+keeps the ones it had; said empty («»), they are removed; a `plan_cambiar_sesion` with only them (no `texto`) changes
+only that: title, blocks and hour stay. They do not go to the watch, so changing them never offers it.
 """
 from __future__ import annotations
 
@@ -90,7 +96,10 @@ from typing import Any
 
 from ..nutricion.asistente import Accion, Contexto, NoValida, Peticion, TarjetaMal, campo, fecha_de, no, tarjeta
 from ..nutricion.recetas import normalizar
-from . import ABIERTA, NO_HECHA_SOLO_PASADO, con_hora, eventos, hora_de, orden_nuevo_de_sesion, texto_sesion, titulo_incidencia
+from . import (
+    ABIERTA, CONSERVA, NO_HECHA_SOLO_PASADO, con_hora, descripcion_de, eventos, hora_de, lugar_de, orden_nuevo_de_sesion,
+    texto_sesion, titulo_incidencia,
+)
 from .estrategia_reloj import COMO, EstrategiaMal, pasos
 from .reloj import (
     PISCINA_M, GarminNoLlega, NoTraducible, a_garmin, deporte, lineas, mandar, quitar, sin_fichero, zonas_bici,
@@ -203,7 +212,8 @@ def _proponer_sesion(que: str) -> Any:
         if cambio.dia is None:
             return no("No sé qué día del plan es")
         nueva = _partes(cambio.texto) if que != "quitar" else None
-        if que != "quitar" and nueva is None:
+        dichos = _descripcion_y_lugar(cambio, que) if que != "quitar" else {}
+        if que != "quitar" and nueva is None and not (que == "cambiar" and dichos):  # unit 188: only them
             return no("No sé qué sesión quieres poner")
         parametros: dict[str, Any] = {"plan_id": plan["id"], "fecha": cambio.dia.isoformat()}
         if nueva is not None:
@@ -214,6 +224,7 @@ def _proponer_sesion(que: str) -> Any:
                 return no(str(exc))
             if hora is not None:
                 parametros["hora"] = hora
+        parametros.update(dichos)
         if que != "anadir":
             elegida = _la_sesion(cambio, ctx, plan, cambio.dia)
             if isinstance(elegida, str):
@@ -221,6 +232,29 @@ def _proponer_sesion(que: str) -> Any:
             parametros.update(titulo=elegida[0]["titulo"], sesion=elegida[1])
         return _rehacer_sesion(que)(parametros, {}, ctx, peticion)
     return proponer
+
+
+def _descripcion_y_lugar(cambio: Any, que: str) -> dict[str, str]:
+    """Unit 188 (R-580, R-581): the description and the place said, cleaned (`descripcion_de`, `lugar_de`). Not said
+    (null), not there; said empty, «» (changing: remove it; adding: nothing)."""
+    dichos: dict[str, str] = {}
+    for clave, limpiar in (("descripcion", descripcion_de), ("lugar", lugar_de)):
+        valor = getattr(cambio, clave, None)
+        if valor is None:
+            continue
+        limpio = limpiar(valor) or ""
+        if limpio or que == "cambiar":
+            dichos[clave] = limpio
+    return dichos
+
+
+def _con_extras(texto: str, descripcion: str | None, lugar: str | None) -> str:
+    """Unit 188: a session as the card says it, with its description (its lines joined by « / ») and its place."""
+    if descripcion:
+        texto += " · Descripción: " + " / ".join(descripcion.split("\n"))
+    if lugar:
+        texto += f" · Lugar: {lugar}"
+    return texto
 
 
 def _sesion_de(parametros: dict, ctx: Contexto) -> dict | str:
@@ -250,21 +284,30 @@ def _rehacer_sesion(que: str) -> Any:
             return no(SIN_PLAN)
         antes = despues = None
         hora = parametros.get("hora")
+        sesion: dict | str | None = None
         if que != "anadir":
             sesion = _sesion_de(parametros, ctx)
             if isinstance(sesion, str):
                 return no(sesion)
             parametros = {**parametros, "fecha": sesion["fecha"], "titulo": sesion["titulo"], "sesion": sesion["id"]}
             antes = con_hora(sesion.get("hora"), _sesion_texto(sesion["titulo"], sesion["bloques"]))
+            if que == "cambiar":  # unit 188: its description and place, before
+                antes = _con_extras(antes, sesion.get("descripcion"), sesion.get("lugar"))
             if que == "cambiar" and hora is None:  # unit 076: not said, the one it had stays
                 hora = sesion.get("hora")
         dia = fecha_de(parametros["fecha"])
         if dia < peticion.fecha and que != "quitar":  # unit 159 (R-207 v67): a past session can be removed
             return no(YA_PASO)
         titulo = parametros.get("nuevo_titulo") or parametros.get("titulo") or ""
-        bloques = list(parametros.get("bloques") or [])
+        if "bloques" in parametros or not isinstance(sesion, dict):
+            bloques = list(parametros.get("bloques") or [])
+        else:  # unit 188: only the description or the place change: its blocks stay
+            bloques = list(sesion["bloques"])
         if que != "quitar":
-            despues = con_hora(hora, _sesion_texto(titulo, bloques))
+            tenia = sesion if isinstance(sesion, dict) else {}
+            despues = _con_extras(con_hora(hora, _sesion_texto(titulo, bloques)),
+                                  parametros.get("descripcion", tenia.get("descripcion")),
+                                  parametros.get("lugar", tenia.get("lugar")))
         else:
             hora = None
         texto = {"cambiar": f"Voy a cambiar en el plan: {dia_corto(dia)} · {con_hora(hora, titulo)}",
@@ -327,7 +370,8 @@ def _aplicar_sesion(que: str) -> Any:
         dia = dia_corto(fecha_de(fecha))
         if que == "anadir":
             planes.sesion_de_tarjeta(plan_id, fecha, parametros["nuevo_titulo"], parametros["bloques"],
-                                     hora=parametros.get("hora"))
+                                     hora=parametros.get("hora"), descripcion=parametros.get("descripcion"),
+                                     lugar=parametros.get("lugar"))
             hecho = f"el {dia} tienes en el plan «{parametros['nuevo_titulo']}»"
             return f"{hecho}. {OFRECER_RELOJ}" if _sabe_guiarla(parametros, ctx) else hecho
         # by its id, and only if it is still the session of the card (the redone card always carries it)
@@ -348,10 +392,13 @@ def _aplicar_sesion(que: str) -> Any:
             else:
                 planes.quitar_sesion_si(*clave)
             return f"{hecho}. {aviso}" if aviso else hecho
-        if not planes.reescribir_sesion(clave[0], parametros["bloques"], titulo=parametros["nuevo_titulo"],
-                                        hora=parametros.get("hora"), solo_si=clave[1:]):
+        nueva = "nuevo_titulo" in parametros  # unit 188: without it, only the description or the place change
+        if not planes.reescribir_sesion(clave[0], parametros["bloques"] if nueva else None,
+                                        titulo=parametros.get("nuevo_titulo"), hora=parametros.get("hora"),
+                                        solo_si=clave[1:], descripcion=parametros.get("descripcion", CONSERVA),
+                                        lugar=parametros.get("lugar", CONSERVA)):
             raise TarjetaMal(NO_ESTA.lower())
-        return f"el {dia} tienes en el plan «{parametros['nuevo_titulo']}»"
+        return f"el {dia} tienes en el plan «{parametros.get('nuevo_titulo') or parametros['titulo']}»"
     return aplicar
 
 
@@ -1421,6 +1468,14 @@ _SESION = ("texto: «título | bloque | bloque…», cada bloque como lo lee su 
 _HORA = ("hora: la hora de empezar solo si el atleta la dice, en HH:MM de veinticuatro horas (las ocho de la tarde son "
          "las veinte, dos puntos, cero cero); si no la dice, null, y al cambiar una sesión se queda la que tenía")
 
+# unit 188 (R-580, R-581): the description and the place of a session, in words (G-38)
+_DESCRIPCION_LUGAR = ("descripcion: un resumen corto y fácil de leer para Andrés de lo que cuenta de la sesión que "
+                      "no es el título (quién la organiza, dónde se queda, la reserva…), en pocas líneas, sin pulsaciones "
+                      "ni otros datos de salud; lugar: dónde se sale, en una línea; los dos solo si los "
+                      "dice, si no null")
+_DESCRIPCION_LUGAR_CAMBIAR = (f"{_DESCRIPCION_LUGAR}, y se quedan los que tenía; vacío para quitarlos; para cambiar "
+                              "solo la descripción o el lugar, texto null y el título y los bloques siguen igual")
+
 _OBJETO = ("objeto: si ese día hay varias sesiones, su id tal como viene en esa sesión de \"plan\" (con # delante) o "
            "su título; si solo hay una, null")
 
@@ -1439,11 +1494,11 @@ _EVENTO = ("hora: su hora de inicio y campo: su hora de fin, las dos en HH:MM de
 
 ACCIONES = [
     Accion("plan_cambiar_sesion", "cambiar una sesión prevista de un plan, de hoy o de un día que aún no ha "
-           f"llegado. dia: el día de la sesión; {_OBJETO}; {_SESION}; {_HORA}; {_PLAN}.",
+           f"llegado. dia: el día de la sesión; {_OBJETO}; {_SESION}; {_HORA}; {_DESCRIPCION_LUGAR_CAMBIAR}; {_PLAN}.",
            _proponer_sesion("cambiar"), _rehacer_sesion("cambiar"), _aplicar_sesion("cambiar")),
     Accion("plan_anadir_sesion", "añadir una sesión a un plan, hoy o un día que aún no ha llegado (su entreno previsto "
            "se pone solo: sale de la sesión, y lo que se prepara dice cuál es). dia: el día; "
-           f"{_SESION}; {_HORA}; {_PLAN}. Si el «Hecho» termina con «{OFRECER_RELOJ}», ofrécele mandarla a su reloj y, "
+           f"{_SESION}; {_HORA}; {_DESCRIPCION_LUGAR}; {_PLAN}. Si el «Hecho» termina con «{OFRECER_RELOJ}», ofrécele mandarla a su reloj y, "
            "si dice que sí, prepárala con mandar_a_garmin.", _proponer_sesion("anadir"), _rehacer_sesion("anadir"),
            _aplicar_sesion("anadir")),
     Accion("plan_quitar_sesion", "quitar una sesión prevista de un plan, también de un día pasado que ya no era el plan "

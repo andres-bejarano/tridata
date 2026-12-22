@@ -12,9 +12,40 @@ if ! python -c "import pytest" 2>/dev/null; then
   exit 1
 fi
 
+if ! python -c "import xdist" 2>/dev/null; then
+  echo "full-suite: pytest-xdist is not installed in $(command -v python)." >&2
+  echo "  Install the dev tools: python -m pip install -e \".[dev]\"" >&2
+  exit 1
+fi
+
+# Unit 187: the suite runs in several processes at once, one test FILE per process at a time (--dist loadfile:
+# each E2E module keeps its own Chromium, as in series). By default as many processes as CPUs, but never more
+# than fit in the free memory (MB_POR_PROCESO each: one Chromium plus its app server) nor more than
+# MAX_PROCESOS. TRIDATA_SUITE_PROCESOS=<n> fixes it; 1 = in series, in one process, as before (to debug).
+MB_POR_PROCESO=700
+MAX_PROCESOS=8
+if [ -n "${TRIDATA_SUITE_PROCESOS+x}" ]; then
+  if ! [[ "$TRIDATA_SUITE_PROCESOS" =~ ^[1-9][0-9]*$ ]]; then
+    echo "full-suite: TRIDATA_SUITE_PROCESOS must be a whole number >= 1 (1 = in series), not '$TRIDATA_SUITE_PROCESOS'." >&2
+    exit 2
+  fi
+  procesos="$TRIDATA_SUITE_PROCESOS"
+else
+  procesos="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)"
+  libre_mb=""
+  if [ -r /proc/meminfo ]; then libre_mb="$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)"; fi
+  if [ -n "$libre_mb" ] && [ $((libre_mb / MB_POR_PROCESO)) -lt "$procesos" ]; then
+    procesos=$((libre_mb / MB_POR_PROCESO))
+  fi
+  if [ "$procesos" -gt "$MAX_PROCESOS" ]; then procesos="$MAX_PROCESOS"; fi
+  if [ "$procesos" -lt 1 ]; then procesos=1; fi
+fi
+# xdist's `-n 0` is «no workers»: the whole suite in this same process
+if [ "$procesos" -eq 1 ]; then procesos=0; fi
+
 # Throwaway HOME: a test can never touch the real ~/.tridata (data, tokens, backups).
 tmp_home="$(mktemp -d)"
 trap 'rm -rf "$tmp_home"' EXIT
 
-echo "== pytest"
-HOME="$tmp_home" python -m pytest -q -p no:cacheprovider
+echo "== pytest ($procesos processes; 0 = in series)"
+HOME="$tmp_home" python -m pytest -q -p no:cacheprovider -n "$procesos" --dist loadfile

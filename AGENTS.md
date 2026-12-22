@@ -18,7 +18,7 @@ se comprueba a sí mismo.
 | Para… | Comando |
 |---|---|
 | Levantar el entorno desde cero | `~/anaconda3/envs/tridata/bin/python -m venv ~/.venvs/tridata-dev && ~/.venvs/tridata-dev/bin/python -m pip install --upgrade pip && ~/.venvs/tridata-dev/bin/python -m pip install -e ".[dev]"` (y gitleaks, ver abajo) |
-| Correr la suite completa | `scripts/ci/full-suite` |
+| Correr la suite completa: en varios procesos a la vez, por fichero (pytest-xdist, unidad 187); por defecto tantos como CPU, sin pasar de lo que cabe en la memoria libre (~700 MB cada uno: un Chromium y su servidor) ni de 8 — aquí, 8: ~5 min en vez de ~26 en serie | `scripts/ci/full-suite` · en serie, un solo proceso como antes (para depurar): `TRIDATA_SUITE_PROCESOS=1 scripts/ci/full-suite` · `TRIDATA_SUITE_PROCESOS=<n>` fija cuántos |
 | Correr los linters | `scripts/ci/lint` |
 | Lanzar una instancia para que la use el usuario (solo lectura: la carga de entreno CTL/ATL/TSB) | `tridata export-pmc --out /tmp/tridata-pmc.md` → se abre con `less /tmp/tridata-pmc.md` |
 | Instalar y correr el E2E de la pantalla del móvil (extra `e2e`, fuera de `dev` y del CI; sin él `tests/e2e/` se salta) | `python -m pip install -e ".[dev,e2e]" && python -m playwright install chromium`, y luego `TRIDATA_CAPTURAS=../../.runtime/<unidad>/capturas PYTHONPATH=src python -m pytest -q tests/e2e` (las capturas solo si se pone `TRIDATA_CAPTURAS`) |

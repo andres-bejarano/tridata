@@ -291,6 +291,7 @@ def _mezclar(ctx: Contexto, existentes: list[dict], lineas: list[dict]) -> tuple
     crudos = [_crudo_de(i) for i in existentes]
     cambios: list[str] = []
     dichos: list[int] = []
+    guardadas: list[str] = []  # unit 184: saved ingredients said only with kcal (they keep the saved ones)
     for linea in lineas:
         i = _indice(ctx, crudos, linea["nombre"])
         if i is None:
@@ -302,19 +303,36 @@ def _mezclar(ctx: Contexto, existentes: list[dict], lineas: list[dict]) -> tuple
             cambios.append(f"añado {crudo['nombre']} {_cuanto(crudo['cantidad'], crudo['unidad'])}")
             continue
         actual = crudos[i]
+        kcal = linea.get("kcal") if _es_numero(linea.get("kcal")) else None
+        estimado = actual["estado"] == "estimado"
         nueva, unidad = linea.get("cantidad"), linea.get("unidad") or actual["unidad"]
+        if nueva is None and kcal is not None and estimado:  # unit 184: only its kcal, the quantity it has
+            nueva, unidad = actual["cantidad"], actual["unidad"]
         if nueva is None:
             return [], [], [], f"No sé cuánto {actual['nombre']} lleva"
         cambiado = {**actual, "cantidad": nueva, "unidad": unidad}
         antes = actual["cantidad"]
-        if actual["estado"] == "estimado" and _es_numero(actual["kcal"]) and _es_numero(nueva) and _es_numero(antes) \
-                and antes > 0:
+        misma = nueva == antes and unidad == actual["unidad"]
+        if kcal is not None and not estimado and misma:
+            guardadas.append(actual["nombre"])
+        if estimado and kcal is not None:  # unit 184 (fila #25): the kcal said for the line, e.g. from a label
+            cambiado["kcal"] = kcal
+        elif estimado and _es_numero(actual["kcal"]) and _es_numero(nueva) and _es_numero(antes) and antes > 0:
             cambiado["kcal"] = actual["kcal"] * nueva / antes
         crudos[i] = cambiado
         dichos.append(i)
-        if nueva != antes or unidad != actual["unidad"]:
+        partes = []
+        if not misma:
             de = numero(antes) if unidad == actual["unidad"] else _cuanto(antes, actual["unidad"])
-            cambios.append(f"{actual['nombre']} {de} → {_cuanto(nueva, unidad)}")
+            partes.append(f"{de} → {_cuanto(nueva, unidad)}")
+        if estimado and kcal is not None and kcal != actual["kcal"]:
+            de_kcal = "sin kcal" if actual["kcal"] is None else numero(actual["kcal"])
+            partes.append(f"{de_kcal} → {numero(kcal)} kcal")
+        if partes:
+            cambios.append(f"{actual['nombre']} {', '.join(partes)}")
+    if guardadas and not cambios:  # only the kcal of a saved one: said where they are corrected
+        return [], [], [], (f"las kcal de {guardadas[0]} son las guardadas en el ingrediente: se corrigen ahí "
+                            "(guardar_ingrediente), no en la receta")
     return crudos, cambios, dichos, None
 
 
@@ -485,6 +503,9 @@ def _rehacer_corregir(parametros: dict, valores: dict, ctx: Contexto, peticion: 
         return no(problema)
     if not cambios:
         return no(f"{receta['nombre']} ya lleva eso")
+    for linea, i in zip(lineas, dichos, strict=True):  # unit 184: kcal said without a quantity → the card shows the one it has
+        if linea.get("cantidad") is None:
+            linea["cantidad"], linea["unidad"] = crudos[i]["cantidad"], crudos[i]["unidad"]
     version, error = _simular(ctx.recetario, {"ingredientes": crudos}, en_uso)
     if version is not None:
         problema = _dudosa(version, dichos)
@@ -502,7 +523,8 @@ def _rehacer_corregir(parametros: dict, valores: dict, ctx: Contexto, peticion: 
             a = numero(version["kcal_100g"]) if version["kcal_100g"] is not None else "sin pesar"
             texto += f", {de} → {a} kcal/100 g"
             despues += f", {_kcal_100(version['kcal_100g'])}"
-    return tarjeta(accion="corregir_receta", parametros={**parametros, "ingredientes": crudos}, peticion=peticion,
+    return tarjeta(accion="corregir_receta", parametros={**parametros, "lineas": lineas, "ingredientes": crudos},
+                   peticion=peticion,
                    texto=texto, antes=antes, despues=despues, donde=f"{RECETAS}, en la tanda en uso",
                    avisos=[CON_ELLA], lineas=[_linea(i) for i in version["ingredientes"]] if version else [],
                    campos=_campos_gramos(lineas, [crudos[i]["nombre"] for i in dichos]), error=error)
@@ -827,7 +849,9 @@ ACCIONES = [
            _proponer_nueva, _rehacer_nueva, _aplicar_nueva),
     Accion("corregir_receta", "corregir la tanda en uso de una receta guardada: un ingrediente o sus gramos («a los "
            "garbanzos les puse tanto de aceite, no tanto»). objeto: la receta; lineas: solo los ingredientes que "
-           "cambian o se añaden, con su cantidad nueva y su unidad; antes_dicho: lo de antes, solo si lo dice.",
+           "cambian o se añaden, con su cantidad nueva y su unidad; en un ingrediente estimado (no guardado), "
+           "kcal_estimadas cambia sus kcal (las de toda la línea, p. ej. sacadas de su etiqueta; sin cantidad, "
+           "se queda la que lleva); antes_dicho: lo de antes, solo si lo dice.",
            _proponer_corregir, _rehacer_corregir, _aplicar_corregir),
     Accion("pesar_receta", "pesar una receta: lo que pesa la olla llena y en qué olla, o su peso neto. objeto: la "
            'receta; valor: los gramos; texto: el nombre de la olla, o null; campo: "neto" si es el peso neto, o null. '

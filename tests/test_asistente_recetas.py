@@ -198,6 +198,70 @@ def test_corregir_una_receta_que_no_esta(b):  # R2
     assert r["tipo"] == "no" and "paella de prueba" in r["texto"]
 
 
+# -- unit 184 (fila #25 del informe del coach · R-82, R-85, G-40): the kcal of an estimated line -----------------------
+
+def test_184_corregir_solo_las_kcal_de_una_linea_estimada(b):  # R1
+    t = _uno(b, "la etiqueta del garbanzo dice 370 cada cien", accion="corregir_receta", objeto="garbanzos de prueba",
+             lineas=[_l("garbanzo seco", 600, kcal_estimadas=2220)])
+    assert t["tipo"] == "propuesta" and t["accion"] == "corregir_receta" and t["error"] is None
+    assert "garbanzo seco de prueba 2.100 → 2.220 kcal" in t["texto"]
+    assert "receta entera 2.600 → 2.720 kcal, 130 → 136 kcal/100 g" in t["texto"]
+    assert "garbanzo seco de prueba 600 g · 2.220 kcal (estimado)" in t["lineas"]
+    assert b.receta("garbanzos de prueba")["en_uso"]["kcal_total"] == 2600  # nothing written
+    confirmar(t, b.ctx)
+    g = b.receta("garbanzos de prueba")
+    assert len(g["versiones"]) == 1
+    assert (g["en_uso"]["kcal_total"], g["en_uso"]["kcal_100g"]) == (2720, 136)
+    garbanzo = g["en_uso"]["ingredientes"][0]
+    assert (garbanzo["cantidad"], garbanzo["kcal"], garbanzo["estado"]) == (600, 2220, "estimado")
+    assert b.kcal_del_martes() == 325  # R-85: what was logged keeps its kcal
+
+
+def test_184_kcal_sin_cantidad_se_queda_la_que_lleva(b):  # R1
+    t = _uno(b, accion="corregir_receta", objeto="garbanzos de prueba",
+             lineas=[_l("garbanzo seco", None, None, kcal_estimadas=2220)])
+    assert t["tipo"] == "propuesta" and "2.100 → 2.220 kcal" in t["texto"]
+    assert "garbanzo seco de prueba 600 g · 2.220 kcal (estimado)" in t["lineas"]
+
+
+def test_184_cantidad_y_kcal_nuevas_usan_las_dichas(b):  # R2
+    t = _uno(b, accion="corregir_receta", objeto="garbanzos de prueba",
+             lineas=[_l("garbanzo seco", 500, kcal_estimadas=1900)])
+    assert "garbanzo seco de prueba 600 → 500 g, 2.100 → 1.900 kcal" in t["texto"]
+    assert "garbanzo seco de prueba 500 g · 1.900 kcal (estimado)" in t["lineas"]
+    clave = t["campos"][0]["clave"]
+    t2 = rehacer(t, b.ctx, valores={clave: 250})  # the grams on the card: the kcal follow them, as before
+    assert "garbanzo seco de prueba 250 g · 950 kcal (estimado)" in t2["lineas"]
+
+
+def test_184_las_kcal_de_un_ingrediente_guardado_no_se_cambian_en_la_receta(b):  # R3
+    r = _uno(b, accion="corregir_receta", objeto="garbanzos de prueba", lineas=[_l("aceite", 50, kcal_estimadas=500)])
+    assert r["tipo"] == "no" and "aceite de prueba" in r["texto"] and "guardad" in r["texto"]
+    t = _uno(b, accion="corregir_receta", objeto="garbanzos de prueba", lineas=[_l("aceite", 40, kcal_estimadas=500)])
+    assert t["tipo"] == "propuesta" and "aceite de prueba 40 g · 360 kcal" in t["lineas"]  # the saved kcal, as before
+
+
+def test_184_kcal_de_un_guardado_junto_a_otro_cambio_se_ignoran(b):  # R3 · revisión 1
+    t = _uno(b, accion="corregir_receta", objeto="garbanzos de prueba",
+             lineas=[_l("aceite", 50, kcal_estimadas=500), _l("cebolla", 100)])
+    assert t["tipo"] == "propuesta" and "aceite de prueba 50 g · 450 kcal" in t["lineas"]  # the saved kcal
+    assert "cebolla de prueba 125 → 100 g" in t["texto"]
+
+
+def test_184_kcal_sin_cantidad_la_tarjeta_trae_los_gramos(b):  # R1 · R2 · revisión 1
+    t = _uno(b, accion="corregir_receta", objeto="garbanzos de prueba",
+             lineas=[_l("garbanzo seco", None, None, kcal_estimadas=2220)])
+    clave = t["campos"][0]["clave"]
+    t2 = rehacer(t, b.ctx, valores={clave: 300})
+    assert "garbanzo seco de prueba 300 g · 1.110 kcal (estimado)" in t2["lineas"]
+
+
+def test_184_las_mismas_kcal_ya_lleva_eso(b):  # R3
+    r = _uno(b, accion="corregir_receta", objeto="garbanzos de prueba",
+             lineas=[_l("garbanzo seco", 600, kcal_estimadas=2100)])
+    assert r == {"tipo": "no", "texto": "garbanzos de prueba ya lleva eso"}
+
+
 # -- R3 · R-83, C-110: weigh with its pot ---------------------------------------------------------------------------
 
 def test_pesar_con_la_tara_de_la_base(b):  # R3

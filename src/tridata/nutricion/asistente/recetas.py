@@ -503,7 +503,7 @@ def _rehacer_corregir(parametros: dict, valores: dict, ctx: Contexto, peticion: 
         return no(problema)
     if not cambios:
         return no(f"{receta['nombre']} ya lleva eso")
-    for linea, i in zip(lineas, dichos):  # unit 184: kcal said without a quantity → the card shows the one it has
+    for linea, i in zip(lineas, dichos, strict=True):  # unit 184: kcal said without a quantity → the card shows the one it has
         if linea.get("cantidad") is None:
             linea["cantidad"], linea["unidad"] = crudos[i]["cantidad"], crudos[i]["unidad"]
     version, error = _simular(ctx.recetario, {"ingredientes": crudos}, en_uso)

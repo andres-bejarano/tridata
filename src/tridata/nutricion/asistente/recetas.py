@@ -291,6 +291,7 @@ def _mezclar(ctx: Contexto, existentes: list[dict], lineas: list[dict]) -> tuple
     crudos = [_crudo_de(i) for i in existentes]
     cambios: list[str] = []
     dichos: list[int] = []
+    guardadas: list[str] = []  # unit 184: saved ingredients said only with kcal (they keep the saved ones)
     for linea in lineas:
         i = _indice(ctx, crudos, linea["nombre"])
         if i is None:
@@ -313,8 +314,7 @@ def _mezclar(ctx: Contexto, existentes: list[dict], lineas: list[dict]) -> tuple
         antes = actual["cantidad"]
         misma = nueva == antes and unidad == actual["unidad"]
         if kcal is not None and not estimado and misma:
-            return [], [], [], (f"las kcal de {actual['nombre']} son las guardadas en el ingrediente: se corrigen ahí "
-                                "(guardar_ingrediente), no en la receta")
+            guardadas.append(actual["nombre"])
         if estimado and kcal is not None:  # unit 184 (fila #25): the kcal said for the line, e.g. from a label
             cambiado["kcal"] = kcal
         elif estimado and _es_numero(actual["kcal"]) and _es_numero(nueva) and _es_numero(antes) and antes > 0:
@@ -330,6 +330,9 @@ def _mezclar(ctx: Contexto, existentes: list[dict], lineas: list[dict]) -> tuple
             partes.append(f"{de_kcal} → {numero(kcal)} kcal")
         if partes:
             cambios.append(f"{actual['nombre']} {', '.join(partes)}")
+    if guardadas and not cambios:  # only the kcal of a saved one: said where they are corrected
+        return [], [], [], (f"las kcal de {guardadas[0]} son las guardadas en el ingrediente: se corrigen ahí "
+                            "(guardar_ingrediente), no en la receta")
     return crudos, cambios, dichos, None
 
 
@@ -500,6 +503,9 @@ def _rehacer_corregir(parametros: dict, valores: dict, ctx: Contexto, peticion: 
         return no(problema)
     if not cambios:
         return no(f"{receta['nombre']} ya lleva eso")
+    for linea, i in zip(lineas, dichos):  # unit 184: kcal said without a quantity → the card shows the one it has
+        if linea.get("cantidad") is None:
+            linea["cantidad"], linea["unidad"] = crudos[i]["cantidad"], crudos[i]["unidad"]
     version, error = _simular(ctx.recetario, {"ingredientes": crudos}, en_uso)
     if version is not None:
         problema = _dudosa(version, dichos)
@@ -517,7 +523,8 @@ def _rehacer_corregir(parametros: dict, valores: dict, ctx: Contexto, peticion: 
             a = numero(version["kcal_100g"]) if version["kcal_100g"] is not None else "sin pesar"
             texto += f", {de} → {a} kcal/100 g"
             despues += f", {_kcal_100(version['kcal_100g'])}"
-    return tarjeta(accion="corregir_receta", parametros={**parametros, "ingredientes": crudos}, peticion=peticion,
+    return tarjeta(accion="corregir_receta", parametros={**parametros, "lineas": lineas, "ingredientes": crudos},
+                   peticion=peticion,
                    texto=texto, antes=antes, despues=despues, donde=f"{RECETAS}, en la tanda en uso",
                    avisos=[CON_ELLA], lineas=[_linea(i) for i in version["ingredientes"]] if version else [],
                    campos=_campos_gramos(lineas, [crudos[i]["nombre"] for i in dichos]), error=error)

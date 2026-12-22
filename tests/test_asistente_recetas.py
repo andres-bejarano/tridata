@@ -241,6 +241,21 @@ def test_184_las_kcal_de_un_ingrediente_guardado_no_se_cambian_en_la_receta(b): 
     assert t["tipo"] == "propuesta" and "aceite de prueba 40 g · 360 kcal" in t["lineas"]  # the saved kcal, as before
 
 
+def test_184_kcal_de_un_guardado_junto_a_otro_cambio_se_ignoran(b):  # R3 · revisión 1
+    t = _uno(b, accion="corregir_receta", objeto="garbanzos de prueba",
+             lineas=[_l("aceite", 50, kcal_estimadas=500), _l("cebolla", 100)])
+    assert t["tipo"] == "propuesta" and "aceite de prueba 50 g · 450 kcal" in t["lineas"]  # the saved kcal
+    assert "cebolla de prueba 125 → 100 g" in t["texto"]
+
+
+def test_184_kcal_sin_cantidad_la_tarjeta_trae_los_gramos(b):  # R1 · R2 · revisión 1
+    t = _uno(b, accion="corregir_receta", objeto="garbanzos de prueba",
+             lineas=[_l("garbanzo seco", None, None, kcal_estimadas=2220)])
+    clave = t["campos"][0]["clave"]
+    t2 = rehacer(t, b.ctx, valores={clave: 300})
+    assert "garbanzo seco de prueba 300 g · 1.110 kcal (estimado)" in t2["lineas"]
+
+
 def test_184_las_mismas_kcal_ya_lleva_eso(b):  # R3
     r = _uno(b, accion="corregir_receta", objeto="garbanzos de prueba",
              lineas=[_l("garbanzo seco", 600, kcal_estimadas=2100)])

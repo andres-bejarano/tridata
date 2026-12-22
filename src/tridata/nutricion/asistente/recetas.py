@@ -302,19 +302,34 @@ def _mezclar(ctx: Contexto, existentes: list[dict], lineas: list[dict]) -> tuple
             cambios.append(f"añado {crudo['nombre']} {_cuanto(crudo['cantidad'], crudo['unidad'])}")
             continue
         actual = crudos[i]
+        kcal = linea.get("kcal") if _es_numero(linea.get("kcal")) else None
+        estimado = actual["estado"] == "estimado"
         nueva, unidad = linea.get("cantidad"), linea.get("unidad") or actual["unidad"]
+        if nueva is None and kcal is not None and estimado:  # unit 184: only its kcal, the quantity it has
+            nueva, unidad = actual["cantidad"], actual["unidad"]
         if nueva is None:
             return [], [], [], f"No sé cuánto {actual['nombre']} lleva"
         cambiado = {**actual, "cantidad": nueva, "unidad": unidad}
         antes = actual["cantidad"]
-        if actual["estado"] == "estimado" and _es_numero(actual["kcal"]) and _es_numero(nueva) and _es_numero(antes) \
-                and antes > 0:
+        misma = nueva == antes and unidad == actual["unidad"]
+        if kcal is not None and not estimado and misma:
+            return [], [], [], (f"las kcal de {actual['nombre']} son las guardadas en el ingrediente: se corrigen ahí "
+                                "(guardar_ingrediente), no en la receta")
+        if estimado and kcal is not None:  # unit 184 (fila #25): the kcal said for the line, e.g. from a label
+            cambiado["kcal"] = kcal
+        elif estimado and _es_numero(actual["kcal"]) and _es_numero(nueva) and _es_numero(antes) and antes > 0:
             cambiado["kcal"] = actual["kcal"] * nueva / antes
         crudos[i] = cambiado
         dichos.append(i)
-        if nueva != antes or unidad != actual["unidad"]:
+        partes = []
+        if not misma:
             de = numero(antes) if unidad == actual["unidad"] else _cuanto(antes, actual["unidad"])
-            cambios.append(f"{actual['nombre']} {de} → {_cuanto(nueva, unidad)}")
+            partes.append(f"{de} → {_cuanto(nueva, unidad)}")
+        if estimado and kcal is not None and kcal != actual["kcal"]:
+            de_kcal = "sin kcal" if actual["kcal"] is None else numero(actual["kcal"])
+            partes.append(f"{de_kcal} → {numero(kcal)} kcal")
+        if partes:
+            cambios.append(f"{actual['nombre']} {', '.join(partes)}")
     return crudos, cambios, dichos, None
 
 
@@ -827,7 +842,9 @@ ACCIONES = [
            _proponer_nueva, _rehacer_nueva, _aplicar_nueva),
     Accion("corregir_receta", "corregir la tanda en uso de una receta guardada: un ingrediente o sus gramos («a los "
            "garbanzos les puse tanto de aceite, no tanto»). objeto: la receta; lineas: solo los ingredientes que "
-           "cambian o se añaden, con su cantidad nueva y su unidad; antes_dicho: lo de antes, solo si lo dice.",
+           "cambian o se añaden, con su cantidad nueva y su unidad; en un ingrediente estimado (no guardado), "
+           "kcal_estimadas cambia sus kcal (las de toda la línea, p. ej. sacadas de su etiqueta; sin cantidad, "
+           "se queda la que lleva); antes_dicho: lo de antes, solo si lo dice.",
            _proponer_corregir, _rehacer_corregir, _aplicar_corregir),
     Accion("pesar_receta", "pesar una receta: lo que pesa la olla llena y en qué olla, o su peso neto. objeto: la "
            'receta; valor: los gramos; texto: el nombre de la olla, o null; campo: "neto" si es el peso neto, o null. '

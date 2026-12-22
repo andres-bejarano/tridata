@@ -21,9 +21,17 @@ capitals, gel or sal, mg of caffeine and of sodium per unit) give their values w
 changing or deleting one never changes the doses already logged (G-70). As SQLite cannot change a `CHECK`, the table
 of the doses of a store of the 082 is rebuilt ONCE, in one transaction, keeping its ids, its rows and its sequence.
 A number that is not finite (`nan`, `inf`, `1e400`) is never kept (S-109).
+
+Unit 186 (REC-95, G-61, R-575..R-579): a day can have several milks. `leche_cafes` has one row per milk (its food is
+the key, with its day and, if the athlete said them, the ids of its coffees in `cafes`); a milk with coffees goes only
+to those still coffees not «solo», and a milk without them to the coffees not «solo» that carry no other milk. The
+summary keeps `leche` (the total of the day) and `leche_ml` of each coffee, and adds `leches` (each one). A store with
+the table of before (one milk per day, the day as key) is moved ONCE, in one transaction, keeping every milk without
+coffees said, so its spread stays the same.
 """
 from __future__ import annotations
 
+import json
 import math
 import re
 import sqlite3
@@ -76,9 +84,11 @@ CREATE TABLE IF NOT EXISTS hora_seccion (
     PRIMARY KEY (dia, seccion)
 );
 CREATE TABLE IF NOT EXISTS leche_cafes (
-    dia TEXT PRIMARY KEY,
-    alimento_id INTEGER NOT NULL
+    alimento_id INTEGER PRIMARY KEY,
+    dia TEXT NOT NULL,
+    cafes TEXT
 );
+CREATE INDEX IF NOT EXISTS idx_leche_cafes_dia ON leche_cafes(dia);
 CREATE TABLE IF NOT EXISTS producto_suplemento (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     nombre TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -283,6 +293,38 @@ def repartir_leche(ml: float, tomas: list[dict]) -> dict[int, float]:
     return {i: ml / len(con_leche) for i in con_leche} if con_leche else {}
 
 
+def _como_lista(leche: dict | list[dict] | None) -> list[dict]:
+    """The milks of a day: a list (unit 186), one milk alone (as before: without coffees said) or none."""
+    if leche is None:
+        return []
+    return [leche] if isinstance(leche, dict) else list(leche)
+
+
+def _repartos(leches: list[dict], tomas: list[dict]) -> list[dict[int, float]]:
+    """G-61 · R-575, R-577: the share of each milk, in its order. A milk with coffees (`cafes`, ids) goes in equal
+    parts to those of them that are still coffees not «solo»; a milk without them, to the coffees not «solo» that no
+    milk with coffees takes. Without any coffee left, a milk is spread nowhere («a lo largo del día»)."""
+    validos = [t["id"] for t in tomas if t["que"] == "cafe" and not t.get("solo")]
+    suyos = [[i for i in validos if i in set(x["cafes"])] if x.get("cafes") else None for x in leches]
+    ocupados = {i for lista in suyos if lista for i in lista}
+    libres = [i for i in validos if i not in ocupados]
+    repartos = []
+    for leche, lista in zip(leches, suyos, strict=True):
+        destino = libres if lista is None else lista
+        ml = leche.get("ml") or 0
+        repartos.append({i: ml / len(destino) for i in destino} if ml and destino else {})
+    return repartos
+
+
+def repartir_leches(leches: list[dict], tomas: list[dict]) -> dict[int, float]:
+    """Unit 186 (G-61): the milk of each coffee of a day with several milks, {id: ml} (the shares added)."""
+    total: dict[int, float] = {}
+    for reparto in _repartos(leches, tomas):
+        for i, ml in reparto.items():
+            total[i] = total.get(i, 0) + ml
+    return total
+
+
 def _orden(t: dict) -> tuple:
     return (t.get("hora") is None, t.get("hora") or "", t["id"])
 
@@ -292,7 +334,7 @@ def _suma(valores: list) -> float | int:
     return int(total) if float(total).is_integer() else total
 
 
-def resumen_dia(tomas: list[dict], leche: dict | None) -> dict:
+def resumen_dia(tomas: list[dict], leche: dict | list[dict] | None) -> dict:
     """The block of a day (R2, R4): the doses by hour (without an hour, at the end) each with its share of the milk,
     the mg of caffeine of the day, the hour of the last dose with caffeine and the milk (`repartida` False: «a lo
     largo del día»).
@@ -300,8 +342,13 @@ def resumen_dia(tomas: list[dict], leche: dict | None) -> dict:
     Unit 109 (G-69, S-105, S-106): the gels and salts with a minute go apart, in `en_carrera` by minute; the caffeine
     adds the gels, and with any gel the day also says how much comes from each (`cafeina_cafe_mg`,
     `cafeina_geles_mg`); the last dose counts the gels with an hour; `sodio_mg` only if some dose has sodium. A day
-    without gels or salt gives exactly the four keys of the 082."""
-    reparto = repartir_leche(leche["ml"], tomas) if leche and leche.get("ml") else {}
+    without gels or salt gives exactly the four keys of the 082.
+
+    Unit 186 (R-579): `leche` is a list of milks (or one milk, or None); `leche` of the summary is their total (its
+    `alimento_id` only with one milk) and, with any milk, `leches` says each one with its coffees' hours."""
+    lista = _como_lista(leche)
+    repartos = _repartos(lista, tomas)
+    reparto = repartir_leches(lista, tomas)
     todas = [{**t, "texto": describir(t), "leche_ml": reparto.get(t["id"])} for t in tomas]
     ordenadas = sorted((t for t in todas if t.get("minuto") is None), key=_orden)
     en_carrera = sorted((t for t in todas if t.get("minuto") is not None), key=lambda t: (t["minuto"], t["id"]))
@@ -311,7 +358,13 @@ def resumen_dia(tomas: list[dict], leche: dict | None) -> dict:
     resumen: dict[str, Any] = {
         "tomas": ordenadas, "cafeina_mg": _suma([t.get("mg") for t in cafes + geles]),
         "ultima": max(horas) if horas else None,
-        "leche": None if leche is None else {**leche, "repartida": bool(reparto)}}
+        "leche": _leche_total(lista, bool(reparto))}
+    if lista:
+        hora_de = {t["id"]: t.get("hora") for t in tomas}
+        resumen["leches"] = [
+            {"alimento_id": x.get("alimento_id"), "nombre": x.get("nombre"), "ml": x.get("ml"), "kcal": x.get("kcal"),
+             "cafes": x.get("cafes"), "horas": sorted(h for h in (hora_de[i] for i in r) if h),
+             "repartida": bool(r)} for x, r in zip(lista, repartos, strict=True)]
     if en_carrera:
         resumen["en_carrera"] = en_carrera
     if geles:
@@ -321,6 +374,16 @@ def resumen_dia(tomas: list[dict], leche: dict | None) -> dict:
     if con_sodio:
         resumen["sodio_mg"] = _suma(con_sodio)
     return resumen
+
+
+def _leche_total(leches: list[dict], repartida: bool) -> dict | None:
+    """The line of the milk of the day (R-579): the ml and kcal of every milk, spread or «a lo largo del día»."""
+    if not leches:
+        return None
+    kcal = [x.get("kcal") for x in leches]
+    return {"alimento_id": leches[0].get("alimento_id") if len(leches) == 1 else None,
+            "ml": _suma([x.get("ml") for x in leches]),
+            "kcal": None if all(k is None for k in kcal) else _suma(kcal), "repartida": repartida}
 
 
 def horas_de_secciones(puestas: dict[str, str]) -> dict[str, dict]:
@@ -384,11 +447,22 @@ def campos_producto(datos: dict, previo: dict | None = None) -> dict[str, Any]:
     return {"nombre": nombre, "tipo": tipo, **{k: None if v is None else _entero(v) for k, v in valores.items()}}
 
 
-def _leche(fila: sqlite3.Row | tuple | None) -> dict | None:
-    if fila is None:
+def _cafes_guardados(texto: str | None) -> list[int] | None:
+    """The ids of the coffees of a milk, as kept (JSON); None when the athlete did not say them."""
+    if not texto:
         return None
-    alimento_id, ml, kcal = fila[0], fila[1], fila[2]
-    return {"alimento_id": alimento_id, "ml": ml, "kcal": kcal}
+    ids = json.loads(texto)
+    return [int(i) for i in ids] if ids else None
+
+
+def _leche(fila: sqlite3.Row | tuple) -> dict:
+    """A milk of a day from (food id, name, ml, kcal, coffees as kept)."""
+    return {"alimento_id": fila[0], "nombre": fila[1], "ml": fila[2], "kcal": fila[3],
+            "cafes": _cafes_guardados(fila[4])}
+
+
+_LECHES_SQL = ("SELECT a.id, a.nombre, a.cantidad, a.kcal, {cafes} FROM leche_cafes l JOIN alimento_apuntado a "
+               "ON a.id = l.alimento_id")
 
 
 def _buscar_producto(conn: sqlite3.Connection, nombre: str) -> dict | None:
@@ -440,6 +514,32 @@ def _rehacer_tabla_082(db_path: Path) -> None:
         conn.close()
 
 
+def _rehacer_leche_186(db_path: Path) -> None:
+    """Unit 186 (R6): the table of the milk of before has the day as key (one milk per day). ONCE, in one transaction:
+    a new table with one row per milk (its food as key, its day, no coffees said), every row copied, the old one
+    dropped and the new one renamed. A store without that table, or already moved, is not touched."""
+    conn = sqlite3.connect(db_path, isolation_level=None)
+    try:
+        columnas = {f[1] for f in conn.execute("PRAGMA table_info(leche_cafes)")}
+        if not columnas or "cafes" in columnas:
+            return
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            nueva = next(sql for sql in _SCHEMA.split(";") if "IF NOT EXISTS leche_cafes " in sql)
+            conn.execute(nueva.replace("IF NOT EXISTS leche_cafes", "leche_cafes_186"))
+            conn.execute("INSERT INTO leche_cafes_186 (alimento_id, dia, cafes) "
+                         "SELECT alimento_id, dia, NULL FROM leche_cafes ORDER BY dia")
+            conn.execute("DROP TABLE leche_cafes")
+            conn.execute("ALTER TABLE leche_cafes_186 RENAME TO leche_cafes")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_leche_cafes_dia ON leche_cafes(dia)")
+            conn.execute("COMMIT")
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
+    finally:
+        conn.close()
+
+
 class Suplementacion:
     """Repository of the doses, the milk of the coffees and the hours of the sections, over the TriData SQLite."""
 
@@ -447,6 +547,7 @@ class Suplementacion:
         self._db_path = Path(db_path)
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
         _rehacer_tabla_082(self._db_path)
+        _rehacer_leche_186(self._db_path)
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
 
@@ -630,19 +731,28 @@ class Suplementacion:
 
     # -- the milk of the coffees ---------------------------------------------------------------------------------------
 
-    def marcar_leche(self, dia: date, alimento_id: int) -> None:
-        """R4: the food `alimento_id` of `dia` is the milk of its coffees (one per day: it replaces the mark)."""
+    def marcar_leche(self, dia: date, alimento_id: int, cafes: list[int] | None = None) -> None:
+        """R4 · unit 186 (R-575): the food `alimento_id` of `dia` is a milk of its coffees, in the coffees `cafes`
+        (ids of doses) or, without them, in the coffees that carry no other milk. Marked again, it is replaced."""
+        guardados = json.dumps(sorted(set(cafes))) if cafes else None
         with self._connect() as conn:
-            conn.execute("INSERT INTO leche_cafes (dia, alimento_id) VALUES (?, ?) "
-                         "ON CONFLICT(dia) DO UPDATE SET alimento_id = excluded.alimento_id",
-                         (dia.isoformat(), alimento_id))
+            conn.execute("INSERT INTO leche_cafes (alimento_id, dia, cafes) VALUES (?, ?, ?) "
+                         "ON CONFLICT(alimento_id) DO UPDATE SET dia = excluded.dia, cafes = excluded.cafes",
+                         (alimento_id, dia.isoformat(), guardados))
+
+    def leches_del_dia(self, dia: date) -> list[dict]:
+        """Unit 186: every milk of `dia`, {alimento_id, nombre, ml, kcal, cafes}, in the order they were logged; a
+        milk whose food was deleted is not there."""
+        with self._connect() as conn:
+            filas = conn.execute(_LECHES_SQL.format(cafes="l.cafes") + " WHERE l.dia = ? ORDER BY a.id",
+                                 (dia.isoformat(),)).fetchall()
+        return [_leche(f) for f in filas]
 
     def leche_del_dia(self, dia: date) -> dict | None:
-        """{alimento_id, ml, kcal} of the milk of `dia`; None without one or if its food was deleted."""
-        with self._connect() as conn:
-            fila = conn.execute("SELECT a.id, a.cantidad, a.kcal FROM leche_cafes l JOIN alimento_apuntado a "
-                                "ON a.id = l.alimento_id WHERE l.dia = ?", (dia.isoformat(),)).fetchone()
-        return _leche(fila)
+        """{alimento_id, ml, kcal} of the milk of `dia` (unit 186: the total of its milks; `alimento_id` only with one
+        milk); None without any."""
+        total = _leche_total(self.leches_del_dia(dia), False)
+        return None if total is None else {k: v for k, v in total.items() if k != "repartida"}
 
     # -- hours of the sections -----------------------------------------------------------------------------------------
 
@@ -670,18 +780,19 @@ class Suplementacion:
 
     def resumen(self, dia: date) -> dict:
         """The block «Suplementación» of `dia` (R2, R4)."""
-        resumen = resumen_dia(self.tomas_del_dia(dia), self.leche_del_dia(dia))
+        resumen = resumen_dia(self.tomas_del_dia(dia), self.leches_del_dia(dia))
         return {**resumen, "tomas": [{k: v for k, v in t.items() if k != "dia"} for t in resumen["tomas"]]}
 
 
-def leer_todo(db_path: Path | str) -> tuple[dict[str, list[dict]], dict[str, dict[str, str]], dict[str, dict]]:
-    """Every dose, hour of section and milk by day, WITHOUT creating anything (R6: the context is read only).
+def leer_todo(db_path: Path | str) -> tuple[dict[str, list[dict]], dict[str, dict[str, str]], dict[str, list[dict]]]:
+    """Every dose, hour of section and milk by day, WITHOUT creating anything (R6: the context is read only). Unit
+    186: the milks of each day as a list, also from a table of before not moved yet (no coffees said).
 
     A store of before the 082 (no tables yet) gives three empty dicts.
     """
     tomas: dict[str, list[dict]] = defaultdict(list)
     horas: dict[str, dict[str, str]] = defaultdict(dict)
-    leches: dict[str, dict] = {}
+    leches: dict[str, list[dict]] = defaultdict(list)
     ruta = Path(db_path)
     if not ruta.is_file():
         return tomas, horas, leches
@@ -698,9 +809,10 @@ def leer_todo(db_path: Path | str) -> tuple[dict[str, list[dict]], dict[str, dic
             for f in conn.execute("SELECT dia, seccion, hora FROM hora_seccion"):
                 horas[f["dia"]][f["seccion"]] = f["hora"]
         if "leche_cafes" in tablas and "alimento_apuntado" in tablas:
-            for f in conn.execute("SELECT l.dia, a.id, a.cantidad, a.kcal FROM leche_cafes l JOIN alimento_apuntado a "
-                                  "ON a.id = l.alimento_id"):
-                leches[f[0]] = {"alimento_id": f[1], "ml": f[2], "kcal": f[3]}
+            hay = {c[1] for c in conn.execute("PRAGMA table_info(leche_cafes)")}
+            sql = _LECHES_SQL.format(cafes="l.cafes" if "cafes" in hay else "NULL")
+            for f in conn.execute(sql.replace("SELECT ", "SELECT l.dia, ", 1) + " ORDER BY a.id"):
+                leches[f[0]].append(_leche(tuple(f)[1:]))
     finally:
         conn.close()
     return tomas, horas, leches
@@ -724,4 +836,4 @@ def leer_productos(db_path: Path | str) -> list[dict]:
 
 __all__ = ["FALTA_HORA_O_MINUTO", "FALTA_LA_HORA", "FORMAS", "HORAS_TIPICAS", "TIPOS_PRODUCTO", "TOMAS", "Suplementacion",
            "campos_producto", "describir", "horas_de_secciones", "leer_productos", "leer_todo", "repartir_leche",
-           "resumen_dia", "validar_hora"]
+           "repartir_leches", "resumen_dia", "validar_hora"]

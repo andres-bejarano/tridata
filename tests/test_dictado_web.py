@@ -46,6 +46,7 @@ def test_sw_en_la_raiz_sin_cache_y_solo_el_cascaron(cliente):  # R7
                           "/static/fitness.js",  # unit 031: the Fitness tab
                           "/static/plan.js",  # unit 040: Fitness › Plan
                           "/static/suplementacion.js",  # unit 082: the block «Suplementación» of Nutrición › Día
+                          "/static/cafeina.js",  # unit 185: the chart of the caffeine, opened from that block
                           "/static/formato.js",  # unit 153: dates and numbers in their language, in one place
                           # unit 162: the session of strength in Fitness and its progression chart
                           "/static/fuerza.js", "/static/fuerza-grafica.js",

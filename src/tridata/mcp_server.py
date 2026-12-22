@@ -596,21 +596,27 @@ def _tools_del_equipo(server: MCPServer, equipo: Equipo) -> None:
         return guardar_producto_desde_pc(equipo, papel, nombre, tipo, mg_cafeina, sodio_mg, texto)
 
     leche_desc = (
-        "Log the milk the athlete put in their coffees of one day, as they say it at the end of the day («hoy 250 ml de leche "
-        "en los cafés»): it is logged ONCE as a food of that day with its kcal (it adds to the total like any food) "
-        "and spread in equal parts among the coffees of that day not marked solo (only to see when it was taken). "
-        "Said again for the same day, it replaces the one logged. FIRST tell them the ml and the kcal and ask; only "
-        f"with their «sí» call this.\n{papeles} dia: YYYY-MM-DD. ml: the millilitres (> 0). kcal: the kcal of those "
-        "ml (from their saved milk in get_recetas if the athlete has one, or estimated). nombre (optional): which milk. texto "
-        "(optional): what the athlete said.\n" + registro)
+        "Log a milk the athlete put in their coffees of one day, as they say it at the end of the day («hoy 200 ml de soja "
+        "en los de las 8 y las 11, y 50 de entera en el de las 17»): each milk is logged ONCE as a food of that day with "
+        "its kcal (it adds to the total like any food) and spread in equal parts among its coffees (only to see when it "
+        "was taken). A day can have several milks: call this once per milk. The same nombre that day (without minding "
+        "capitals or accents) changes that milk; another nombre is another milk. cafes (optional): the hours HH:MM of "
+        "the coffees that milk went in; without them it goes to the coffees of that day not marked solo that carry no "
+        "other milk (said again, a milk keeps its coffees). An hour with no coffee or with two, a coffee solo or one "
+        "that already carries another milk: nothing is logged and the answer says why. FIRST tell them each milk with "
+        "its ml, kcal and coffees and ask; only with their «sí» call this.\n"
+        f"{papeles} dia: YYYY-MM-DD. ml: the millilitres (> 0). kcal: the kcal of those ml (from their saved milk in "
+        "get_recetas if the athlete has one, or estimated). nombre (optional): which milk («leche de soja»). cafes "
+        "(optional): list of HH:MM. texto (optional): what the athlete said.\n" + registro)
 
     @server.tool(name="apuntar_leche_cafes", description=leche_desc,
                  annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False,
                                              open_world_hint=False),
                  structured_output=False)
     def apuntar_leche_cafes_tool(papel: str, dia: str, ml: float, kcal: float | None = None,
-                                 nombre: str | None = None, texto: str = "") -> str:
-        return leche_cafes_desde_pc(equipo, papel, dia, ml, kcal, nombre, texto)
+                                 nombre: str | None = None, texto: str = "",
+                                 cafes: list[str] | None = None) -> str:
+        return leche_cafes_desde_pc(equipo, papel, dia, ml, kcal, nombre, texto, cafes)
 
     peso_desc = (
         "Log the athlete's weight of one day (today or a past day), as the weight piece of the dictation: it replaces the "

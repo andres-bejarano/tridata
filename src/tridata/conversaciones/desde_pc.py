@@ -485,11 +485,53 @@ def guardar_producto_desde_pc(equipo: Equipo, papel: str, nombre: Any, tipo: Any
     return hecho
 
 
+def _cafes_dichos(cafes: Any) -> list[str] | None:
+    """The hours of the coffees said for a milk (HH:MM), without repeating; None when he did not say any."""
+    if cafes is None or cafes == [] or cafes == "":
+        return None
+    if isinstance(cafes, str):
+        cafes = [cafes]
+    if not isinstance(cafes, list):
+        raise ValueError("los cafés tienen que ser una lista de horas HH:MM")
+    horas: list[str] = []
+    for hora in cafes:
+        valida = validar_hora(hora)
+        if valida not in horas:
+            horas.append(valida)
+    return horas
+
+
+def _cafes_de_la_leche(horas: list[str], tomas: list[dict], leches: list[dict], la_misma: int | None) -> list[int]:
+    """R-578: each hour said is ONE coffee of that day, not «solo» and with no other milk said for it; ValueError says
+    why otherwise (nothing is written)."""
+    otra = {i: x["nombre"] for x in leches if x["alimento_id"] != la_misma for i in (x.get("cafes") or [])}
+    ids = []
+    for hora in horas:
+        a_esa_hora = [t for t in tomas if t["que"] == "cafe" and t.get("hora") == hora]
+        if not a_esa_hora:
+            raise ValueError(f"no hay ningún café a las {hora} ese día")
+        if len(a_esa_hora) > 1:
+            cuantos = {2: "dos", 3: "tres"}.get(len(a_esa_hora), str(len(a_esa_hora)))
+            raise ValueError(f"hay {cuantos} cafés a las {hora} ese día y no sé en cuál fue: "
+                             "cambia la hora de uno de ellos")
+        (cafe,) = a_esa_hora
+        if cafe.get("solo"):
+            raise ValueError(f"el café de las {hora} está marcado «solo» (sin leche)")
+        if cafe["id"] in otra:
+            raise ValueError(f"el café de las {hora} ya lleva otra leche («{otra[cafe['id']]}»)")
+        ids.append(cafe["id"])
+    return ids
+
+
 def leche_cafes_desde_pc(equipo: Equipo, papel: str, dia: Any, ml: Any, kcal: Any = None, nombre: Any = None,
-                         texto: str = "") -> str:
+                         texto: str = "", cafes: Any = None) -> str:
     """R-228, G-61: the milk the athlete put in the coffees of `dia`, logged ONCE as a food of that day with its kcal
-    (`RegistroComidas`, as any food) and marked as the milk of the coffees, so it is spread among them. Said again
-    the same day, the same food changes (never a second one)."""
+    (`RegistroComidas`, as any food) and marked as a milk of the coffees, so it is spread among them.
+
+    Unit 186 (R-575..R-578): each milk is a food of the day by its name (the same name, without minding capitals or
+    accents, changes that milk; another name is another milk). `cafes`, optional, the hours (HH:MM) of the coffees it
+    went in: it goes only to those; not said, a new milk goes to the coffees that carry no other milk and a milk said
+    again keeps its coffees. An hour without exactly one coffee, a coffee «solo» or one with another milk: nothing."""
     if papel not in PAPELES_PC:
         return papel_no_valido(papel)
     try:
@@ -504,25 +546,41 @@ def leche_cafes_desde_pc(equipo: Equipo, papel: str, dia: Any, ml: Any, kcal: An
     datos = {"nombre": el_nombre, "dia": el_dia.isoformat(), "cantidad": ml, "unidad": "ml", "kcal": kcal,
              "estimado": True}
     try:
+        horas = _cafes_dichos(cafes)
         alimento = Alimento.desde_dict(datos)
         if alimento.kcal is None:
             raise ValueError("faltan sus kcal (las de esos ml de leche)")
         a.registro.validar([alimento])
-        antes = sup.leche_del_dia(el_dia)
+        leches = sup.leches_del_dia(el_dia)
+        antes = next((x for x in leches if normalizar(x["nombre"]) == normalizar(el_nombre)), None)
+        la_misma = None if antes is None else antes["alimento_id"]
+        ids: list[int] | None
+        if horas is not None:
+            ids = _cafes_de_la_leche(horas, sup.tomas_del_dia(el_dia), leches, la_misma)
+        else:
+            ids = None if antes is None else antes.get("cafes")
         if antes is not None:
-            guardada = a.registro.cambiar(antes["alimento_id"], {k: v for k, v in datos.items() if k != "dia"})
+            guardada = a.registro.cambiar(antes["alimento_id"],  # its name stays the one it was logged with
+                                          {**{k: v for k, v in datos.items() if k != "dia"}, "nombre": antes["nombre"]})
         else:
             (guardada,) = a.registro.guardar([alimento], hoy=a.hoy(), texto=texto.strip() or f"{TITULO} ({papel})",
                                              sin_cambios=False)
     except ValueError as exc:
         return f"No se ha apuntado la leche: {exc}."
-    sup.marcar_leche(el_dia, int(guardada["id"]))
-    leche = sup.resumen(el_dia)["leche"] or {}
-    cafes = [t for t in sup.resumen(el_dia)["tomas"] if t.get("leche_ml")]
-    reparto = (f"repartida entre {len(cafes)} café{'s' if len(cafes) != 1 else ''} (+{numero(round(cafes[0]['leche_ml']))} "
-               f"ml cada uno)" if cafes else "a lo largo del día (no hay cafés con leche ese día)")
-    hecho = (f"Hecho: {'cambiada' if antes is not None else 'apuntada'} la leche de los cafés del {el_dia.isoformat()}: "
-             f"{numero(leche.get('ml'))} ml, {numero(leche.get('kcal'))} kcal, {reparto}.")
+    sup.marcar_leche(el_dia, int(guardada["id"]), ids)
+    resumen = sup.resumen(el_dia)
+    esta = next(x for x in resumen["leches"] if x["alimento_id"] == int(guardada["id"]))
+    if esta["repartida"]:  # a coffee always has its hour (R-231), so its hours are its coffees
+        n = len(esta["horas"])
+        reparto = (f"repartida entre {n} café{'s' if n != 1 else ''} ({' y '.join(esta['horas'])}, "
+                   f"+{numero(round(esta['ml'] / n))} ml cada uno)")
+    else:
+        reparto = "a lo largo del día (no hay cafés con leche ese día)"
+    total = resumen["leche"] or {}
+    otras = (f" Leche de los cafés del día: {numero(total.get('ml'))} ml, {numero(total.get('kcal'))} kcal."
+             if len(resumen["leches"]) > 1 else "")
+    hecho = (f"Hecho: {'cambiada' if antes is not None else 'apuntada'} la leche «{esta['nombre']}» de los cafés del "
+             f"{el_dia.isoformat()}: {numero(esta['ml'])} ml, {numero(esta['kcal'])} kcal, {reparto}.{otras}")
     _apuntar(equipo, papel, texto, hecho)
     return hecho
 

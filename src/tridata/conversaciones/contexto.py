@@ -181,7 +181,8 @@ sus PDF) y sus datos en JSON: "hoy" es la fecha de hoy y "dia_semana", qué día
 fechas de esta semana y de la siguiente con su día; cada fecha lleva su día de la semana al lado ("dia", "desde_dia", \
 "hasta_dia"): léelo de ahí y no lo calcules nunca; "dias", las últimas 8 semanas día a día (comidas con sus \
 kcal, peso, pasos, pulso en reposo, sueño, HRV, entrenos con su id y carga; "suplementacion", sus cafés y su B12 con \
-la hora, los mg de cafeína, el total del día, la última toma y la leche de los cafés repartida, y sus geles con \
+la hora, los mg de cafeína, el total del día, la última toma, la leche de los cafés repartida ("leche", el total; \
+"leches", cada leche con su nombre, ml, kcal y las horas de sus cafés, sin ellas «a lo largo del día»), y sus geles con \
 cafeína y pastillas de sal (por hora, o en "en_carrera" por minuto de carrera, con su cafeína y su sodio; con geles, \
 la cafeína del día por origen, "cafeina_cafe_mg" y "cafeina_geles_mg", y "sodio_mg"); "horas_comidas", la \
 hora de cada comida del día, con «~» si es la típica y no la dijo). Solo los últimos 14 días (hoy y \
@@ -383,9 +384,11 @@ def _toma_del_contexto(t: dict) -> dict[str, Any]:
                     if t["mg"] is not None else None, "leche_ml": _r(t["leche_ml"], 0), "solo": t["solo"] or None})
 
 
-def _suplementacion(tomas: list[dict], leche: dict | None) -> dict[str, Any] | None:
+def _suplementacion(tomas: list[dict], leche: list[dict] | dict | None) -> dict[str, Any] | None:
     """Unit 082 (R-230): the doses of a day by hour with their mg and milk, the total, the last one and the milk.
-    Unit 109 (R-322, C-410): the gels and salts by minute in `en_carrera`, the caffeine by origin and the sodium."""
+    Unit 109 (R-322, C-410): the gels and salts by minute in `en_carrera`, the caffeine by origin and the sodium.
+    Unit 186 (R-579, C-757): `leches`, each milk of the day with its name, ml, kcal and the hours of its coffees
+    (without them, «a lo largo del día»); `leche` stays the total."""
     if not tomas and not leche:
         return None
     r = resumen_dia(tomas, leche)
@@ -395,8 +398,10 @@ def _suplementacion(tomas: list[dict], leche: dict | None) -> dict[str, Any] | N
         "cafeina_mg": _r(r["cafeina_mg"], 0) or None, "ultima": r["ultima"],
         "cafeina_cafe_mg": _r(r.get("cafeina_cafe_mg"), 0), "cafeina_geles_mg": _r(r.get("cafeina_geles_mg"), 0),
         "sodio_mg": _r(r.get("sodio_mg"), 0),
-        "leche": {"ml": _r(leche["ml"], 0), "kcal": _r(leche["kcal"], 0), "repartida": r["leche"]["repartida"]}
-        if leche and r["leche"] else None})
+        "leche": {"ml": _r(r["leche"]["ml"], 0), "kcal": _r(r["leche"]["kcal"], 0),
+                  "repartida": r["leche"]["repartida"]} if r["leche"] else None,
+        "leches": [_limpio({"nombre": x["nombre"], "ml": _r(x["ml"], 0), "kcal": _r(x["kcal"], 0),
+                            "cafes": x["horas"]}) for x in r.get("leches", [])]})
 
 
 def _horas_comidas(puestas: dict[str, str], con_comida: set[str]) -> dict[str, str] | None:
@@ -409,7 +414,7 @@ def _horas_comidas(puestas: dict[str, str], con_comida: set[str]) -> dict[str, s
 
 def _detalle(dia: str, comidas: dict[str, list[dict[str, Any]]], secciones: dict[str, set[str]],
              tomas_de: dict[str, list[dict]], horas_de: dict[str, dict[str, str]],
-             leche_de: dict[str, dict]) -> dict[str, Any]:
+             leche_de: dict[str, list[dict]]) -> dict[str, Any]:
     """Unit 100 (R-280, R-281): what only the recent days carry, and `get_comidas` gives of any day: its foods, the
     hours of its meals and its whole supplementation (the same for both, so they never drift apart)."""
     return {"comidas": comidas.get(dia, []),

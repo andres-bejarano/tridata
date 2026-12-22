@@ -9,7 +9,7 @@
 // are gone, and the new version makes the phone let go of the old cache and its pages; v15: unit 082, suplementacion.js)
 // unit 120 kept v19 (the letters went into that same cache); unit 121 moves to v20: the maskable icon with margin
 // (new name), and every piece is fetched skipping the browser's HTTP cache so no old CSS sneaks into a new worker
-const VERSION = "tridata-cascaron-v31";  // unit 180: hoy.js, index.html y estilos.css (la comida en una línea, el tiempo del gimnasio y el total)
+const VERSION = "tridata-cascaron-v32";  // unit 185: cafeina.js (nuevo), suplementacion.js y estilos.css (la gráfica de la cafeína)
 const CASCARON = [
   "/", "/static/app.js", "/static/estilos.css",
   // unit 010: the Peso tab, the settings page and the home-screen icon
@@ -37,6 +37,8 @@ const CASCARON = [
   "/static/fuerza-grafica.js",
   // unit 082: the block «Suplementación» of Nutrición › Día
   "/static/suplementacion.js",
+  // unit 185: the chart of the caffeine, opened from that block
+  "/static/cafeina.js",
   // unit 153: dates and numbers in their language, in one place (every screen imports it)
   "/static/formato.js",
   // unit 120: the letters, Barlow Condensed (figures) and Inter (text), so the app opens with them without network

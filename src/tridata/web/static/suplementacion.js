@@ -14,8 +14,14 @@
 // Unit 122 (REC-62, R-379): the block comes folded, like the sections of the day: its title, how many doses («2
 // cosas») and the caffeine; a tap on the title unfolds it (and folds it again). «Añadir» is always at hand, and opening
 // a new dose unfolds it. Another day comes folded again.
+//
+// Unit 185 (REC-94, R-569): «Cafeína», always next to «Añadir» (folded or not, with or without doses, and with the
+// card of a new dose open), opens under them the chart of the caffeine of the last weeks (cafeina.js) and folds it
+// again. It stays open while the same day is painted again, and asks the chart again when the caffeine of the day
+// changes; another day comes with it closed. Nothing of it changes doses, kcal or margin.
 
 import { formatoNumero } from "./formato.js";
+import { pintarCafeina } from "./cafeina.js";
 
 const FORMAS = [["expreso", "Expreso"], ["doble", "Doble"], ["ingles", "Inglés"], ["italiana", "Italiana"],
   ["soluble", "Soluble"]];
@@ -26,6 +32,7 @@ const numTexto = formatoNumero({ maximumFractionDigits: 1 });
 let abierta = null; // { clave: "toma:N" | "nueva:AAAA-MM-DD", nodo } kept between repaints (what is typed stays)
 let productos = []; // the saved gels and salts (unit 109), from the day or from /api/producto
 let desplegada = null; // unit 122: the day (AAAA-MM-DD) whose block is unfolded on this screen, or null
+let cafeina = null; // unit 185: the chart open { fecha, nodo, recargar, huella }, or null
 
 function el(etiqueta, props = {}, ...hijos) {
   const nodo = document.createElement(etiqueta);
@@ -367,6 +374,7 @@ export function pintarSuplementacion(dia, { api, alCambiar }) {
   for (const nodo of plegables) nodo.hidden = !abierto; // unit 122 (R-379): folded until it is tapped
   nodos.push(...plegables);
   const claveNueva = `nueva:${dia.fecha}`;
+  const botones = el("div", { className: "sup-botones" });
   if (abierta && abierta.clave === claveNueva) {
     nodos.push(conservada(claveNueva, () => fichaToma(null, dia.fecha, opciones)));
   } else {
@@ -376,7 +384,27 @@ export function pintarSuplementacion(dia, { api, alCambiar }) {
       abierta = { clave: claveNueva, nodo: fichaToma(null, dia.fecha, opciones) };
       repintar();
     });
-    nodos.push(anadir);
+    botones.append(anadir);
+  }
+  // unit 185 (R-569): «Cafeína» and, open, its chart under the buttons
+  if (cafeina && cafeina.fecha !== dia.fecha) cafeina = null;
+  const huella = `${dia.fecha}|${s.cafeina_mg}|${s.cafeina_cafe_mg ?? ""}|${s.cafeina_geles_mg ?? ""}`;
+  const verCafeina = el("button", { type: "button", className: "ver-cafeina", textContent: "Cafeína" });
+  verCafeina.setAttribute("aria-expanded", String(Boolean(cafeina)));
+  verCafeina.addEventListener("click", () => {
+    if (cafeina) {
+      cafeina = null;
+    } else {
+      const nodo = el("div", { className: "cafeina" });
+      cafeina = { fecha: dia.fecha, nodo, huella, ...pintarCafeina(nodo, { api }) };
+    }
+    repintar();
+  });
+  botones.append(verCafeina);
+  nodos.push(botones);
+  if (cafeina) {
+    if (cafeina.huella !== huella) { cafeina.huella = huella; cafeina.recargar(); }
+    nodos.push(cafeina.nodo);
   }
   // folded (title and «Añadir» side by side) only while nothing is open: the card of a new dose needs the whole width
   bloque.classList.toggle("plegado", !abierto && !(abierta && abierta.clave === claveNueva));

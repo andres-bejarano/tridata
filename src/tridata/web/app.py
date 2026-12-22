@@ -113,6 +113,12 @@
                                   minuto»); a change takes the same fields. The day's `suplementacion` also carries
                                   `en_carrera` (by minute), `cafeina_cafe_mg` / `cafeina_geles_mg` (with gels) and
                                   `sodio_mg` (with sodium); the day carries `productos` (the saved ones)
+    GET  /api/cafeina             unit 185 (REC-94, R-570..R-573): `?semanas=4|8|12` (4 by default; another value is
+                                  422) the caffeine of each day from the first day with caffeine or the start of the
+                                  weeks (the later) up to today, never a day to come: {desde, hasta, semanas, dias:
+                                  [{dia, cafe_mg, geles_mg}] (0 without anything; the mg of the block of that day),
+                                  media: {todo, cafe, geles} of the full days (without today; None without any),
+                                  dias_completos} (`nutricion.cafeina`); read only
     GET  /api/producto            unit 109 (R-319): {"productos"}: the saved gels and salts
     POST /api/producto[/N]        unit 109: saves / changes one {"nombre", "tipo" (gel|sal), "mg_cafeina", "sodio_mg"}
                                   (per unit); 422 if it does not pass or the name is already saved; the doses already
@@ -261,6 +267,7 @@ from ..nutricion.objetivo_dia import PREVISTOS_MAX
 from ..nutricion.asistente import Contexto as ContextoAsistente
 from ..nutricion.recetas import ErrorDatos, _numero
 from ..nutricion.suplementacion import Suplementacion
+from ..nutricion.cafeina import SEMANAS as SEMANAS_CAFEINA, SEMANAS_POR_DEFECTO as SEMANAS_CAFEINA_DEFECTO, cafeina_por_dia
 from ..fitness import (DIAS_POR_DEFECTO, RANGOS_DIAS, TODOS, actividades_semana, comprobar_semana, datos_periodo,
                        detalle_actividad, fitness, otro_periodo, periodo, semanas_periodo, texto_pulso)
 from ..hoy import (_deporte_sesion, como_llegas, entreno, entrenos_del_dia, frase_kcal, peso as peso_hoy, proxima_carrera, semana as semana_hoy,
@@ -993,6 +1000,15 @@ def crear_app(
             return _error("Esa toma ya no está.", 404)
         return JSONResponse({"toma": toma, "dia": _dia(date.fromisoformat(toma["dia"]))})
 
+    # -- unit 185 (REC-94): the caffeine of each day of the last weeks, read only -----------------------------------------
+
+    async def ver_cafeina(request: Request) -> Response:
+        texto = request.query_params.get("semanas")
+        semanas = SEMANAS_CAFEINA_DEFECTO if texto is None else int(texto) if texto.isdigit() else None
+        if semanas not in SEMANAS_CAFEINA:
+            return _error(f"Semanas no válidas: {texto!r} (tienen que ser 4, 8 o 12).", 422)
+        return JSONResponse(await run_in_threadpool(cafeina_por_dia, suplementacion, hoy(), semanas))
+
     # -- unit 109 (R-319, S-107): the saved gels and salts ---------------------------------------------------------------
 
     def _productos(producto: dict) -> JSONResponse:
@@ -1368,6 +1384,7 @@ def crear_app(
         Route("/api/toma", anadir_toma, methods=["POST"]),
         Route("/api/toma/{id:int}", cambiar_toma, methods=["POST"]),
         Route("/api/toma/{id:int}", borrar_toma, methods=["DELETE"]),
+        Route("/api/cafeina", ver_cafeina),
         Route("/api/producto", ver_productos),
         Route("/api/producto", guardar_producto, methods=["POST"]),
         Route("/api/producto/{id:int}", cambiar_producto, methods=["POST"]),

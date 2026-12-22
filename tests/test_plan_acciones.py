@@ -751,3 +751,24 @@ def test_la_hora_se_describe_en_las_acciones_de_sesion_sin_cifras():  # R2 · G-
     for ident in ("plan_cambiar_sesion", "plan_anadir_sesion"):
         linea = next(x for x in texto.splitlines() if x.startswith(f"- {ident}:"))
         assert "hora:" in linea and "HH:MM" in linea, ident
+
+
+# -- unit 188 (R-580, R-581): the catalogue says how the description and the place travel ------------------------------
+
+def test_el_catalogo_dice_descripcion_y_lugar_al_anadir_y_cambiar():  # 188 · R1, R2
+    texto = texto_acciones()
+    for ident in ("plan_anadir_sesion", "plan_cambiar_sesion"):
+        linea = next(x for x in texto.splitlines() if x.startswith(f"- {ident}:"))
+        assert "descripcion" in linea and "lugar" in linea, ident
+    cambiar = next(x for x in texto.splitlines() if x.startswith("- plan_cambiar_sesion:"))
+    assert "vacío" in cambiar  # said empty, it is removed
+
+
+def test_anadir_con_descripcion_y_lugar_la_tarjeta_los_ensena(b):  # 188 · R1
+    tarjeta = b.uno(accion="plan_anadir_sesion", dia=date(2026, 10, 31), texto="Rodaje inventado | 60' suave",
+                    descripcion="Organiza club inventado", lugar="Puerto inventado")
+    assert tarjeta["tipo"] == "propuesta", tarjeta
+    assert "Descripción: Organiza club inventado" in tarjeta["despues"]
+    assert "Lugar: Puerto inventado" in tarjeta["despues"]
+    assert tarjeta["parametros"]["descripcion"] == "Organiza club inventado"
+    assert tarjeta["parametros"]["lugar"] == "Puerto inventado"

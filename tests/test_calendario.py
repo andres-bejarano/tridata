@@ -965,3 +965,25 @@ def test_poner_cambiar_y_quitar_la_hora_cambia_el_evento_en_la_siguiente_pasada(
     assert pasada["resumen"] == {"creados": 0, "cambiados": 1, "borrados": 0}
     assert pasada["start"].get("date") == "2026-10-31" and not pasada["start"].get("dateTime")
     assert pasada["end"].get("date") == "2026-11-01" and not pasada["end"].get("dateTime")
+
+
+# -- unit 188 (R-582, C-760): the description and the place of a session ------------------------------------------------
+
+def test_sin_descripcion_ni_lugar_el_evento_no_lleva_ubicacion():  # 188 · R3
+    assert set(cuerpo_del_evento("7-3", RODAJE)) == {"summary", "description", "start", "end", "extendedProperties"}
+
+
+def test_la_descripcion_va_tras_los_bloques_y_el_lugar_en_la_ubicacion():  # 188 · R3 · C-760
+    cuerpo = cuerpo_del_evento("7-3", {**RODAJE, "descripcion": "Organiza club inventado\nreserva XY99",
+                                       "lugar": "Puerto inventado"})
+    assert cuerpo["description"] == "40' a 5:40\n\nOrganiza club inventado\nreserva XY99"
+    assert cuerpo["location"] == "Puerto inventado"
+
+
+def test_un_evento_de_antes_sin_ubicacion_no_se_parchea(b):  # 188 · R3: the sessions of always, untouched
+    b.planes.crear(plan_inventado([SERIES, RODAJE]), AHORA)
+    b.conectar()
+    sincronizar(b.planes, b.calendario, HOY)
+    antes = len(b.google.escrituras())
+    assert sincronizar(b.planes, b.calendario, HOY) == {"creados": 0, "cambiados": 0, "borrados": 0}
+    assert len(b.google.escrituras()) == antes

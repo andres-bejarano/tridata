@@ -480,7 +480,9 @@ def _tools_del_equipo(server: MCPServer, equipo: Equipo) -> None:
              "YYYY-MM-DD; hasta: the last day of several days in a row, only for niveles_dia and objetivo_dia), "
              "antes_dicho, falta, hora (HH:MM, only when the athlete says it), eleccion (a whole number), plan (the plan a "
              "change of the plan speaks of, by its name or its id from get_plan, only when it is not the one in "
-             "course); the rest omitted or null.")
+             "course), descripcion and lugar (of a session of the plan: its description, several lines, and its place, "
+             "one line; only when the athlete says them; \"\" removes them when changing a session); the rest omitted "
+             "or null.")
     preparar_desc = (
         "Say what ONE change to the athlete's data or plan would do, exactly as the app would do it (its text, before and "
         "after, where, the lines for the watch and its warnings), and its fingerprint (`Huella`). It changes "
@@ -716,7 +718,7 @@ def _tools_081(server: MCPServer, equipo: Equipo, papeles: str, registro: str) -
         "with its id, name, main race and date, first and last week, and which one is in course. With plan (its name "
         "or its id): that plan whole, as get_contexto gives the plan in course: races (with their target, result and "
         "strategy), phases, weeks with planned (time and km) and done, sessions by day with their id, blocks and short "
-        "name (`nombre_corto`), and on past days their `estado` (hecha / no_hecha) and `nota`; `fuera_del_plan`, what "
+        "name (`nombre_corto`), its `descripcion` and `lugar` when it has them, and on past days their `estado` (hecha / no_hecha) and `nota`; `fuera_del_plan`, what "
         "was done out of the plan; "
         "nutrition, notes, comparison and incidents. To give your opinion of a plan («¿qué te parece?») read it "
         "here; what you propose to change goes with preparar_cambio and their «sí». Read-only: it changes nothing."))

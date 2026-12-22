@@ -436,3 +436,17 @@ def test_el_coach_pone_la_hora_con_el_si(mundo):  # R2 · C-267
 def test_la_forma_del_cambio_nombra_la_hora(mundo):  # R2
     herramienta = next(t for t in asyncio.run(mundo.server.list_tools()) if t.name == "preparar_cambio")
     assert "hora" in herramienta.description.split("texto (optional)")[0]
+
+
+# -- unit 188 (R-580): the shape of the change names the description and the place ------------------------------------
+
+def test_la_forma_del_cambio_nombra_descripcion_y_lugar(mundo):  # 188 · R1
+    herramienta = next(t for t in asyncio.run(mundo.server.list_tools()) if t.name == "preparar_cambio")
+    forma = herramienta.description.split("texto (optional)")[0]
+    assert "descripcion" in forma and "lugar" in forma
+
+
+def test_get_plan_dice_que_las_sesiones_pueden_traer_descripcion_y_lugar(mundo):  # 188 · R4
+    herramientas = {t.name: t for t in asyncio.run(mundo.server.list_tools())}
+    assert "descripcion" in herramientas["get_plan"].description
+    assert "lugar" in herramientas["get_plan"].description

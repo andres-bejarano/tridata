@@ -1469,8 +1469,9 @@ _HORA = ("hora: la hora de empezar solo si el atleta la dice, en HH:MM de veinti
          "las veinte, dos puntos, cero cero); si no la dice, null, y al cambiar una sesión se queda la que tenía")
 
 # unit 188 (R-580, R-581): the description and the place of a session, in words (G-38)
-_DESCRIPCION_LUGAR = ("descripcion: lo que el atleta cuenta de la sesión que no es el título (quién la organiza, la "
-                      "reserva…), puede tener varias líneas; lugar: dónde se sale, en una línea; los dos solo si los "
+_DESCRIPCION_LUGAR = ("descripcion: un resumen corto y fácil de leer para Andrés de lo que cuenta de la sesión que "
+                      "no es el título (quién la organiza, dónde se queda, la reserva…), en pocas líneas, sin pulsaciones "
+                      "ni otros datos de salud; lugar: dónde se sale, en una línea; los dos solo si los "
                       "dice, si no null")
 _DESCRIPCION_LUGAR_CAMBIAR = (f"{_DESCRIPCION_LUGAR}, y se quedan los que tenía; vacío para quitarlos; para cambiar "
                               "solo la descripción o el lugar, texto null y el título y los bloques siguen igual")

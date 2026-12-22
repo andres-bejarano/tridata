@@ -891,6 +891,12 @@ button.hecha[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .suplementacion button.anadir-toma { border-style: dashed; color: var(--acento); }
 .suplementacion.plegado { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .suplementacion.plegado button.anadir-toma { min-height: 44px; padding: 0 16px; }
+/* P-20261222-ecaff463: with «Añadir» and «Cafeína» (unit 185) next to it, «Suplementación» was clipped at 375 px:
+   the title keeps its width and the two buttons, a bit narrower, go to its right (below one another only if they
+   still do not fit, never over the title) */
+.suplementacion.plegado { grid-template-columns: minmax(min-content, 1fr) auto; column-gap: 8px; }
+.suplementacion.plegado .sup-botones { justify-content: flex-end; gap: 6px; }
+.suplementacion.plegado .sup-botones > button { flex: 0 1 auto; padding: 0 10px; }
 .suplementacion button.anadir-toma { min-height: 44px; }
 .ficha-toma { display: grid; gap: 10px; margin: 6px 0; }
 .ficha-toma .fila { grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); }

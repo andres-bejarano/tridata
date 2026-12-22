@@ -36,7 +36,7 @@ app = ["starlette>=1.7", "uvicorn>=0.54"]
 # the remote CI (≈150 MB of browser for every PR); without it tests/e2e/ is skipped. Tested with 1.48.0.
 e2e = ["playwright>=1.48,<2"]
 dev = [
-    "pytest>=8.0.0", "mcp>=2.3", "ruff>=0.17", "mypy>=1.10", "pip-audit>=2.7",
+    "pytest>=8.0.0", "pytest-xdist>=3.6", "mcp>=2.3", "ruff>=0.17", "mypy>=1.10", "pip-audit>=2.7",
     "starlette>=1.7", "uvicorn>=0.54",
 ]
 

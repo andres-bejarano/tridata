@@ -1797,3 +1797,28 @@ button.fuerza-hecha { border: 0; background: color-mix(in srgb, var(--objetivo-p
 .fuerza-hecha .lineas-fuerza s { color: var(--suave); }
 .fuerza-hecha .chev { color: var(--suave); }
 button.apuntar-fuerza { border: 1px dashed var(--acento); background: transparent; color: var(--acento); font-weight: 650; }
+
+/* -- unit 185 (REC-94): «Cafeína» next to «Añadir» and the chart of the caffeine of the last weeks ------------------
+   coffee and gels from the tokens of the app (orange and blue of the race), so light and dark follow the theme */
+:root { --cafeina-cafe: var(--superavit); --cafeina-geles: var(--nado); }
+.sup-botones { display: flex; flex-wrap: wrap; gap: 8px; }
+.sup-botones > button { flex: 1 1 auto; }
+.suplementacion button.ver-cafeina { min-height: 44px; padding: 0 16px; color: var(--acento); }
+.suplementacion button.ver-cafeina[aria-expanded="true"] { background: var(--acento-suave); border-color: var(--acento); }
+.suplementacion .cafeina { grid-column: 1 / -1; display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--borde); min-width: 0; }
+.cafeina .cafeina-selector button { font-size: .9rem; }
+.cafeina .cafeina-media { margin: 0; font-weight: 650; font-size: 1rem; }
+.cafeina .grafica-cafeina { padding: 0; }
+.grafica-cafeina .barra-cafe { fill: var(--cafeina-cafe); }
+.grafica-cafeina .barra-geles { fill: var(--cafeina-geles); }
+.grafica-cafeina .barra-cero { fill: var(--suave); opacity: .6; }
+.grafica-cafeina .toque { fill: transparent; }
+.grafica-cafeina g.dia-cafeina { cursor: pointer; outline: none; }
+.grafica-cafeina g.dia-cafeina.hoy rect:not(.toque) { opacity: .6; }
+.grafica-cafeina g.dia-cafeina.elegida .toque, .grafica-cafeina g.dia-cafeina:focus-visible .toque { fill: var(--acento-suave); }
+.grafica-cafeina .linea-media-cafeina { stroke: var(--texto); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.leyenda-grafica.cafeina-leyenda { margin: 0; }
+.leyenda-grafica .ley-cafe { color: var(--cafeina-cafe); }
+.leyenda-grafica .ley-geles { color: var(--cafeina-geles); }
+.leyenda-grafica .ley-media-cafeina { color: var(--texto); font-weight: 800; }
+.cafeina .cafeina-detalle { margin: 0; min-height: 1.4em; font-size: .95rem; }

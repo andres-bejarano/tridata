@@ -113,13 +113,15 @@ metrics, sleep, HRV, training load) of one triathlete.
   weeks of history.
 - Day totals marked "⚠ incompleto" were cached by Garmin before the day
   was finalized; don't treat them as real totals.
-- get_contexto (when present) gives the same context the team of the app
-  sees: foods, weight, objective, trainings, sleep, HR, HRV, the plan in
-  course, races and incidents. Without arguments it is a
-  summary of 7 days (every part but `semanas`) with `partes_disponibles`, each part
-  and its size; ask for more with `partes` (only the parts you need, e.g.
-  plan and incidencias) and `dias` (days back, 1 to 56). Each food only
-  for the last 14 days (older days: get_comidas, by dates). To change anything: show the athlete what
+- get_contexto (when present) gives the context of the athlete: kcal,
+  weight, objective, trainings, sleep, HR, HRV, the plan in course, races
+  and incidents. Without arguments it is a
+  summary of 7 days with totals only (no foods; every part but `semanas`)
+  and `partes_disponibles`, each part and its size; ask for more with
+  `partes` (only the parts you need, e.g. plan and incidencias) and `dias`
+  (days back, 1 to 56). The foods of any day, today included: get_comidas,
+  by dates; ask for them before talking about what they ate, not just how
+  much. To change anything: show the athlete what
   preparar_cambio returns (or the estimated meal, or the weight) and wait
   for their «sí» before hacer_cambio, apuntar_comida or apuntar_peso; say it
   is done only when the tool says «Hecho».
@@ -454,23 +456,23 @@ def _tools_del_equipo(server: MCPServer, equipo: Equipo) -> None:
     @server.tool(name="get_contexto", annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
                  structured_output=False)
     def get_contexto_tool(partes: list[str] | None = None, dias: int | None = None) -> str:
-        """Unit 189: without arguments, a summary of 7 days: the instructions, today's date, every part but `semanas`
-        with `dias` only for the last 7 days, and `partes_disponibles` (each part with its size in characters if asked
-        whole). To ask for more: `partes`, a list of the parts you need (e.g. ["plan", "incidencias"]; the names of
-        `partes_disponibles`: dias, semanas, plan, incidencias, macros, medico…), only those come; `dias`, how many
-        days back, today included, from 1 to 56 (with `partes` that include dias and without `dias`, the 56). The foods
-        of days older than 14: get_comidas by dates. A part that is not there or `dias` out of 1..56 says what to fix
-        and gives no data. Every part with dias 56 is the whole context:
-        everything the team of the app sees today, in one text: its instructions and the catalogue of changes,
+        """Unit 189: without arguments, a summary of 7 days with totals only: the instructions, today's date, every part
+        but `semanas`, with `dias` only for the last 7 days (no foods, no hours of meals, no doses), and
+        `partes_disponibles` (each part with its size in characters if asked whole). To ask for more: `partes`, a list
+        of the parts you need (e.g. ["plan", "incidencias"]; the names of `partes_disponibles`: dias, semanas, plan,
+        incidencias, macros, medico…), only those come; `dias`, how many days back, today included, from 1 to 56
+        (without `partes`, also with totals only; with `partes` that include dias and without `dias`, the 56). The
+        foods of any day, today included: get_comidas by dates; ask for them before talking about what they ate, not
+        just how much. A part that is not there or `dias` out of 1..56 says what to fix and gives no data. Every part
+        with dias 56 is the whole context, in one text: the instructions and the catalogue of changes,
         the medical transcriptions already made, and the data in JSON (the last 8 weeks day by day with their kcal,
-        weight, steps, resting HR, sleep, HRV and trainings, and each food only for the last 14 days: the foods of
-        earlier days are asked with get_comidas by dates; earlier weeks summed up; the settings and
-        objective of today; races; HR zones; the plan in course with its sessions and incidents). Unit 082: each day
-        also carries `suplementacion` (coffees and B12 with their hour and mg, the caffeine of the day, the last dose
-        and the milk of the coffees) and `horas_comidas` (the hour of each section with food, «~» if typical), next to
-        its sleep, to relate them; unit 100: only the last 14 days carry them, the earlier ones only the caffeine of
-        the day. Unit 109: `suplementacion` also carries the gels and salt tablets (by hour, and «en_carrera» by
-        minute of the race), the caffeine by origin (`cafeina_cafe_mg`, `cafeina_geles_mg`) and the sodium; the days
+        weight, steps, resting HR, sleep, HRV, trainings and the caffeine of the day; earlier weeks summed up; the
+        settings and objective of today; races; HR zones; the plan in course with its sessions and incidents). Only
+        when `partes` includes dias, its last 14 days also carry what get_comidas gives of any day: `comidas` (each
+        food), `horas_comidas` (the hour of each section with food, «~» if typical) and the whole `suplementacion`
+        (coffees and B12 with their hour and mg, the last dose, the milk of the coffees, the gels and salt tablets by
+        hour, and «en_carrera» by minute of the race, the caffeine by origin (`cafeina_cafe_mg`, `cafeina_geles_mg`)
+        and the sodium), next to its sleep, to relate them. The days
         after today with gels or salt carry it in `planeado_despues_de_hoy`; `productos_suplemento`, their saved gels
         and salts. Unit 114: the plan carries its `comparativa` (with other years) and each race not yet run its
         `anteriores` (the same race in other years: id, date, km, time and pace). The laps are not here: before
@@ -787,12 +789,11 @@ def _tools_081(server: MCPServer, equipo: Equipo, papeles: str, registro: str) -
         return recetario_texto(equipo)
 
     @server.tool(name="get_comidas", annotations=lee, structured_output=False, description=(
-        "What the athlete ate on the days you ask for, by dates: get_contexto carries each food only for the last 14 days "
-        "(today and the 13 before); the earlier days come there with their totals but without their foods. desde, "
+        "What the athlete ate on any day, today included, by dates: the summary of get_contexto gives its days with "
+        "totals only, without foods. Call it before talking about what they ate, not just how much. desde, "
         f"hasta: dates AAAA-MM-DD, both included, at most {MAX_DIAS_COMIDAS} days each time (ask in several pieces "
-        "for more). In JSON, each day with its fecha and dia (weekday), and the same detail as the recent days of "
-        "get_contexto: comidas (each food with its quantity, kcal and estado comido or planeado), horas_comidas (the "
-        "hour of each meal, «~» if it is the typical one) and suplementacion (coffees and B12 with their hour and mg, "
+        "for more). In JSON, each day with its fecha and dia (weekday), comidas (each food with its "
+        "quantity, kcal and estado comido or planeado), horas_comidas (the hour of each meal, «~» if it is the typical one) and suplementacion (coffees and B12 with their hour and mg, "
         "the caffeine of the day, the last dose and the milk of the coffees). A day with nothing logged comes with "
         "only its date. A range that is too long, backwards or with a date not understood says what to fix and gives "
         "no data. Read-only."))

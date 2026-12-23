@@ -89,7 +89,7 @@ def test_con_el_si_guarda_merienda_y_cena_sin_tocar_las_kcal(mundo):  # R1 (port
     assert horas["merienda"] == {"hora": "16:00", "aproximada": False}
     assert horas["cena"] == {"hora": "19:30", "aproximada": False}
     assert mundo.kcal() == antes
-    contexto = mundo.llamar("get_contexto", {})
+    contexto = mundo.llamar("get_contexto", {"partes": ["dias"]})  # unit 189: the summary carries no hours of meals
     assert "16:00" in contexto and "19:30" in contexto
 
 

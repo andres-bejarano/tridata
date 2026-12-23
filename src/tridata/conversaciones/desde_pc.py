@@ -113,7 +113,7 @@ from ..zapatillas import (AQUI, ErrorZapatilla, Zapatillas, pregunta, tope_sembr
                           validar_tope, validar_uso, vista as vista_zapatilla)
 from . import Conversaciones
 from .cambios import CambioInterpretado, cambio_no_entendido
-from .contexto import (DIAS_DIA_A_DIA, NOMBRES_EQUIPO, NOTA, TITULO_PC, Contexto, detalle_dias,
+from .contexto import (DIAS_DIA_A_DIA, NOMBRES_EQUIPO, NOTA, TITULO_PC, Contexto, _sin_alimentos, detalle_dias,
                        incidencias_del_plan, montar, plan_del_equipo)
 from .medicos import FueraDeLaCarpeta, Medicos, TranscripcionMedica
 
@@ -194,7 +194,7 @@ def texto_contexto(equipo: Equipo) -> str:
 
 
 # -- unit 189 (REC-97, R-585..R-589): the context by parts ---------------------------------------------------------
-DIAS_RESUMEN = 7  # R-587: without asking anything, the last 7 days
+DIAS_RESUMEN = 7  # R-587: without asking anything, the last 7 days, only with their totals
 FUERA_DEL_RESUMEN = ("semanas",)  # R-587: the old weeks only when asked
 SIEMPRE = ("hoy", "dia_semana", "calendario")  # not parts: they always go
 MEDICO = "medico"  # the medical block (the transcriptions already made) as a part
@@ -213,7 +213,8 @@ def contexto_por_partes(equipo: Equipo, partes: Any = None, dias: Any = None) ->
     """R-585..R-588 (`get_contexto`): the context of today (`contexto`, built whole as always) with only what is asked.
     Always the instructions, `hoy`, `dia_semana`, `calendario` and `partes_disponibles` (each part with its size in
     characters if asked whole, `dias` with its 56 days). Without `partes` (None or empty) a summary: every part but
-    `FUERA_DEL_RESUMEN`, `dias` with the last `DIAS_RESUMEN` (or `dias`) days. With `partes`, only those; `dias` with
+    `FUERA_DEL_RESUMEN`, `dias` with the last `DIAS_RESUMEN` (or `dias`) days, each one only with its totals (as the
+    days older than 14: `contexto._sin_alimentos`), so it fits one read. With `partes`, only those; `dias` with
     `dias` days (56 if not given). A part that is not there or days out of 1..56 say what to fix and give no data."""
     instrucciones, medico, bloque = contexto(equipo).bloques
     datos = json.loads(bloque)
@@ -239,6 +240,8 @@ def contexto_por_partes(equipo: Equipo, partes: Any = None, dias: Any = None) ->
     respuesta = {clave: valor for clave, valor in datos.items() if clave in SIEMPRE or clave in quedan}
     if "dias" in respuesta:
         respuesta["dias"] = respuesta["dias"][-n:]  # from old to new: the last n, today included
+        if not pedidas:
+            respuesta["dias"] = [_sin_alimentos(d) for d in respuesta["dias"]]
     respuesta[PARTES_DISPONIBLES] = tamanos
     bloques = [instrucciones, *([medico] if MEDICO in quedan else []),
                json.dumps(respuesta, ensure_ascii=False, sort_keys=True, separators=(",", ":"))]

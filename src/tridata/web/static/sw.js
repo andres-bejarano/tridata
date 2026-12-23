@@ -9,7 +9,7 @@
 // are gone, and the new version makes the phone let go of the old cache and its pages; v15: unit 082, suplementacion.js)
 // unit 120 kept v19 (the letters went into that same cache); unit 121 moves to v20: the maskable icon with margin
 // (new name), and every piece is fetched skipping the browser's HTTP cache so no old CSS sneaks into a new worker
-const VERSION = "tridata-cascaron-v33";  // P-20261222-ecaff463: estilos.css (cabecera plegada de Suplementación sin cortar el título)
+const VERSION = "tridata-cascaron-v34";  // unit 190: comun.js, the small pieces every screen imports
 const CASCARON = [
   "/", "/static/app.js", "/static/estilos.css",
   // unit 010: the Peso tab, the settings page and the home-screen icon
@@ -41,6 +41,8 @@ const CASCARON = [
   "/static/cafeina.js",
   // unit 153: dates and numbers in their language, in one place (every screen imports it)
   "/static/formato.js",
+  // unit 190: the small pieces of the JS (el, nuevo, api, ponerMensaje, conSigno), in one place
+  "/static/comun.js",
   // unit 120: the letters, Barlow Condensed (figures) and Inter (text), so the app opens with them without network
   "/static/fuentes/barlow-condensed-latin-600-normal.woff2", "/static/fuentes/barlow-condensed-latin-700-normal.woff2",
   "/static/fuentes/inter-latin-400-normal.woff2", "/static/fuentes/inter-latin-500-normal.woff2",

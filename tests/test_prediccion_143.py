@@ -131,17 +131,22 @@ def test_corregir_por_km_maraton_y_media():  # R1 · G-87: the marathon 3:12 wit
 
 # -- the HR at the predicted pace (R-451) ---------------------------------------------------------------------------------
 
+def _pulso_a_ritmo(detalle, ritmo_s_km):
+    """What the app runs for the HR at a pace (`prediccion._figuras` and its reading), one session at a time."""
+    return prediccion._pulso_de(prediccion._a_ritmo(prediccion._minutos(detalle), ritmo_s_km))
+
+
 def test_pulso_a_ese_ritmo_y_su_deriva():  # R2 · R-451
     v = 1000 / RITMO_MARATON
     # 2 h at 4:43 /km, the HR climbing from 145 to 157
     d = _detalle(7200, lambda i: 145 + 12 * i / 7200, lambda i: v)
-    r = prediccion.pulso_a_ritmo(d, RITMO_MARATON)
+    r = _pulso_a_ritmo(d, RITMO_MARATON)
     assert r["minutos"] == 110  # without the first 10
     assert 150 <= r["pulso"] <= 152
     assert 2 < r["deriva_pct"] < 6
     # ± 5 s/km: 4:49 is outside
-    assert prediccion.pulso_a_ritmo(_detalle(7200, lambda i: 150.0, lambda i: 1000 / 289), RITMO_MARATON) is None
-    assert prediccion.pulso_a_ritmo(_detalle(7200, lambda i: 150.0, lambda i: 1000 / 288), RITMO_MARATON) is not None
+    assert _pulso_a_ritmo(_detalle(7200, lambda i: 150.0, lambda i: 1000 / 289), RITMO_MARATON) is None
+    assert _pulso_a_ritmo(_detalle(7200, lambda i: 150.0, lambda i: 1000 / 288), RITMO_MARATON) is not None
 
 
 # -- R1-R4 from the store ------------------------------------------------------------------------------------------------

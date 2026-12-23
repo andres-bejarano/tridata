@@ -190,6 +190,8 @@ def _a_ritmo(minutos: list[dict[str, Any]], ritmo_s_km: float) -> list[dict[str,
 
 
 def _pulso_de(elegidos: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """`{minutos, pulso, pulso_exacto, deriva_pct}` of those minutes; None with less than 5 of them. The drift, with 20
+    or more: the Pa:HR of the first half of them against the second."""
     if len(elegidos) < MINUTOS_MINIMOS:
         return None
     segundos = sum(m["segundos"] for m in elegidos)
@@ -205,15 +207,6 @@ def _pulso_de(elegidos: list[dict[str, Any]]) -> dict[str, Any] | None:
         primera, segunda = ef(elegidos[:mitad]), ef(elegidos[mitad:])
         deriva = round((primera - segunda) / primera * 100, 1)
     return {"minutos": len(elegidos), "pulso": round(pulso), "pulso_exacto": pulso, "deriva_pct": deriva}
-
-
-def pulso_a_ritmo(detalle: Detalle, ritmo_s_km: float) -> dict[str, Any] | None:
-    """`{minutos, pulso, deriva_pct}` of the minutes after the first 10 run at `ritmo_s_km` ± 5 s/km; None with less
-    than 5 of them. The drift, with 20 or more: the Pa:HR of the first half of them against the second."""
-    resultado = _pulso_de(_a_ritmo(_minutos(detalle), ritmo_s_km))
-    if resultado is not None:
-        resultado.pop("pulso_exacto")
-    return resultado
 
 
 # -- from the store ------------------------------------------------------------------------------------------------------

@@ -138,7 +138,8 @@ export async function cargarPlan() {
   aviso("");
   pintarPlan(datos);
   ver("vista");
-  if (dia) await abrirDia(datos, dia);
+  // unit 195: only while the address still asks for that day (Fitness may have been tapped during the wait)
+  if (dia && diaPedido() === dia) await abrirDia(datos, dia);
 }
 
 async function abrirDia(datos, dia) {

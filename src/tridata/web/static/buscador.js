@@ -57,14 +57,6 @@ function comoVariante(receta, v) {
   return { id: v.id, nombre: `${receta.nombre}${SEPARADOR}${v.nombre}`, alias: (receta.alias ?? []).map((a) => `${a}${SEPARADOR}${v.nombre}`),
     receta: receta.nombre, variante: v.nombre, kcal_100g: v.kcal_100g, macros_100g: v.macros_100g ?? null };
 }
-const variantes = () => guardado.recetas.flatMap((r) => (r.variantes ?? []).map((v) => comoVariante(r, v)));
-
-export function cosaGuardada(elegido) {
-  if (!elegido || typeof elegido !== "object") return null;
-  if (elegido.tipo === "variante") return variantes().find((c) => c.id === elegido.id) ?? null;
-  const lista = elegido.tipo === "receta" ? guardado.recetas : guardado.fijos;
-  return lista.find((c) => c.id === elegido.id) ?? null;
-}
 
 // -- the kcal of what is chosen (G-31, G-32), only to show them ------------------------------------
 

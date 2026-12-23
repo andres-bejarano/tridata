@@ -521,7 +521,8 @@ class GarminClient:
         """
         try:
             raw = self.api.get_activity_weather(activity_id)
-        except Exception:
+        except Exception as exc:  # garminconnect raises several exception types
+            logger.warning("Weather not fetched for an activity (%s)", type(exc).__name__)
             return None
         if not raw:
             return None

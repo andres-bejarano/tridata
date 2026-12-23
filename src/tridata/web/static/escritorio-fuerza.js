@@ -5,20 +5,13 @@
 // heaviest series of each time, its volume in bars, the record in purple, a tooltip under the mouse) and, on the
 // right, «Cómo vas este mes» and «Esta semana». Read only: GET /api/fuerza/sesion, /ejercicio and /resumen.
 
-import { nuevo } from "./comun.js";
+import { nuevo, pedir } from "./comun.js";
 import { graficaProgresion, minigrafica } from "./fuerza-grafica.js";
 
 const $ = (selector, raiz = document) => raiz.querySelector(selector);
 let peticion = 0;
 let elegido = null; // the exercise of the big chart
 const progresiones = new Map(); // nombre → GET /api/fuerza/ejercicio (one session at a time)
-
-async function pedir(url) {
-  const r = await fetch(url, { headers: { Accept: "application/json" } });
-  const cuerpo = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(cuerpo.error || `Error ${r.status}`);
-  return cuerpo;
-}
 
 function cifra(nombre, valor, unidad = null) {
   const caja = nuevo("div", "fe-cifra");

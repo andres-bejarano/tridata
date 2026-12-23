@@ -9,9 +9,9 @@
 // 20 minutes or less of a reduced series, ask the API for that stretch at 1 point per second (`pedirSerie`). The reps
 // of the session (`datos.repeticiones`) are named under the strips and what the plan asked goes in dotted boxes.
 
+import { svg as el } from "./comun.js";
 import { coma } from "./formato.js";
 
-const NS = "http://www.w3.org/2000/svg";
 export const IZQ = 56;
 export const DER = 34;
 const ARRIBA = 8;
@@ -27,12 +27,7 @@ const MINIMO_VENTANA_S = 60;
 
 // -- small helpers, exported for the pages to come ---------------------------------------------------------------
 
-export function el(nombre, atributos = {}, padre = null) {
-  const e = document.createElementNS(NS, nombre);
-  for (const [k, v] of Object.entries(atributos)) e.setAttribute(k, v);
-  if (padre) padre.appendChild(e);
-  return e;
-}
+export { el }; // unit 192: the SVG maker is `svg` of comun.js; the desktop pages take it from here as `el`
 
 // A text of a chart at (x, y) in `padre` (unit 190: the desktop pages had a copy each).
 export function texto(padre, x, y, contenido, atributos = {}) {

@@ -219,7 +219,7 @@ def test_el_contexto_lleva_tomas_horas_y_sueno(mundo):  # R6 · R-230, C-287
     assert dia["horas_comidas"] == {"desayuno": "~08:00", "cena": "22:15"}
     assert dia["sueno_h"] == pytest.approx(6.17)
     # the same context the get_contexto tool gives
-    assert mundo.llamar("get_contexto", {}) == "\n\n".join(contexto(mundo.equipo).bloques)
+    assert _todo_por_la_herramienta(mundo.llamar) == "\n\n".join(contexto(mundo.equipo).bloques)
 
 
 def test_un_dia_sin_nada_no_lleva_suplementacion(mundo):  # R6: what is not there is not sent
@@ -262,3 +262,12 @@ def test_las_herramientas_piden_el_si(mundo):  # R1: the same rule of the «sí�
     assert "hora" not in comida.input_schema.get("required", [])
     for forma in ("expreso", "doble", "ingles", "italiana", "soluble"):
         assert forma in tools["apuntar_toma"].description
+
+
+def _todo_por_la_herramienta(llamar) -> str:
+    """Unit 189 (R6): every part with 56 days, without the `partes_disponibles` it adds: the whole context."""
+    partes = sorted(json.loads(llamar("get_contexto", {}).rsplit("\n\n", 1)[-1])["partes_disponibles"])
+    cabeza, datos = llamar("get_contexto", {"partes": partes, "dias": 56}).rsplit("\n\n", 1)
+    datos_json = json.loads(datos)
+    datos_json.pop("partes_disponibles")
+    return cabeza + "\n\n" + json.dumps(datos_json, ensure_ascii=False, sort_keys=True, separators=(",", ":"))

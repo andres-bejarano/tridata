@@ -115,8 +115,11 @@ metrics, sleep, HRV, training load) of one triathlete.
   was finalized; don't treat them as real totals.
 - get_contexto (when present) gives the same context the team of the app
   sees: foods, weight, objective, trainings, sleep, HR, HRV, the plan in
-  course, races and incidents; each food only for the last 14 days
-  (older days: get_comidas, by dates). To change anything: show the athlete what
+  course, races and incidents. Without arguments it is a
+  summary of 7 days (every part but `semanas`) with `partes_disponibles`, each part
+  and its size; ask for more with `partes` (only the parts you need, e.g.
+  plan and incidencias) and `dias` (days back, 1 to 56). Each food only
+  for the last 14 days (older days: get_comidas, by dates). To change anything: show the athlete what
   preparar_cambio returns (or the estimated meal, or the weight) and wait
   for their «sí» before hacer_cambio, apuntar_comida or apuntar_peso; say it
   is done only when the tool says «Hecho».
@@ -444,14 +447,21 @@ def _tools_del_equipo(server: MCPServer, equipo: Equipo) -> None:
     from .conversaciones.desde_pc import (LARGO_NOTA, PAPELES_NOTA, PAPELES_PC, TITULO, apuntar_comida_desde_pc,
                                           apuntar_peso_desde_pc, nota_desde_pc,
                                           apuntar_toma_desde_pc, guardar_producto_desde_pc, hacer_desde_pc,
-                                          leche_cafes_desde_pc, preparar_desde_pc, texto_contexto)
+                                          contexto_por_partes, leche_cafes_desde_pc, preparar_desde_pc)
     from .nutricion.suplementacion import FORMAS, HORAS_TIPICAS
     from .nutricion.asistente import texto_acciones
 
     @server.tool(name="get_contexto", annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
                  structured_output=False)
-    def get_contexto_tool() -> str:
-        """Everything the team of the app sees today, in one text: its instructions and the catalogue of changes,
+    def get_contexto_tool(partes: list[str] | None = None, dias: int | None = None) -> str:
+        """Unit 189: without arguments, a summary of 7 days: the instructions, today's date, every part but `semanas`
+        with `dias` only for the last 7 days, and `partes_disponibles` (each part with its size in characters if asked
+        whole). To ask for more: `partes`, a list of the parts you need (e.g. ["plan", "incidencias"]; the names of
+        `partes_disponibles`: dias, semanas, plan, incidencias, macros, medico…), only those come; `dias`, how many
+        days back, today included, from 1 to 56 (with `partes` that include dias and without `dias`, the 56). The foods
+        of days older than 14: get_comidas by dates. A part that is not there or `dias` out of 1..56 says what to fix
+        and gives no data. Every part with dias 56 is the whole context:
+        everything the team of the app sees today, in one text: its instructions and the catalogue of changes,
         the medical transcriptions already made, and the data in JSON (the last 8 weeks day by day with their kcal,
         weight, steps, resting HR, sleep, HRV and trainings, and each food only for the last 14 days: the foods of
         earlier days are asked with get_comidas by dates; earlier weeks summed up; the settings and
@@ -469,7 +479,7 @@ def _tools_del_equipo(server: MCPServer, equipo: Equipo) -> None:
         plan, with get_plan. Unit 132: `eventos`, the athlete's own events of today to 14 days ahead (the trip to a race),
         with their id, hours, note and race. Unit 179: `notas_del_equipo`, the notes the four of the team left each
         other (last 14 days, newest first: who, when, text). Read-only."""
-        return texto_contexto(equipo)
+        return contexto_por_partes(equipo, partes, dias)
 
     papeles = f"papel: who you are, one of {', '.join(PAPELES_PC)}."
     registro = (f"When it is done, it is written down in «{TITULO}» of the app (what was done, by `papel`, and when). "

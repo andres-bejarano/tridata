@@ -113,8 +113,8 @@ from ..zapatillas import (AQUI, ErrorZapatilla, Zapatillas, pregunta, tope_sembr
                           validar_tope, validar_uso, vista as vista_zapatilla)
 from . import Conversaciones
 from .cambios import CambioInterpretado, cambio_no_entendido
-from .contexto import (NOMBRES_EQUIPO, NOTA, TITULO_PC, Contexto, detalle_dias, incidencias_del_plan, montar,
-                       plan_del_equipo)
+from .contexto import (DIAS_DIA_A_DIA, NOMBRES_EQUIPO, NOTA, TITULO_PC, Contexto, detalle_dias,
+                       incidencias_del_plan, montar, plan_del_equipo)
 from .medicos import FueraDeLaCarpeta, Medicos, TranscripcionMedica
 
 log = logging.getLogger(__name__)
@@ -191,6 +191,58 @@ def contexto(equipo: Equipo) -> Contexto:
 def texto_contexto(equipo: Equipo) -> str:
     """The fixed part the team of the app reads, block after block (R-186)."""
     return "\n\n".join(contexto(equipo).bloques)
+
+
+# -- unit 189 (REC-97, R-585..R-589): the context by parts ---------------------------------------------------------
+DIAS_RESUMEN = 7  # R-587: without asking anything, the last 7 days
+FUERA_DEL_RESUMEN = ("semanas",)  # R-587: the old weeks only when asked
+SIEMPRE = ("hoy", "dia_semana", "calendario")  # not parts: they always go
+MEDICO = "medico"  # the medical block (the transcriptions already made) as a part
+PARTES_DISPONIBLES = "partes_disponibles"
+
+
+def _tamano(valor: Any) -> int:
+    return len(json.dumps(valor, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
+
+
+def _lista(nombres: list[str]) -> str:
+    return ", ".join(nombres[:-1]) + f" y {nombres[-1]}" if len(nombres) > 1 else "".join(nombres)
+
+
+def contexto_por_partes(equipo: Equipo, partes: Any = None, dias: Any = None) -> str:
+    """R-585..R-588 (`get_contexto`): the context of today (`contexto`, built whole as always) with only what is asked.
+    Always the instructions, `hoy`, `dia_semana`, `calendario` and `partes_disponibles` (each part with its size in
+    characters if asked whole, `dias` with its 56 days). Without `partes` (None or empty) a summary: every part but
+    `FUERA_DEL_RESUMEN`, `dias` with the last `DIAS_RESUMEN` (or `dias`) days. With `partes`, only those; `dias` with
+    `dias` days (56 if not given). A part that is not there or days out of 1..56 say what to fix and give no data."""
+    instrucciones, medico, bloque = contexto(equipo).bloques
+    datos = json.loads(bloque)
+    tamanos = {clave: _tamano(valor) for clave, valor in datos.items() if clave not in SIEMPRE}
+    tamanos[MEDICO] = len(medico)
+    hay = sorted(tamanos)
+    rango = f"Los días van de 1 a {DIAS_DIA_A_DIA} (dias, de hoy hacia atrás)."
+    pedidas = list(partes) if partes else []
+    malas = [p for p in pedidas if not isinstance(p, str) or p not in tamanos]
+    dias_malos = dias is not None and (isinstance(dias, bool) or not isinstance(dias, int)
+                                       or not 1 <= dias <= DIAS_DIA_A_DIA)
+    if malas or dias_malos:
+        motivo = (f"No hay ninguna parte {_lista([f'«{p}»' for p in malas])} (o no existe o hoy no tiene nada)."
+                  if malas else f"dias tiene que ir de 1 a {DIAS_DIA_A_DIA} (has pedido {dias}).")
+        return (f"{motivo} Las partes que hay ahora: {_lista(hay)}. {rango} No se ha dado ningún dato: vuelve a "
+                f"pedirlo con partes de esa lista y dias de 1 a {DIAS_DIA_A_DIA}.")
+    if pedidas:
+        quedan = set(pedidas)
+        n = dias if dias is not None else DIAS_DIA_A_DIA
+    else:
+        quedan = set(hay) - set(FUERA_DEL_RESUMEN)
+        n = dias if dias is not None else DIAS_RESUMEN
+    respuesta = {clave: valor for clave, valor in datos.items() if clave in SIEMPRE or clave in quedan}
+    if "dias" in respuesta:
+        respuesta["dias"] = respuesta["dias"][-n:]  # from old to new: the last n, today included
+    respuesta[PARTES_DISPONIBLES] = tamanos
+    bloques = [instrucciones, *([medico] if MEDICO in quedan else []),
+               json.dumps(respuesta, ensure_ascii=False, sort_keys=True, separators=(",", ":"))]
+    return "\n\n".join(bloques)
 
 
 def conversacion_pc(conversaciones: Conversaciones, ahora: datetime) -> dict[str, Any]:

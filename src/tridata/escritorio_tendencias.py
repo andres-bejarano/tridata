@@ -331,7 +331,7 @@ def tendencias(store: DataStore | None, historial: HistorialFC | None, hoy: date
         fijo: dict[str, Any] = {"semanas": [], "primero": None, "ultimo": None, "texto": None,
                                 "aviso": SIN_ZONAS_FIJO}
     else:
-        filas_fijo = [(date.fromisoformat(a["activity_date"]), *f["fijo"])
+        filas_fijo = [(date.fromisoformat(a["activity_date"]), f["fijo"][0], f["fijo"][1])
                       for a in ahora if (f := figuras.get(a["activity_id"]))]
         fijo = ritmo_pulso_fijo(filas_fijo, desde, hasta, deporte)
         fijo["aviso"] = None if fijo["primero"] is not None else SIN_SESIONES

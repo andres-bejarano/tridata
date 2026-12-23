@@ -167,7 +167,7 @@ def google(mundo):
 # -- 065 · R-186, C-230 ----------------------------------------------------------------------------------------------
 
 def test_get_contexto_es_el_que_monta_la_app(mundo):
-    texto = mundo.llamar("get_contexto")
+    texto = _todo_por_la_herramienta(mundo.llamar)
     medicos = mundo.equipo.medicos
     esperado = montar(registro=RegistroComidas(mundo.db), pesos=RegistroPeso(mundo.db), ajustes=mundo.ajustes,
                       store=mundo.store, transcripciones=medicos.transcripciones(),
@@ -450,3 +450,12 @@ def test_get_plan_dice_que_las_sesiones_pueden_traer_descripcion_y_lugar(mundo):
     herramientas = {t.name: t for t in asyncio.run(mundo.server.list_tools())}
     assert "descripcion" in herramientas["get_plan"].description
     assert "lugar" in herramientas["get_plan"].description
+
+
+def _todo_por_la_herramienta(llamar) -> str:
+    """Unit 189 (R6): every part with 56 days, without the `partes_disponibles` it adds: the whole context."""
+    partes = sorted(json.loads(llamar("get_contexto", {}).rsplit("\n\n", 1)[-1])["partes_disponibles"])
+    cabeza, datos = llamar("get_contexto", {"partes": partes, "dias": 56}).rsplit("\n\n", 1)
+    datos_json = json.loads(datos)
+    datos_json.pop("partes_disponibles")
+    return cabeza + "\n\n" + json.dumps(datos_json, ensure_ascii=False, sort_keys=True, separators=(",", ":"))

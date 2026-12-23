@@ -407,188 +407,231 @@ function fichaOlla(o) {
 
 const MARCAS = { guardado: "ingrediente", estimado: "estimado", dudoso: "dudoso: corrígelo o quítalo" };
 
+// Unit 192: `f` is the open card — the recipe `r` (null: a new one), its batch in use `v`, its lines (`ingredientes`)
+// and the nodes that are read or painted again — and each function below takes it. The order in which the fields are
+// made is kept: the ids of the drop-downs and of the search boxes count up.
 function fichaReceta(r) {
+  const f = camposReceta(r);
+  f.anadirLinea.addEventListener("click", () => anadirIngrediente(f));
+  f.olla.entrada.addEventListener("change", () => pintarCalculo(f));
+  f.peso.entrada.addEventListener("input", () => pintarCalculo(f));
+  const nodos = [f.nombre, el("p", { className: "titulo-ingredientes", textContent: "Ingredientes" }), f.lista, f.anadirLinea, f.total,
+    f.macrosReceta, el("div", { className: "fila dos" }, f.olla, f.peso), f.aprox, f.calculo, f.alias, f.nota].filter(Boolean);
+  const { tarjeta, acciones } = armazon({
+    clase: "ficha-receta", aviso: f.aviso, textoGuardar: r ? "Guardar cambios" : "Guardar receta", nodos,
+    guardar: () => (r ? guardarReceta(f, `/api/recetas/${r.id}`, {}, `Guardada: ${r.nombre}.`, true)
+      : guardarReceta(f, "/api/recetas", {}, `Guardada: ${f.nombre.entrada.value.trim()}.`)),
+  });
+  if (r) completarGuardada(f, tarjeta, acciones);
+  pintarIngredientes(f);
+  return tarjeta;
+}
+
+function camposReceta(r) {
   const v = r ? r.en_uso : null;
-  const modelo = { ingredientes: v ? v.ingredientes.map((i) => ({ ...i })) : [], teniaIngredientes: Boolean(v && v.ingredientes.length) };
   const nombre = campo("Nombre", r ? r.nombre : "", "text", { placeholder: "p. ej. «garbanzos de la abuela»" });
   const alias_ = campo("Alias (separa con comas)", r ? r.alias.join(", ") : "");
   const nota = campo("Nota", r ? r.nota : "");
-  const lista = el("div", { className: "ingredientes" });
-  const anadirLinea = el("button", { type: "button", className: "anadir anadir-linea", textContent: "Añadir ingrediente" });
-  anadirLinea.addEventListener("click", () => {
-    modelo.ingredientes.push({ nombre: "", cantidad: null, unidad: null, kcal: null, estado: "dudoso", aMano: true });
-    pintarIngredientes();
-    lista.lastElementChild.querySelector("input").focus();
-  });
-  const total = el("p", { className: "total-receta" });
-  const macrosReceta = v ? el("p", { className: "suave macros-receta num", textContent: textoMacros(v) }) : null;
+  const { olla, peso } = camposPeso(v);
+  const aviso = el("p", { className: "aviso", hidden: true });
+  return {
+    r, v, nombre, alias: alias_, nota, olla, peso, aviso,
+    ingredientes: v ? v.ingredientes.map((i) => ({ ...i })) : [],
+    teniaIngredientes: Boolean(v && v.ingredientes.length),
+    pesoAlAbrir: [olla.entrada.value, peso.entrada.value], // unit 028 (R5): to know whether they were touched
+    aprox: campo("kcal/100 g aproximadas (si no la pesas)", v && v.kcal_100g_aprox !== null ? String(v.kcal_100g_aprox) : "", "text", numerico),
+    lista: el("div", { className: "ingredientes" }),
+    anadirLinea: el("button", { type: "button", className: "anadir anadir-linea", textContent: "Añadir ingrediente" }),
+    total: el("p", { className: "total-receta" }),
+    macrosReceta: v ? el("p", { className: "suave macros-receta num", textContent: textoMacros(v) }) : null,
+    calculo: el("p", { className: "suave calculo" }),
+    avisar: (texto) => { aviso.textContent = texto; aviso.hidden = !texto; },
+  };
+}
+
+// The pot and the weight as the batch has them: the full pot when its pot is still there, else the net weight.
+function camposPeso(v) {
   const ollas = [["", "Sin olla: escribo el peso neto"], ...datos.ollas.map((o) => [String(o.id), `${o.nombre} (${numero.format(o.tara_g)} g)`])];
   const olla = seleccion("Olla", ollas, v && v.olla_id && datos.ollas.some((o) => o.id === v.olla_id) ? String(v.olla_id) : "");
   const peso = campo("Olla llena (g)", "", "text", numerico);
   if (v) peso.entrada.value = v.peso_lleno_g !== null && olla.entrada.value ? String(v.peso_lleno_g) : (v.peso_neto_g !== null ? String(v.peso_neto_g) : "");
   if (v && v.peso_lleno_g === null && v.peso_neto_g !== null) olla.entrada.value = "";
-  const pesoAlAbrir = [olla.entrada.value, peso.entrada.value]; // unit 028 (R5): to know whether they were touched
-  const aprox = campo("kcal/100 g aproximadas (si no la pesas)", v && v.kcal_100g_aprox !== null ? String(v.kcal_100g_aprox) : "", "text", numerico);
-  const calculo = el("p", { className: "suave calculo" });
-  const aviso = el("p", { className: "aviso", hidden: true });
+  return { olla, peso };
+}
 
-  const sumar = () => modelo.ingredientes.reduce((s, i) => s + (i.estado !== "dudoso" && i.kcal !== null && !Number.isNaN(i.kcal) ? i.kcal : 0), 0);
-  function pintarTotal() {
-    const estimados = modelo.ingredientes.filter((i) => i.estado === "estimado").length;
-    const dudosos = modelo.ingredientes.filter((i) => i.estado === "dudoso").length;
-    const partes = [`Total: ${kcalEnteras(sumar())} kcal la receta entera`];
-    if (estimados) partes.push(plural(estimados, "ingrediente estimado", "ingredientes estimados"));
-    if (dudosos) partes.push(`${plural(dudosos, "dudoso", "dudosos")}: sin kcal/100 g hasta corregirlo`);
-    total.textContent = modelo.ingredientes.length || !v ? partes.join(" · ") : `Total: ${kcalEnteras(v.kcal_total ?? 0)} kcal la receta entera (de deficit.md)`;
-    total.hidden = !modelo.ingredientes.length && !v;
-    pintarCalculo();
-  }
-  function pintarCalculo() {
-    const conOlla = Boolean(olla.entrada.value);
-    peso.texto.textContent = conOlla ? "Olla llena (g)" : "Peso neto (g)";
-    const g = comoNumero(peso.entrada.value);
-    const tara = conOlla ? datos.ollas.find((o) => String(o.id) === olla.entrada.value).tara_g : 0;
-    const neto = g === null || Number.isNaN(g) ? null : g - tara;
-    const kcal = modelo.ingredientes.length ? sumar() : (v ? v.kcal_total : null);
-    if (neto === null || !kcal) calculo.textContent = "Sin pesar queda provisional: se apunta por fracciones («un cuarto de …») o con las kcal/100 g aproximadas.";
-    else if (neto <= 0) calculo.textContent = "La olla llena no puede pesar menos que su tara.";
-    else calculo.textContent = `Saldrá a unas ${numero.format(Math.round(kcal / neto * 1000) / 10)} kcal/100 g (peso neto ${numero.format(neto)} g).`;
-  }
-  function pintarIngredientes() {
-    lista.replaceChildren(...modelo.ingredientes.map((i, n) => {
-      const nombreI = campo("Ingrediente", i.nombre);
-      // unit 019: the name is the search box, only ingredients; choosing one leaves its grams or units
-      const desplegable = buscador({ entrada: nombreI.entrada, solo: "fijo", alElegir: ({ cosa }) => {
-        const propia = unidadPropia(cosa);
-        const sirve = i.cantidad > 0 && i.unidad === propia;
-        Object.assign(i, { nombre: cosa.nombre, elegido: cosa, estado: "guardado", aMano: false, unidad: propia,
-          cantidad: sirve ? i.cantidad : null, kcal: sirve ? cuenta("fijo", cosa, i.cantidad).kcal : null });
-        pintarIngredientes();
-        const linea = lista.children[n];
-        if (linea) linea.querySelector(".cuanto-linea input").focus();
-      } });
-      const quitar = el("button", { type: "button", className: "quitar", textContent: "Quitar" });
-      quitar.addEventListener("click", () => { modelo.ingredientes.splice(n, 1); pintarIngredientes(); });
-      if (i.elegido) return lineaElegida(i, nombreI, desplegable, quitar);
-      const cant = campo("Cantidad", i.cantidad, "text", numerico);
-      const unidad = campo("Unidad", i.unidad);
-      const kcal = campo("kcal", i.kcal, "text", numerico);
-      const leer = () => {
-        const nuevo = comoNumero(kcal.entrada.value);
-        if (i.aMano) i.estado = nuevo !== null && !Number.isNaN(nuevo) ? "estimado" : "dudoso";
-        if (nuevo !== i.kcal && nuevo !== null && !Number.isNaN(nuevo) && i.estado === "dudoso") i.estado = "estimado";
-        if (nombreI.entrada.value.trim() !== i.nombre && i.estado === "dudoso" && nuevo !== null) i.estado = "estimado";
-        Object.assign(i, { nombre: nombreI.entrada.value.trim(), cantidad: comoNumero(cant.entrada.value), unidad: unidad.entrada.value.trim() || null, kcal: nuevo,
-          proteina_g: null, hidratos_g: null, grasa_g: null }); // unit 098: touched by hand, its macros no longer hold
-        pintarTotal();
-      };
-      for (const c of [nombreI, cant, unidad, kcal]) c.entrada.addEventListener("input", leer);
-      kcal.entrada.addEventListener("change", pintarIngredientes);
-      // a line written by hand without kcal yet is not «doubtful»: it says what it needs
-      const sinKcal = i.aMano && i.estado === "dudoso";
-      const marca = el("span", { className: `marca${i.estado === "dudoso" && !sinKcal ? " alerta" : ""}`,
-        textContent: sinKcal ? "escribe sus kcal o elige uno guardado" : MARCAS[i.estado] });
-      return el("div", { className: `ingrediente${i.estado === "dudoso" && !sinKcal ? " dudosa" : ""}` },
-        el("div", { className: "marcas" }, marca), nombreI, desplegable, el("div", { className: "fila" }, cant, unidad, kcal), quitar);
-    }));
-    pintarTotal();
-  }
-  // Unit 019 (R6): an ingredient chosen from the saved ones: its grams or units and its kcal, shown at once.
-  function lineaElegida(i, nombreI, desplegable, quitar) {
-    nombreI.entrada.readOnly = true;
-    const cant = campo(i.unidad === "unidad" ? "Unidades" : "Gramos", i.cantidad === null ? "" : String(i.cantidad), "text", numerico);
-    const kcalLinea = el("p", { className: "kcal-linea num" });
-    const pintarKcal = () => { kcalLinea.textContent = `${i.kcal === null ? "—" : kcalEnteras(i.kcal)} kcal · ingrediente`; };
-    cant.entrada.addEventListener("input", () => {
-      const n = comoNumero(cant.entrada.value);
-      i.cantidad = n;
-      i.kcal = n !== null && !Number.isNaN(n) && n > 0 ? cuenta("fijo", i.elegido, n).kcal : null;
-      pintarKcal();
-      pintarTotal();
-    });
+// What only a saved recipe has: another batch, its batches and «Borrar receta» below; on top, its head (unit 131),
+// «Pesar ahora» if it is not weighed and the calculator.
+function completarGuardada(f, tarjeta, acciones) {
+  const { r, avisar } = f;
+  const tanda = el("button", { type: "button", className: "ancho", textContent: "Guardar como otra tanda" });
+  tanda.addEventListener("click", async () => {
+    tanda.disabled = true;
+    avisar(await guardarReceta(f, "/api/recetas", { nombre: r.nombre, otra_tanda: true }, `Guardada otra tanda de ${r.nombre}.`));
+    tanda.disabled = false;
+  });
+  acciones.after(tanda);
+  tarjeta.append(versiones(r, avisar));
+  const detalle = r.versiones.length > 1 ? ` Se borran sus ${r.versiones.length} tandas; lo ya apuntado no cambia.` : " Lo ya apuntado no cambia.";
+  tarjeta.append(...preguntaBorrar(r.nombre, () => enviar(`/api/recetas/${r.id}/borrar`, { confirmado: true }, `Borrada: ${r.nombre}.`),
+    acciones, avisar, "Borrar receta", detalle));
+  tarjeta.prepend(calculadora("receta", r));
+  if (sinPesar(r)) tarjeta.prepend(pesarAhora(r));
+  tarjeta.prepend(cabezaReceta(r)); // unit 131
+}
+
+// -- the recipe card: its sums --
+
+const sumarKcal = (f) => f.ingredientes.reduce((s, i) => s + (i.estado !== "dudoso" && i.kcal !== null && !Number.isNaN(i.kcal) ? i.kcal : 0), 0);
+
+function pintarTotal(f) {
+  const { ingredientes, v, total } = f;
+  const estimados = ingredientes.filter((i) => i.estado === "estimado").length;
+  const dudosos = ingredientes.filter((i) => i.estado === "dudoso").length;
+  const partes = [`Total: ${kcalEnteras(sumarKcal(f))} kcal la receta entera`];
+  if (estimados) partes.push(plural(estimados, "ingrediente estimado", "ingredientes estimados"));
+  if (dudosos) partes.push(`${plural(dudosos, "dudoso", "dudosos")}: sin kcal/100 g hasta corregirlo`);
+  total.textContent = ingredientes.length || !v ? partes.join(" · ") : `Total: ${kcalEnteras(v.kcal_total ?? 0)} kcal la receta entera (de deficit.md)`;
+  total.hidden = !ingredientes.length && !v;
+  pintarCalculo(f);
+}
+
+function pintarCalculo(f) {
+  const { olla, peso, calculo, v } = f;
+  const conOlla = Boolean(olla.entrada.value);
+  peso.texto.textContent = conOlla ? "Olla llena (g)" : "Peso neto (g)";
+  const g = comoNumero(peso.entrada.value);
+  const tara = conOlla ? datos.ollas.find((o) => String(o.id) === olla.entrada.value).tara_g : 0;
+  const neto = g === null || Number.isNaN(g) ? null : g - tara;
+  const kcal = f.ingredientes.length ? sumarKcal(f) : (v ? v.kcal_total : null);
+  if (neto === null || !kcal) calculo.textContent = "Sin pesar queda provisional: se apunta por fracciones («un cuarto de …») o con las kcal/100 g aproximadas.";
+  else if (neto <= 0) calculo.textContent = "La olla llena no puede pesar menos que su tara.";
+  else calculo.textContent = `Saldrá a unas ${numero.format(Math.round(kcal / neto * 1000) / 10)} kcal/100 g (peso neto ${numero.format(neto)} g).`;
+}
+
+// -- the recipe card: its lines --
+
+function anadirIngrediente(f) {
+  f.ingredientes.push({ nombre: "", cantidad: null, unidad: null, kcal: null, estado: "dudoso", aMano: true });
+  pintarIngredientes(f);
+  f.lista.lastElementChild.querySelector("input").focus();
+}
+
+function pintarIngredientes(f) {
+  f.lista.replaceChildren(...f.ingredientes.map((i, n) => lineaIngrediente(f, i, n)));
+  pintarTotal(f);
+}
+
+function lineaIngrediente(f, i, n) {
+  const nombreI = campo("Ingrediente", i.nombre);
+  // unit 019: the name is the search box, only ingredients; choosing one leaves its grams or units
+  const desplegable = buscador({ entrada: nombreI.entrada, solo: "fijo", alElegir: ({ cosa }) => elegirIngrediente(f, i, n, cosa) });
+  const quitar = el("button", { type: "button", className: "quitar", textContent: "Quitar" });
+  quitar.addEventListener("click", () => { f.ingredientes.splice(n, 1); pintarIngredientes(f); });
+  return i.elegido ? lineaElegida(f, i, nombreI, desplegable, quitar) : lineaAMano(f, i, nombreI, desplegable, quitar);
+}
+
+function elegirIngrediente(f, i, n, cosa) {
+  const propia = unidadPropia(cosa);
+  const sirve = i.cantidad > 0 && i.unidad === propia;
+  Object.assign(i, { nombre: cosa.nombre, elegido: cosa, estado: "guardado", aMano: false, unidad: propia,
+    cantidad: sirve ? i.cantidad : null, kcal: sirve ? cuenta("fijo", cosa, i.cantidad).kcal : null });
+  pintarIngredientes(f);
+  const linea = f.lista.children[n]; // the new one: the list has just been made again
+  if (linea) linea.querySelector(".cuanto-linea input").focus();
+}
+
+function lineaAMano(f, i, nombreI, desplegable, quitar) {
+  const cant = campo("Cantidad", i.cantidad, "text", numerico);
+  const unidad = campo("Unidad", i.unidad);
+  const kcal = campo("kcal", i.kcal, "text", numerico);
+  const leer = () => {
+    const nuevo = comoNumero(kcal.entrada.value);
+    if (i.aMano) i.estado = nuevo !== null && !Number.isNaN(nuevo) ? "estimado" : "dudoso";
+    if (nuevo !== i.kcal && nuevo !== null && !Number.isNaN(nuevo) && i.estado === "dudoso") i.estado = "estimado";
+    if (nombreI.entrada.value.trim() !== i.nombre && i.estado === "dudoso" && nuevo !== null) i.estado = "estimado";
+    Object.assign(i, { nombre: nombreI.entrada.value.trim(), cantidad: comoNumero(cant.entrada.value), unidad: unidad.entrada.value.trim() || null, kcal: nuevo,
+      proteina_g: null, hidratos_g: null, grasa_g: null }); // unit 098: touched by hand, its macros no longer hold
+    pintarTotal(f);
+  };
+  for (const c of [nombreI, cant, unidad, kcal]) c.entrada.addEventListener("input", leer);
+  kcal.entrada.addEventListener("change", () => pintarIngredientes(f));
+  // a line written by hand without kcal yet is not «doubtful»: it says what it needs
+  const sinKcal = i.aMano && i.estado === "dudoso";
+  const marca = el("span", { className: `marca${i.estado === "dudoso" && !sinKcal ? " alerta" : ""}`,
+    textContent: sinKcal ? "escribe sus kcal o elige uno guardado" : MARCAS[i.estado] });
+  return el("div", { className: `ingrediente${i.estado === "dudoso" && !sinKcal ? " dudosa" : ""}` },
+    el("div", { className: "marcas" }, marca), nombreI, desplegable, el("div", { className: "fila" }, cant, unidad, kcal), quitar);
+}
+
+// Unit 019 (R6): an ingredient chosen from the saved ones: its grams or units and its kcal, shown at once.
+function lineaElegida(f, i, nombreI, desplegable, quitar) {
+  nombreI.entrada.readOnly = true;
+  const cant = campo(i.unidad === "unidad" ? "Unidades" : "Gramos", i.cantidad === null ? "" : String(i.cantidad), "text", numerico);
+  const kcalLinea = el("p", { className: "kcal-linea num" });
+  const pintarKcal = () => { kcalLinea.textContent = `${i.kcal === null ? "—" : kcalEnteras(i.kcal)} kcal · ingrediente`; };
+  cant.entrada.addEventListener("input", () => {
+    const n = comoNumero(cant.entrada.value);
+    i.cantidad = n;
+    i.kcal = n !== null && !Number.isNaN(n) && n > 0 ? cuenta("fijo", i.elegido, n).kcal : null;
     pintarKcal();
-    const cambiar = el("button", { type: "button", className: "cambiar", textContent: "Cambiar" });
-    cambiar.addEventListener("click", () => {
-      Object.assign(i, { elegido: null, aMano: true, estado: i.kcal === null ? "dudoso" : "estimado" });
-      pintarIngredientes();
-    });
-    return el("div", { className: "ingrediente elegido" },
-      el("div", { className: "marcas" }, el("span", { className: "marca", textContent: MARCAS.guardado })), nombreI, desplegable,
-      el("div", { className: "fila dos cuanto-linea" }, cant, kcalLinea), el("div", { className: "acciones" }, cambiar, quitar));
-  }
-  const avisar = (texto) => { aviso.textContent = texto; aviso.hidden = !texto; };
+    pintarTotal(f);
+  });
+  pintarKcal();
+  const cambiar = el("button", { type: "button", className: "cambiar", textContent: "Cambiar" });
+  cambiar.addEventListener("click", () => {
+    Object.assign(i, { elegido: null, aMano: true, estado: i.kcal === null ? "dudoso" : "estimado" });
+    pintarIngredientes(f);
+  });
+  return el("div", { className: "ingrediente elegido" },
+    el("div", { className: "marcas" }, el("span", { className: "marca", textContent: MARCAS.guardado })), nombreI, desplegable,
+    el("div", { className: "fila dos cuanto-linea" }, cant, kcalLinea), el("div", { className: "acciones" }, cambiar, quitar));
+}
 
-  olla.entrada.addEventListener("change", pintarCalculo);
-  peso.entrada.addEventListener("input", pintarCalculo);
+// -- the recipe card: saving --
 
-  // What is sent: the server recomputes the fixed foods and the kcal/100 g. Correcting a recipe (`corregir`)
-  // without touching the pot or the weight sends neither, so the net weight it had stays even if the pot's tare
-  // changed since (unit 028, R5); another batch always sends them.
-  function cuerpo(corregir = false) {
-    const c = { nombre: nombre.entrada.value, alias: alias(alias_.entrada.value), nota: nota.entrada.value,
-      kcal_100g_aprox: comoNumero(aprox.entrada.value) };
-    if (!corregir || olla.entrada.value !== pesoAlAbrir[0] || peso.entrada.value !== pesoAlAbrir[1]) {
-      c.olla_id = olla.entrada.value ? Number(olla.entrada.value) : null;
-      const g = comoNumero(peso.entrada.value);
-      if (olla.entrada.value) c.peso_lleno_g = g; else c.peso_neto_g = g;
-    }
-    if (modelo.ingredientes.length || modelo.teniaIngredientes || !r) {
-      // unit 098: an estimated line keeps its macros (the server takes a saved one's from what is saved)
-      c.ingredientes = modelo.ingredientes.map((i) => ({ nombre: i.nombre, cantidad: i.cantidad, unidad: i.unidad,
-        kcal: i.kcal, dudoso: i.estado === "dudoso", guardado: i.estado === "guardado" ? i.nombre : null,
-        ...(i.estado === "estimado" ? { proteina_g: i.proteina_g ?? null, hidratos_g: i.hidratos_g ?? null, grasa_g: i.grasa_g ?? null } : {}) }));
-    }
-    return c;
+// What is sent: the server recomputes the fixed foods and the kcal/100 g. Correcting a recipe (`corregir`)
+// without touching the pot or the weight sends neither, so the net weight it had stays even if the pot's tare
+// changed since (unit 028, R5); another batch always sends them.
+function cuerpoReceta(f, corregir) {
+  const { olla, peso, ingredientes } = f;
+  const c = { nombre: f.nombre.entrada.value, alias: alias(f.alias.entrada.value), nota: f.nota.entrada.value,
+    kcal_100g_aprox: comoNumero(f.aprox.entrada.value) };
+  if (!corregir || olla.entrada.value !== f.pesoAlAbrir[0] || peso.entrada.value !== f.pesoAlAbrir[1]) {
+    c.olla_id = olla.entrada.value ? Number(olla.entrada.value) : null;
+    const g = comoNumero(peso.entrada.value);
+    if (olla.entrada.value) c.peso_lleno_g = g; else c.peso_neto_g = g;
   }
-  function falta(c) {
-    if (!c.nombre.trim()) return "Ponle nombre a la receta.";
-    if ([c.peso_lleno_g, c.peso_neto_g, c.kcal_100g_aprox].some((n) => Number.isNaN(n))) return "Revisa los números del peso o de las kcal/100 g.";
-    if (c.ingredientes && c.ingredientes.some((i) => !i.nombre || Number.isNaN(i.cantidad) || Number.isNaN(i.kcal))) return "Revisa los ingredientes: hay uno sin nombre o con un número que no vale.";
+  if (ingredientes.length || f.teniaIngredientes || !f.r) {
+    // unit 098: an estimated line keeps its macros (the server takes a saved one's from what is saved)
+    c.ingredientes = ingredientes.map((i) => ({ nombre: i.nombre, cantidad: i.cantidad, unidad: i.unidad,
+      kcal: i.kcal, dudoso: i.estado === "dudoso", guardado: i.estado === "guardado" ? i.nombre : null,
+      ...(i.estado === "estimado" ? { proteina_g: i.proteina_g ?? null, hidratos_g: i.hidratos_g ?? null, grasa_g: i.grasa_g ?? null } : {}) }));
+  }
+  return c;
+}
+
+// Why it cannot be sent yet («»: it can).
+function faltaReceta(c) {
+  if (!c.nombre.trim()) return "Ponle nombre a la receta.";
+  if ([c.peso_lleno_g, c.peso_neto_g, c.kcal_100g_aprox].some((n) => Number.isNaN(n))) return "Revisa los números del peso o de las kcal/100 g.";
+  if (c.ingredientes && c.ingredientes.some((i) => !i.nombre || Number.isNaN(i.cantidad) || Number.isNaN(i.kcal))) return "Revisa los ingredientes: hay uno sin nombre o con un número que no vale.";
+  return "";
+}
+
+async function guardarReceta(f, ruta, extra, texto, corregir = false) {
+  const c = { ...cuerpoReceta(f, corregir), ...extra };
+  const motivo = faltaReceta(c);
+  if (motivo) return motivo;
+  const { ok, estado, datos: respuesta } = await api(ruta, c);
+  if (ok) { poner(respuesta); cerrar(texto); return ""; }
+  if (estado === 409 && respuesta.otra_tanda) { // the name is a recipe already: offer another batch (R12)
+    const tanda = el("button", { type: "button", textContent: "Guardar como otra tanda" });
+    tanda.addEventListener("click", async () => { f.avisar(await guardarReceta(f, "/api/recetas", { otra_tanda: true }, `Guardada otra tanda de ${c.nombre.trim()}.`)); });
+    f.avisar(respuesta.error);
+    f.aviso.append(" ", tanda); // after `avisar`, which empties the notice
     return "";
   }
-  async function guardarComo(ruta, extra, texto, corregir = false) {
-    const c = { ...cuerpo(corregir), ...extra };
-    const motivo = falta(c);
-    if (motivo) return motivo;
-    const { ok, estado, datos: respuesta } = await api(ruta, c);
-    if (ok) { poner(respuesta); cerrar(texto); return ""; }
-    if (estado === 409 && respuesta.otra_tanda) { // the name is a recipe already: offer another batch (R12)
-      const tanda = el("button", { type: "button", textContent: "Guardar como otra tanda" });
-      tanda.addEventListener("click", async () => { avisar(await guardarComo("/api/recetas", { otra_tanda: true }, `Guardada otra tanda de ${c.nombre.trim()}.`)); });
-      avisar(respuesta.error);
-      aviso.append(" ", tanda);
-      return "";
-    }
-    return respuesta.error ?? "No se ha podido guardar.";
-  }
-
-  const nodos = [nombre, el("p", { className: "titulo-ingredientes", textContent: "Ingredientes" }), lista, anadirLinea, total,
-    macrosReceta, el("div", { className: "fila dos" }, olla, peso), aprox, calculo, alias_, nota].filter(Boolean);
-  const { tarjeta, acciones } = armazon({
-    clase: "ficha-receta", aviso, textoGuardar: r ? "Guardar cambios" : "Guardar receta", nodos,
-    guardar: () => (r ? guardarComo(`/api/recetas/${r.id}`, {}, `Guardada: ${r.nombre}.`, true)
-      : guardarComo("/api/recetas", {}, `Guardada: ${nombre.entrada.value.trim()}.`)),
-  });
-  if (r) {
-    const tanda = el("button", { type: "button", className: "ancho", textContent: "Guardar como otra tanda" });
-    tanda.addEventListener("click", async () => {
-      tanda.disabled = true;
-      avisar(await guardarComo("/api/recetas", { nombre: r.nombre, otra_tanda: true }, `Guardada otra tanda de ${r.nombre}.`));
-      tanda.disabled = false;
-    });
-    acciones.after(tanda);
-    tarjeta.append(versiones(r, avisar));
-    const detalle = r.versiones.length > 1 ? ` Se borran sus ${r.versiones.length} tandas; lo ya apuntado no cambia.` : " Lo ya apuntado no cambia.";
-    tarjeta.append(...preguntaBorrar(r.nombre, () => enviar(`/api/recetas/${r.id}/borrar`, { confirmado: true }, `Borrada: ${r.nombre}.`),
-      acciones, avisar, "Borrar receta", detalle));
-  }
-  if (r) {
-    tarjeta.prepend(calculadora("receta", r));
-    if (sinPesar(r)) tarjeta.prepend(pesarAhora(r));
-    tarjeta.prepend(cabezaReceta(r)); // unit 131
-  }
-  pintarIngredientes();
-  return tarjeta;
+  return respuesta.error ?? "No se ha podido guardar.";
 }
 
 // Unit 098 (R-273): what the recipe in use carries, from its ingredients.

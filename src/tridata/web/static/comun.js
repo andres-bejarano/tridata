@@ -1,7 +1,8 @@
 // Unit 190: the ONE place of the small pieces every screen used to copy — making an element, calling the PC, showing a
 // message and the ± of a signed field. Every screen imports them from here; no other file of static/ declares
-// `el` (HTML), `nuevo`, `api`, `ponerMensaje` or `conSigno` (tests/test_js_comun_190.py guards it; the SVG `el` and
-// `texto` live in escritorio-grafica.js). Pure ES module: no state and no node of its own — each screen says which
+// `el` (HTML), `nuevo`, `api`, `ponerMensaje` or `conSigno` (tests/test_js_comun_190.py guards it; `texto` of the SVG
+// lives in escritorio-grafica.js). Unit 192: also `svg` (an SVG element, for the Plan and the desktop charts) and
+// `pedir` (the reads of the desktop pages), guarded by tests/test_js_partido_192.py. Pure ES module: no state and no node of its own — each screen says which
 // node and what to do when it knows whether the PC answered.
 
 // An HTML element with these properties and children; a child null, undefined or false is left out (so
@@ -19,6 +20,22 @@ export function nuevo(etiqueta, clase, texto) {
   if (clase) e.className = clase;
   if (texto != null) e.textContent = texto;
   return e;
+}
+
+// An SVG element with these attributes, put in `padre` if given.
+export function svg(etiqueta, atributos = {}, padre = null) {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", etiqueta);
+  for (const [k, v] of Object.entries(atributos)) e.setAttribute(k, v);
+  if (padre) padre.appendChild(e);
+  return e;
+}
+
+// A read of the desktop pages: the JSON of the answer, or an Error with the text of the server (else «Error 500»).
+export async function pedir(url) {
+  const r = await fetch(url, { headers: { Accept: "application/json" } });
+  const cuerpo = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(cuerpo.error || `Error ${r.status}`);
+  return cuerpo;
 }
 
 // A call to the PC: GET without `cuerpo`, POST of JSON with it. Always answers `{ok, estado, datos}`; without the PC

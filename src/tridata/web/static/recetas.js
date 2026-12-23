@@ -27,6 +27,7 @@
 // provisional) and «definitiva» / «provisional»; an open recipe takes the whole row with a head of its own (initials,
 // name, kcal/100 g and the weight of the batch) and everything it had: portions, grams, «Apuntar en hoy», editing.
 
+import { api as apiComun, el, ponerMensaje } from "./comun.js";
 import { formatoFecha, formatoNumero, sinMiles } from "./formato.js";
 import { buscador, cuenta, fracciones, ponerGuardado, textoReceta, unidadPropia } from "./buscador.js";
 
@@ -44,35 +45,15 @@ let turno = 0;
 let busqueda = ""; // unit 131: what is written in the search box
 let filtro = null; // unit 131: null (everything) · "recetas" · "fijos" · "taras" · "comunes"
 
-function el(etiqueta, props = {}, ...hijos) {
-  const nodo = document.createElement(etiqueta);
-  Object.assign(nodo, props);
-  for (const hijo of hijos) if (hijo !== null && hijo !== undefined && hijo !== false) nodo.append(hijo);
-  return nodo;
-}
-
 const $ = (sel) => seccion.querySelector(sel);
 const plural = (n, uno, varios) => `${numero.format(n)} ${n === 1 ? uno : varios}`;
 const comoNumero = (v) => (String(v ?? "").trim() === "" ? null : Number(String(v).replace(",", ".")));
 const deFecha = (iso) => fechaCorta.format(new Date(`${iso}T12:00:00`));
 
-async function api(ruta, cuerpo) {
-  const opciones = cuerpo === undefined ? {} : {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo),
-  };
-  try {
-    const r = await fetch(ruta, opciones);
-    const respuesta = await r.json().catch(() => ({}));
-    return { ok: r.ok, estado: r.status, datos: respuesta };
-  } catch {
-    return { ok: false, estado: 0, datos: { error: SIN_PC } };
-  }
-}
+const api = (ruta, cuerpo) => apiComun(ruta, cuerpo, { sinConexion: SIN_PC });
 
 function mensaje(texto, tipo = "") {
-  const m = $("#recetas-mensaje");
-  m.textContent = texto;
-  m.className = tipo;
+  ponerMensaje($("#recetas-mensaje"), texto, tipo);
 }
 
 function campo(etiqueta, valor, tipo = "text", extra = {}) {

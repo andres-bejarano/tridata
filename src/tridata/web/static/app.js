@@ -56,6 +56,7 @@
 // right under it, marked «copia» for a few seconds; it adds up and is dragged or moved like any other. Under it only on
 // this screen: after a reload it goes in the order it was logged, as any food.
 
+import { api as apiComun, conSigno, el, ponerMensaje } from "./comun.js";
 import { formatoFecha, formatoNumero } from "./formato.js";
 import { pintarBalance } from "./balance.js";
 import { buscador, cajaElegida, cargarGuardado, leerOrigen, textoReceta } from "./buscador.js";
@@ -114,13 +115,6 @@ const copiaDe = new Map(); // unit 131: id of a copy → id of its original, to 
 const copiasRecientes = new Set(); // unit 131: copies still marked «copia» (a few seconds)
 const SEGUNDOS_COPIA = 8;
 
-function el(etiqueta, props = {}, ...hijos) {
-  const nodo = document.createElement(etiqueta);
-  Object.assign(nodo, props);
-  for (const hijo of hijos) if (hijo !== null && hijo !== undefined) nodo.append(hijo);
-  return nodo;
-}
-
 const kcal = (n) => (n === null || n === undefined ? "—" : `${kcalEnteras(n)} kcal`);
 const cantidad = (a) => {
   if (a.cantidad === null) return "sin cantidad";
@@ -140,20 +134,7 @@ const fechaLocal = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-async function api(ruta, cuerpo) {
-  const opciones = cuerpo === undefined ? {} : {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo),
-  };
-  try {
-    const r = await fetch(ruta, opciones);
-    const datos = await r.json().catch(() => ({}));
-    ponerConexion(r.ok || Boolean(datos.error)); // a proxy page (PC off behind tailscale) is no PC
-    return { ok: r.ok, estado: r.status, datos };
-  } catch {
-    ponerConexion(false);
-    return { ok: false, estado: 0, datos: { error: "No hay conexión con el PC. Inténtalo de nuevo." } };
-  }
-}
+const api = (ruta, cuerpo) => apiComun(ruta, cuerpo, { alConectar: ponerConexion });
 
 function ponerConexion(hay) {
   const volvio = hay && conectado === false;
@@ -163,8 +144,7 @@ function ponerConexion(hay) {
 }
 
 function mensaje(texto, tipo = "") {
-  $("mensaje").textContent = texto;
-  $("mensaje").className = tipo;
+  ponerMensaje($("mensaje"), texto, tipo);
 }
 
 // A day without basal or kcal per step (409): the message of the server and a way to Ajustes.
@@ -1372,21 +1352,6 @@ function campo(etiqueta, valor, tipo, alCambiar = null, extra = {}) {
   const etiquetado = el("label", { className: `campo ${tipo}` }, el("span", { textContent: etiqueta }), entrada);
   etiquetado.entrada = entrada;
   return etiquetado;
-}
-
-// iPhone's decimal keypad has no minus key: a ± button next to every signed % field flips the sign.
-function conSigno(entrada) {
-  const boton = el("button", { type: "button", className: "signo", textContent: "±", title: "Cambiar el signo (déficit / superávit)" });
-  boton.addEventListener("click", () => {
-    const v = entrada.value.trim();
-    entrada.value = /^[-−]/.test(v) ? v.replace(/^[-−]\s*/, "") : `-${v}`;
-    entrada.dispatchEvent(new Event("change"));
-    entrada.focus();
-  });
-  const caja = el("div", { className: "con-signo" });
-  entrada.replaceWith(caja);
-  caja.append(entrada, boton);
-  return entrada;
 }
 
 const comoNumero = (v) => (v.trim() === "" ? null : Number(v.replace(",", ".")));

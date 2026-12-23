@@ -11,6 +11,7 @@
 // (grafica.js), so here only the card of today (with the weight goal) and «Últimos pesos» are left.
 // Unit 129 (REC-66, R-395): that card has the new look (`tarjetaPeso`); «Cambiar» and «Últimos pesos» stay as they were.
 
+import { el } from "./comun.js";
 import { formatoFecha, formatoNumero, sinPunto } from "./formato.js";
 
 const numero = formatoNumero({ maximumFractionDigits: 0, useGrouping: "always" }); // whole kcal (R13)
@@ -21,13 +22,6 @@ const diaMes = formatoFecha({ day: "numeric", month: "long" });
 const semana = formatoFecha({ weekday: "long", day: "numeric" });
 const diaCorto = formatoFecha({ day: "numeric", month: "short" }); // unit 129: «24 jul»
 const DIAS_LINEA = 90; // unit 129: the line of the card «Peso», the last 3 months
-
-function el(etiqueta, props = {}, ...hijos) {
-  const nodo = document.createElement(etiqueta);
-  Object.assign(nodo, props);
-  for (const hijo of hijos) if (hijo !== null && hijo !== undefined) nodo.append(hijo);
-  return nodo;
-}
 
 const comoFecha = (iso) => new Date(`${iso}T12:00:00`);
 const mayuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);

@@ -5,8 +5,9 @@
 // in the recent long sessions, each linked to its session. Drawn in our own SVG with the helpers of
 // `escritorio-grafica.js`; the page (`escritorio.html`) is the 140's. Read only.
 
+import { nuevo } from "./comun.js";
 import { mesesCortos, formatoNumero, valorCampo } from "./formato.js";
-import { el } from "./escritorio-grafica.js";
+import { el, texto } from "./escritorio-grafica.js";
 
 const MESES = mesesCortos(); // «sep»
 const DIAS_SESIONES = [14, 42, 91, 182, 365]; // the periods of Sesiones
@@ -16,19 +17,6 @@ const MARGEN = { izq: 90, der: 90, arriba: 22, abajo: 34 };
 
 const p = { distancia: "maraton", datos: null, peticion: 0, abierto: null };
 const $ = (selector, raiz = document) => raiz.querySelector(selector);
-
-function nuevo(etiqueta, clase, texto) {
-  const e = document.createElement(etiqueta);
-  if (clase) e.className = clase;
-  if (texto != null) e.textContent = texto;
-  return e;
-}
-
-function texto(padre, x, y, contenido, atributos = {}) {
-  const e = el("text", { x, y, ...atributos }, padre);
-  e.textContent = contenido;
-  return e;
-}
 
 /** «3:12» (hours:minutes) from an hour on, «21:30» (minutes:seconds) under it — as `prediccion.texto_tiempo`. */
 function tiempo(segundos) {

@@ -12,6 +12,7 @@
 // «Receta · variante», right after its recipe (never in the lines of a recipe: those are only ingredients); chosen,
 // it goes by grams only and is logged with `guardado: {tipo: "variante", id}`.
 
+import { el } from "./comun.js";
 import { formatoNumero, valorCampo } from "./formato.js";
 
 const numero = formatoNumero({ maximumFractionDigits: 1, useGrouping: "always" });
@@ -21,13 +22,6 @@ const redondear = (n) => Math.round(n * 10) / 10;
 
 // Entera · ½ · ⅓ · ¼ (decided: enough for now; other fractions only dictating)
 export const FRACCIONES = [[1, "Entera"], [0.5, "½"], [1 / 3, "⅓"], [0.25, "¼"]];
-
-function el(etiqueta, props = {}, ...hijos) {
-  const nodo = document.createElement(etiqueta);
-  Object.assign(nodo, props);
-  for (const hijo of hijos) if (hijo !== null && hijo !== undefined && hijo !== false) nodo.append(hijo);
-  return nodo;
-}
 
 // As `normalizar` on the server: lower case, no accents, single spaces.
 export const normalizar = (texto) => String(texto ?? "").normalize("NFKD").replace(/[^\x20-\x7e]/g, "")

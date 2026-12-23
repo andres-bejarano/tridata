@@ -5,8 +5,9 @@
 // and its meals by section) and «Comida y entreno, juntos». Drawn in our own SVG with `el` of
 // `escritorio-grafica.js`; the page (`escritorio.html`) is the 140's. Read only: logging food stays in the app.
 
+import { nuevo } from "./comun.js";
 import { comaConSigno, diasCortos, mesesCortos } from "./formato.js";
-import { el } from "./escritorio-grafica.js";
+import { el, texto } from "./escritorio-grafica.js";
 
 const MESES = mesesCortos(); // «sep»
 const DIAS = diasCortos(); // «dom»…«sáb»
@@ -24,19 +25,6 @@ const DIAS_SESIONES = [14, 42, 91, 182, 365];
 
 const n = { vista: "semana", desde: null, dia: null, datos: null, peticion: 0 };
 const $ = (selector, raiz = document) => raiz.querySelector(selector);
-
-function nuevo(etiqueta, clase, texto) {
-  const e = document.createElement(etiqueta);
-  if (clase) e.className = clase;
-  if (texto != null) e.textContent = texto;
-  return e;
-}
-
-function texto(padre, x, y, contenido, atributos = {}) {
-  const e = el("text", { x, y, ...atributos }, padre);
-  e.textContent = contenido;
-  return e;
-}
 
 // -- words --------------------------------------------------------------------------------------------------------
 

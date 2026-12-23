@@ -8,6 +8,7 @@
 // from the bottom its progression (a <dialog>: the chart of fuerza-grafica.js and its last times). The server
 // writes every text and number; this only paints.
 
+import { el } from "./comun.js";
 import { valorCampo } from "./formato.js"; // unit 153: every number through formato.js
 import { pulsoDeSesion } from "./fitness.js"; // unit 162: the curve of the HR, the one of Tus semanas
 import { graficaProgresion } from "./fuerza-grafica.js";
@@ -21,13 +22,6 @@ let desdeLaApp = false; // the screen was opened from Hoy, Fitness or the plan: 
 let nombres = []; // [{nombre, ultima}] for the suggestions and «‹ última»
 let copiado = null; // «Copiado de la última (lunes 19)…» while the form shows what «Repetir» brought
 let confirmandoQuitar = false;
-
-function el(etiqueta, props = {}, ...hijos) {
-  const nodo = document.createElement(etiqueta);
-  Object.assign(nodo, props);
-  for (const hijo of hijos) if (hijo !== null && hijo !== undefined && hijo !== false) nodo.append(hijo);
-  return nodo;
-}
 
 const boton = (clase, texto, alPulsar, props = {}) => {
   const b = el("button", { type: "button", className: clase, textContent: texto, ...props });

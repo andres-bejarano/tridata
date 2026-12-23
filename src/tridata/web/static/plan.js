@@ -58,6 +58,7 @@
 // marked. Tapping the line unfolds the day: what was planned, the laps, the buttons, events and notes, and «Analizar
 // entreno ›» (`#fitness/semanas/<lunes>/<id>`, the analysis of Fitness › Forma).
 
+import { el } from "./comun.js";
 import { diasCortos, diasLargos, mesesCortos, formatoNumero, valorCampo } from "./formato.js";
 import { filaVuelta } from "./fitness.js"; // unit 107: the laps painted as in Fitness
 import { abrirFuerza } from "./fuerza.js"; // unit 162 (R5): the session of strength of a day
@@ -78,13 +79,6 @@ let ultimo = null; // the last answer of GET /api/plan
 let semanaVista = null; // n of the week on screen (unit 042: repainted after sending a session)
 let todasLasSemanas = false; // unit 130: «Ver las N semanas» pressed
 const diasAbiertos = new Set(); // unit 175: the days unfolded in the week seen (a repaint after a change keeps them)
-
-function el(etiqueta, props = {}, ...hijos) {
-  const nodo = document.createElement(etiqueta);
-  Object.assign(nodo, props);
-  for (const hijo of hijos) if (hijo !== null && hijo !== undefined && hijo !== false) nodo.append(hijo);
-  return nodo;
-}
 
 function svg(etiqueta, atributos = {}, ...hijos) {
   const nodo = document.createElementNS(SVG, etiqueta);

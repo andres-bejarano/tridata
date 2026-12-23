@@ -69,6 +69,7 @@
 // «Fue entrenamiento» (or «Fue desplazamiento»): POST /api/actividad/ID/clase, then Fitness and the week again. The
 // piece of the button (`botonClaseBici`) is shared with Hoy, as `lineaZapatilla`.
 
+import { el } from "./comun.js";
 import { formatoFecha, formatoNumero, sinMiles, sinPunto } from "./formato.js";
 import { CAPAS_ZONA, conSignoForma, delDeporte, graficaFormaFatiga, graficaFrescura, graficaPulso, graficaSemanas,
   leyendaSemanas, marcarDia, valorSemana, zonasSemana } from "./grafica.js";
@@ -116,13 +117,6 @@ let retirarAbierta = null; // unit 106: the id of the shoe whose «¿Retirar…?
 const USOS = [["suave", "Rodaje y suave"], ["calidad", "Series, ritmo y tiradas"], ["competicion", "Competición"],
   ["trail", "Trail"]];
 const PERIODOS = { 14: "últimos 14 días", 42: "últimas 6 semanas", 91: "últimos 3 meses", 365: "último año" };
-
-function el(etiqueta, props = {}, ...hijos) {
-  const nodo = document.createElement(etiqueta);
-  Object.assign(nodo, props);
-  for (const hijo of hijos) if (hijo !== null && hijo !== undefined) nodo.append(hijo);
-  return nodo;
-}
 
 const conSigno = (n) => { const r = Math.round(n); return (r > 0 ? "+" : r < 0 ? "−" : "") + enteras.format(Math.abs(r)); };
 const minutos = (s) => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };

@@ -9,6 +9,7 @@
 // Unit 143 (REC-77): at /escritorio/prediccion, «Predicción» (`escritorio-prediccion.js`).
 // Unit 144 (REC-78): at /escritorio/nutricion, «Nutrición» (`escritorio-nutricion.js`).
 
+import { nuevo } from "./comun.js";
 import { diasLargos, mesesLargos } from "./formato.js";
 import { coma, crearGrafica, crearVista, hms, marcaTiempo, mmss } from "./escritorio-grafica.js";
 import { montarNutricion } from "./escritorio-nutricion.js";
@@ -29,13 +30,6 @@ const ANTES_S = 30; // a rep is shown with 30 s before it and 60 s after it
 const DESPUES_S = 60;
 
 const $ = (selector, raiz = document) => raiz.querySelector(selector);
-
-function nuevo(etiqueta, clase, texto) {
-  const e = document.createElement(etiqueta);
-  if (clase) e.className = clase;
-  if (texto != null) e.textContent = texto;
-  return e;
-}
 
 async function pedir(url) {
   const r = await fetch(url, { headers: { Accept: "application/json" } });

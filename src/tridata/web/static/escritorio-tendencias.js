@@ -4,8 +4,9 @@
 // opens that session in Sesiones) and the best paces (or HRs) sustained against the period compared. Drawn in our own
 // SVG with the helpers of `escritorio-grafica.js`; the page (`escritorio.html`) is the 140's. Read only.
 
+import { nuevo } from "./comun.js";
 import { mesesCortos } from "./formato.js";
-import { coma, el, mmss } from "./escritorio-grafica.js";
+import { coma, el, mmss, texto } from "./escritorio-grafica.js";
 
 const MESES = mesesCortos(); // «sep»
 const PERIODO = { 3: "3 meses", 6: "6 meses", 12: "1 año" };
@@ -24,19 +25,6 @@ const PASOS = {
 
 const t = { deporte: "correr", meses: 6, comparar: "anio", curva: "ritmo", datos: null, peticion: 0 };
 const $ = (selector, raiz = document) => raiz.querySelector(selector);
-
-function nuevo(etiqueta, clase, texto) {
-  const e = document.createElement(etiqueta);
-  if (clase) e.className = clase;
-  if (texto != null) e.textContent = texto;
-  return e;
-}
-
-function texto(padre, x, y, contenido, atributos = {}) {
-  const e = el("text", { x, y, ...atributos }, padre);
-  e.textContent = contenido;
-  return e;
-}
 
 function titulo(padre, contenido) {
   el("title", {}, padre).textContent = contenido;

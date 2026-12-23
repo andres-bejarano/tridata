@@ -23,11 +23,12 @@ Nutrición › Día. The kcal of a commute are the ones Garmin gives for it: the
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterable, Iterator, Mapping
-from contextlib import contextmanager
+from collections.abc import Iterable, Mapping
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
+
+from ..conexion import BaseSQLite
 
 UMBRAL_S = 50 * 60  # R-460 (plans v68, unit 161): under 50 minutes, a commute; from 50 on, a training. The same cut
 # as `calendario.sincronizar.MINIMO_BICI_S` (056) and the past days of the plan (159); not imported from there because
@@ -74,23 +75,13 @@ def corregible(a: Mapping[str, Any]) -> bool:
     return a.get("activity_type") in AIRE_LIBRE and not a.get("parent_activity_id")
 
 
-class ClasesBici:
+class ClasesBici(BaseSQLite):
     """What Andrés said of each ride (`clase_bici`), over the same SQLite as the app. It creates its table."""
 
     def __init__(self, db_path: Path | str) -> None:
         self._db_path = Path(db_path)
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
-
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self._db_path)
-        conn.row_factory = sqlite3.Row
-        try:
-            yield conn
-            conn.commit()
-        finally:
-            conn.close()
 
     def guardar(self, activity_id: str, clase: str, ahora: datetime) -> None:
         if clase not in CLASES:

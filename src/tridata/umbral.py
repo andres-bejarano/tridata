@@ -20,13 +20,13 @@ Nothing here touches the HR max or rest: the load, form, fatigue and freshness d
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from .conexion import BaseSQLite
 from .fitness import deporte_semana
 from .nutricion.ajustes import CLAVE_ZONAS, Ajustes, HistorialFC, historial_fc_de
 from .storage import DataStore
@@ -168,23 +168,13 @@ def detectar(actividad: Mapping[str, Any], laps: list[dict], detalle: Mapping[st
 
 # -- R-260, R-261: the proposals ---------------------------------------------------------------------------------
 
-class Propuestas:
+class Propuestas(BaseSQLite):
     """The proposals of a new threshold, in the local database (`propuesta_umbral`)."""
 
     def __init__(self, db_path: Path | str) -> None:
         self._db_path = Path(db_path)
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
-
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self._db_path)
-        conn.row_factory = sqlite3.Row
-        try:
-            yield conn
-            conn.commit()
-        finally:
-            conn.close()
 
     def registrar(self, deporte: str, actual: int, estimado: int, actividad_id: str, sesion: str,
                   fecha: date) -> dict | None:

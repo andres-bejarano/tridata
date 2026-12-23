@@ -36,12 +36,11 @@ import math
 import re
 import sqlite3
 from collections import defaultdict
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
+from ..conexion import BaseSQLite
 from ..storage import DEFAULT_DB_PATH
 from .registro import SECCIONES, validar_seccion
 
@@ -540,7 +539,7 @@ def _rehacer_leche_186(db_path: Path) -> None:
         conn.close()
 
 
-class Suplementacion:
+class Suplementacion(BaseSQLite):
     """Repository of the doses, the milk of the coffees and the hours of the sections, over the TriData SQLite."""
 
     def __init__(self, db_path: Path | str = DEFAULT_DB_PATH) -> None:
@@ -550,16 +549,6 @@ class Suplementacion:
         _rehacer_leche_186(self._db_path)
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
-
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self._db_path)
-        conn.row_factory = sqlite3.Row
-        try:
-            yield conn
-            conn.commit()
-        finally:
-            conn.close()
 
     # -- doses ---------------------------------------------------------------------------------------------------------
 
@@ -777,6 +766,21 @@ class Suplementacion:
         return horas_de_secciones({f["seccion"]: f["hora"] for f in filas})
 
     # -- the day -------------------------------------------------------------------------------------------------------
+
+    def primer_dia_con_cafeina(self, hoy: date) -> date | None:
+        """The first day up to `hoy` with a coffee or a gel with its mg; None without any (or without the table yet).
+        Read only: nothing is created."""
+        if not self._db_path.is_file():
+            return None
+        conn = sqlite3.connect(f"file:{self._db_path}?mode=ro", uri=True)
+        try:
+            if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'toma_suplemento'").fetchone():
+                return None
+            fila = conn.execute("SELECT MIN(dia) FROM toma_suplemento WHERE que IN ('cafe', 'gel') AND mg IS NOT NULL "
+                                "AND dia <= ?", (hoy.isoformat(),)).fetchone()
+        finally:
+            conn.close()
+        return date.fromisoformat(fila[0]) if fila and fila[0] else None
 
     def resumen(self, dia: date) -> dict:
         """The block «Suplementación» of `dia` (R2, R4)."""

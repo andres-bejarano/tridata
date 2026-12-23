@@ -7,13 +7,12 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
+from ..conexion import BaseSQLite
 from ..storage import DEFAULT_DB_PATH
 from .recetas import normalizar
 
@@ -204,7 +203,7 @@ class Alimento:
         )
 
 
-class RegistroComidas:
+class RegistroComidas(BaseSQLite):
     """Repository of the food log over the TriData SQLite file."""
 
     def __init__(self, db_path: Path | str = DEFAULT_DB_PATH) -> None:
@@ -216,16 +215,6 @@ class RegistroComidas:
             for columna, tipo in _COLUMNAS_NUEVAS:
                 if columna not in tiene:
                     conn.execute(f"ALTER TABLE alimento_apuntado ADD COLUMN {columna} {tipo}")
-
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self._db_path)
-        conn.row_factory = sqlite3.Row
-        try:
-            yield conn
-            conn.commit()
-        finally:
-            conn.close()
 
     @property
     def db_path(self) -> Path:

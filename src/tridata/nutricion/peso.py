@@ -10,14 +10,13 @@ without a weight, age or height, the hand-written basal of the settings. Nobody 
 from __future__ import annotations
 
 import math
-import sqlite3
-from collections.abc import Iterable, Iterator, Mapping
-from contextlib import contextmanager
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from ..conexion import BaseSQLite
 from ..storage import DEFAULT_DB_PATH
 from .ajustes import PESO_KG, AjustesDelDia
 
@@ -71,7 +70,7 @@ def peso_valido(datos: Mapping[str, Any], hoy: date) -> tuple[date, float, str |
     return dia, kg, (nota or "").strip() or None
 
 
-class RegistroPeso:
+class RegistroPeso(BaseSQLite):
     """Repository of the weights of each day over the TriData SQLite file."""
 
     def __init__(self, db_path: Path | str = DEFAULT_DB_PATH) -> None:
@@ -79,16 +78,6 @@ class RegistroPeso:
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
-
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self._db_path)
-        conn.row_factory = sqlite3.Row
-        try:
-            yield conn
-            conn.commit()
-        finally:
-            conn.close()
 
     def apuntar(self, dia: date | str, kg: Any, nota: str | None = None, *, hoy: date | None = None) -> dict:
         """Save the weight of `dia`; if there was one, it is replaced (the last one wins, G-26).

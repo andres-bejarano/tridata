@@ -27,12 +27,13 @@ import os
 import urllib.error
 import urllib.parse
 import urllib.request
-import sqlite3
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
+
+from ..conexion import BaseSQLite
 
 ALCANCE = "https://www.googleapis.com/auth/calendar.app.created"
 NOMBRE = "TriData"
@@ -130,8 +131,10 @@ def _motivo(exc: BaseException) -> str:
     return OTRO
 
 
-class Calendario:
+class Calendario(BaseSQLite):
     """The calendar «TriData» of the athlete's Google account, and what this PC remembers of it."""
+
+    _FILAS_POR_NOMBRE = False
 
     def __init__(self, db_path: Path | str, token: Path | str, cliente: str | None, *,
                  flujo: Callable[[str], str] | None = None, servicio: Callable[[Path], Any] | None = None,
@@ -145,15 +148,6 @@ class Calendario:
         self._servicio: Any = None
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
-
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self._db_path)
-        try:
-            yield conn
-            conn.commit()
-        finally:
-            conn.close()
 
     # -- state ------------------------------------------------------------------------------------------------------
 

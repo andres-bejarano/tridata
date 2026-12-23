@@ -30,7 +30,6 @@ an ingredient that is a fixed food are always recomputed here, never taken from 
 """
 from __future__ import annotations
 
-import json
 from collections.abc import Callable
 from datetime import date
 from typing import Any
@@ -42,21 +41,10 @@ from starlette.routing import Route
 from ..nutricion.comunes import cargar_comunes
 from ..nutricion.recetas import ErrorDatos, Recetario, YaEsReceta, _numero
 from ..nutricion.registro import Alimento, RegistroComidas
+from .comun import cuerpo as _cuerpo, error as _error
 
 NO_ESTA = {"receta": "Esa receta ya no está guardada.", "fijo": "Ese ingrediente ya no está guardado.",
            "olla": "Esa tara ya no está guardada."}
-
-
-def _error(mensaje: str, estado: int, **extra: Any) -> JSONResponse:
-    return JSONResponse({"error": mensaje, **extra}, status_code=estado)
-
-
-async def _cuerpo(request: Request) -> dict | None:
-    try:
-        datos = await request.json()
-    except (ValueError, json.JSONDecodeError):
-        return None
-    return datos if isinstance(datos, dict) else None
 
 
 def rutas(recetario: Recetario, hoy: Callable[[], date], registro: RegistroComidas) -> list[Route]:

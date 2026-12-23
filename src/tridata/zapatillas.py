@@ -40,12 +40,11 @@ import re
 import secrets
 import sqlite3
 import unicodedata
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from .conexion import BaseSQLite
 from .strava import ErrorStrava, Strava
 
 log = logging.getLogger(__name__)
@@ -261,7 +260,7 @@ def _ordenadas(filas: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(filas, key=lambda z: (z["nombre"].lower(), z["id"]))
 
 
-class Zapatillas:
+class Zapatillas(BaseSQLite):
     """The shoes of the athlete this PC keeps, over the same SQLite as the app."""
 
     def __init__(self, db_path: Path | str) -> None:
@@ -276,16 +275,6 @@ class Zapatillas:
     @property
     def db_path(self) -> Path:
         return self._db_path
-
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self._db_path)
-        conn.row_factory = sqlite3.Row
-        try:
-            yield conn
-            conn.commit()
-        finally:
-            conn.close()
 
     # -- reading what is kept ----------------------------------------------------------------------------------------
 

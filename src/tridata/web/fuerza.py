@@ -37,6 +37,7 @@ from .. import fuerza_vista as vista
 from ..fuerza import (ANDRES, ErrorFuerza, Fuerza, dia_de, leer_sin_crear, ligada_al_leer, normal, quien,
                       resolver_sesion, sesiones_de_fuerza, texto_fila, ultimas_sin_crear, validar)
 from ..hoy import _deporte_sesion
+from .comun import cuerpo as _cuerpo, error as _error
 
 log = logging.getLogger(__name__)
 
@@ -149,18 +150,15 @@ def rutas(store: Any, db_path: Path | str, planes: Any, hoy: Callable[[], date],
             "hay_ultima": any(r["dia"] < dia.isoformat() and r["ejercicios"] for r in registros),
         }
 
-    def error(texto: str, estado: int, **mas: Any) -> JSONResponse:
-        return JSONResponse({"error": texto, **mas}, status_code=estado)
-
     async def ver_sesion(request: Request) -> Response:
         q = request.query_params
         try:
             dia = dia_de(q.get("dia"), hoy())
             return JSONResponse(await run_in_threadpool(sesion, dia, q.get("actividad") or None))
         except ErrorFuerza as exc:
-            return error(str(exc), 400)
+            return _error(str(exc), 400)
         except NoEsta as exc:
-            return error(str(exc), 404)
+            return _error(str(exc), 404)
 
     def guardar(cuerpo: dict[str, Any]) -> dict[str, Any] | JSONResponse:
         dia = dia_de(cuerpo.get("dia"), hoy())
@@ -170,29 +168,26 @@ def rutas(store: Any, db_path: Path | str, planes: Any, hoy: Callable[[], date],
                 try:
                     validar([e])
                 except ErrorFuerza as exc:
-                    return error(str(exc), 400, indice=i)
+                    return _error(str(exc), 400, indice=i)
         validar(ejercicios)
         sesiones = sesiones_de_fuerza(store, dia, dia)
         actividad = cuerpo.get("actividad")
         if actividad in (None, "") and len(sesiones) >= 2:
-            return error(f"¿Cuál de las {NUMEROS.get(len(sesiones), len(sesiones))}?", 409,
-                         elegir=[_corta(s) for s in sesiones])
+            return _error(f"¿Cuál de las {NUMEROS.get(len(sesiones), len(sesiones))}?", 409,
+                          elegir=[_corta(s) for s in sesiones])
         activity_id = resolver_sesion(dia, actividad, sesiones)
         Fuerza(db).guardar(dia, activity_id, ejercicios, ahora(), origen=ANDRES)
         log.info("strength saved from the app")
         return sesion(dia, activity_id)
 
     async def guardar_sesion(request: Request) -> Response:
-        try:
-            cuerpo = await request.json()
-        except ValueError:
-            cuerpo = None
-        if not isinstance(cuerpo, dict):
-            return error("Manda {dia, ejercicios}.", 400)
+        cuerpo = await _cuerpo(request)
+        if cuerpo is None:
+            return _error("Manda {dia, ejercicios}.", 400)
         try:
             hecho = await run_in_threadpool(guardar, cuerpo)
         except ErrorFuerza as exc:
-            return error(str(exc), 400)
+            return _error(str(exc), 400)
         return hecho if isinstance(hecho, Response) else JSONResponse(hecho)
 
     def ultima(antes: date) -> dict[str, Any] | None:
@@ -208,7 +203,7 @@ def rutas(store: Any, db_path: Path | str, planes: Any, hoy: Callable[[], date],
         try:
             antes = _fecha(request.query_params.get("antes"))
         except ErrorFuerza as exc:
-            return error(str(exc), 400)
+            return _error(str(exc), 400)
         return JSONResponse(await run_in_threadpool(ultima, antes))
 
     def nombres(antes: date | None) -> dict[str, Any]:
@@ -226,7 +221,7 @@ def rutas(store: Any, db_path: Path | str, planes: Any, hoy: Callable[[], date],
         try:
             antes = _fecha(request.query_params["antes"]) if request.query_params.get("antes") else None
         except ErrorFuerza as exc:
-            return error(str(exc), 400)
+            return _error(str(exc), 400)
         return JSONResponse(await run_in_threadpool(nombres, antes))
 
     def progresion(nombre: str) -> dict[str, Any]:
@@ -240,11 +235,11 @@ def rutas(store: Any, db_path: Path | str, planes: Any, hoy: Callable[[], date],
     async def ver_ejercicio(request: Request) -> Response:
         nombre = request.query_params.get("nombre") or ""
         if not nombre.strip():
-            return error("Di el nombre del ejercicio.", 400)
+            return _error("Di el nombre del ejercicio.", 400)
         try:
             return JSONResponse(await run_in_threadpool(progresion, nombre))
         except NoEsta as exc:
-            return error(str(exc), 404)
+            return _error(str(exc), 404)
 
     def dias(desde: date, hasta: date) -> dict[str, Any]:
         leido = leer_sin_crear(db, hoy(), desde, hasta)
@@ -268,9 +263,9 @@ def rutas(store: Any, db_path: Path | str, planes: Any, hoy: Callable[[], date],
         try:
             desde, hasta = _fecha(q.get("desde")), _fecha(q.get("hasta"))
         except ErrorFuerza as exc:
-            return error(str(exc), 400)
+            return _error(str(exc), 400)
         if desde > hasta or (hasta - desde).days >= MAX_DIAS:
-            return error(f"Pide de 1 a {MAX_DIAS} días, «desde» antes que «hasta».", 400)
+            return _error(f"Pide de 1 a {MAX_DIAS} días, «desde» antes que «hasta».", 400)
         return JSONResponse(await run_in_threadpool(dias, desde, hasta))
 
     def resumen() -> dict[str, Any]:

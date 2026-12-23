@@ -12,12 +12,12 @@ import hashlib
 import json
 import re
 import sqlite3
-from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 
+from ..conexion import BaseSQLite
 from ..storage import DEFAULT_DB_PATH
 from .peso import RegistroPeso, peso_valido
 from .registro import Alimento, RegistroComidas
@@ -929,21 +929,11 @@ def huella(md: bytes, html: bytes | None) -> str:
             f"html:{hashlib.sha256(html).hexdigest() if html is not None else '-'}")
 
 
-class Importaciones:
+class Importaciones(BaseSQLite):
     """Repository of confirmed imports. Reading never creates the table (nor the file)."""
 
     def __init__(self, db_path: Path | str = DEFAULT_DB_PATH) -> None:
         self._db_path = Path(db_path)
-
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self._db_path)
-        conn.row_factory = sqlite3.Row
-        try:
-            yield conn
-            conn.commit()
-        finally:
-            conn.close()
 
     def registrar(self, huella: str, resumen: dict) -> dict:
         fecha = datetime.now().isoformat(timespec="seconds")

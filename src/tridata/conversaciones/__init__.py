@@ -18,12 +18,11 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from ..conexion import BaseSQLite
 from .papeles import PAPELES, POR_DEFECTO
 
 LARGO_AVANCE = 140  # how much of a message a list shows
@@ -125,8 +124,10 @@ def _mensaje(fila: sqlite3.Row) -> dict[str, Any]:
             "tarjetas": json.loads(fila["tarjetas"]), "propuesto": json.loads(fila["propuesto"])}
 
 
-class Conversaciones:
+class Conversaciones(BaseSQLite):
     """Repository of the conversations and their messages."""
+
+    _CLAVES_AJENAS = True
 
     def __init__(self, db_path: Path | str) -> None:
         self._db_path = Path(db_path)
@@ -139,17 +140,6 @@ class Conversaciones:
     @property
     def db_path(self) -> Path:
         return self._db_path
-
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self._db_path)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys = ON")
-        try:
-            yield conn
-            conn.commit()
-        finally:
-            conn.close()
 
     # -- conversations -----------------------------------------------------------------------------------------------
 

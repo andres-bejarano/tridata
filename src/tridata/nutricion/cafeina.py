@@ -9,30 +9,13 @@ and gels (R-573). Read only: nothing is created or written.
 """
 from __future__ import annotations
 
-import sqlite3
 from datetime import date, timedelta
-from pathlib import Path
 from typing import Any
 
 from .suplementacion import Suplementacion, resumen_dia
 
 SEMANAS = (4, 8, 12)
 SEMANAS_POR_DEFECTO = 4
-
-
-def _primer_dia(db_path: Path, hoy: date) -> date | None:
-    """The first day up to `hoy` with a coffee or a gel with its mg; None without any (or without the table yet)."""
-    if not db_path.is_file():
-        return None
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-    try:
-        if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'toma_suplemento'").fetchone():
-            return None
-        fila = conn.execute("SELECT MIN(dia) FROM toma_suplemento WHERE que IN ('cafe', 'gel') AND mg IS NOT NULL "
-                            "AND dia <= ?", (hoy.isoformat(),)).fetchone()
-    finally:
-        conn.close()
-    return date.fromisoformat(fila[0]) if fila and fila[0] else None
 
 
 def _media(valores: list[float | int]) -> float | None:
@@ -48,7 +31,7 @@ def cafeina_por_dia(suplementacion: Suplementacion, hoy: date, semanas: int = SE
     if semanas not in SEMANAS:
         raise ValueError("las semanas tienen que ser 4, 8 o 12")
     inicio = hoy - timedelta(days=7 * semanas - 1)
-    primero = _primer_dia(Path(suplementacion._db_path), hoy)
+    primero = suplementacion.primer_dia_con_cafeina(hoy)
     desde = max(inicio, primero) if primero else hoy
     dias: list[dict[str, Any]] = []
     if primero is not None:

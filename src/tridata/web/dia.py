@@ -54,10 +54,10 @@ from starlette.routing import Route
 
 from ..nutricion import Alimento, gramos_que_caben, kcal_previstas, simular
 from ..nutricion.margen import cabe_de_receta
-from ..nutricion.objetivo_dia import PREVISTOS_MAX
+from ..nutricion.objetivo_dia import DIAS_RECIENTES, PREVISTOS_MAX
 from ..plan.previsto_sesion import deporte_de_previsto
 from .comun import cuerpo as _cuerpo, error as _error
-from .pantalla import DIAS_RECIENTES, Pantalla
+from .pantalla import Pantalla
 
 
 def _fecha_ajustable(valor: Any, hoy: date) -> date | None:

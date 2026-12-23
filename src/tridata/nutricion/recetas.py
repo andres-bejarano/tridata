@@ -30,13 +30,12 @@ import math
 import re
 import sqlite3
 import unicodedata
-from collections.abc import Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from ..conexion import BaseSQLite
 from ..storage import DEFAULT_DB_PATH
 
 KCAL_100G_MAX = 900  # G-35: nothing passes 900 kcal/100 g (pure fat)
@@ -492,7 +491,7 @@ def leer_cargas(referencias: list[list[str]], taras: list[list[str]]) -> list[Ca
 
 # -- the repository ---------------------------------------------------------------------------------
 
-class Recetario:
+class Recetario(BaseSQLite):
     """Recipes (with versions), fixed foods and pots over the TriData SQLite file."""
 
     def __init__(self, db_path: Path | str = DEFAULT_DB_PATH) -> None:
@@ -507,16 +506,6 @@ class Recetario:
                                   ("macros_origen", "TEXT")):  # a base from before unit 098
                 if columna not in columnas:
                     conn.execute(f"ALTER TABLE alimento_fijo ADD COLUMN {columna} {tipo}")
-
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self._db_path)
-        conn.row_factory = sqlite3.Row
-        try:
-            yield conn
-            conn.commit()
-        finally:
-            conn.close()
 
     # -- reading ----------------------------------------------------------------------------------
 

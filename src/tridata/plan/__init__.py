@@ -113,11 +113,11 @@ import logging
 import re
 import sqlite3
 import unicodedata
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+from ..conexion import BaseSQLite
 
 if TYPE_CHECKING:
     from .desde_garmin import Cambios
@@ -350,7 +350,7 @@ def _de_la_base(tabla: str, columna: str, valor: Any) -> Any:
     return valor
 
 
-class Planes:
+class Planes(BaseSQLite):
     """The plans in the SQLite of `db_path` (the same one as the rest of the app)."""
 
     def __init__(self, db_path: Path | str) -> None:
@@ -373,16 +373,6 @@ class Planes:
             for columna, tipo in (*_NOMBRE_CORTO, *_CAMBIADA, *_DESCRIPCION_LUGAR):  # units 168, 188: the same way
                 if columna not in tiene:
                     conn.execute(f"ALTER TABLE plan_sesion ADD COLUMN {columna} {tipo}")
-
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self._db_path)
-        conn.row_factory = sqlite3.Row
-        try:
-            yield conn
-            conn.commit()
-        finally:
-            conn.close()
 
     def crear(self, datos: dict[str, Any], ahora: datetime, fases: list[dict[str, Any]] | None = None) -> int:
         """Saves a whole plan (`nombre`, `apartados` and its rows, as `leer` gives them) and returns its id.

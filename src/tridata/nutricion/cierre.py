@@ -23,13 +23,12 @@ forgotten food added to a closed day recomputes by itself.
 from __future__ import annotations
 
 import json
-import sqlite3
-from collections.abc import Iterable, Iterator, Mapping
-from contextlib import contextmanager
+from collections.abc import Iterable, Mapping
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
+from ..conexion import BaseSQLite
 from ..exporters import MarkdownExporter
 from ..movimiento import clasificar
 from ..storage import DEFAULT_DB_PATH
@@ -264,7 +263,7 @@ def _texto_calibracion(fila: Mapping[str, Any]) -> str:
 
 # -- the repository ---------------------------------------------------------------------------------
 
-class Cierres:
+class Cierres(BaseSQLite):
     """The state of each day (open, food closed, closed with Garmin), its trail and the calibration.
 
     Lives in the same SQLite as the food log. `ajustes`, `pesos` and `objetivos` default to that same
@@ -282,16 +281,6 @@ class Cierres:
         self._store = store
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
-
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self._db_path)
-        conn.row_factory = sqlite3.Row
-        try:
-            yield conn
-            conn.commit()
-        finally:
-            conn.close()
 
     # -- reading ----------------------------------------------------------------------------------
 

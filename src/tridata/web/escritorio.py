@@ -45,12 +45,9 @@ from starlette.routing import Route
 
 from .. import escritorio, escritorio_nutricion, escritorio_tendencias, prediccion
 from ..storage import DataStore
+from .comun import error as _error
 
 ESTATICOS = Path(__file__).parent / "static"
-
-
-def _error(texto: str, codigo: int) -> Response:
-    return JSONResponse({"error": texto}, status_code=codigo)
 
 
 def _segundos(texto: str | None) -> float | None:

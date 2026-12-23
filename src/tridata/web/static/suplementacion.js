@@ -20,6 +20,7 @@
 // again. It stays open while the same day is painted again, and asks the chart again when the caffeine of the day
 // changes; another day comes with it closed. Nothing of it changes doses, kcal or margin.
 
+import { el } from "./comun.js";
 import { formatoNumero } from "./formato.js";
 import { pintarCafeina } from "./cafeina.js";
 
@@ -33,13 +34,6 @@ let abierta = null; // { clave: "toma:N" | "nueva:AAAA-MM-DD", nodo } kept betwe
 let productos = []; // the saved gels and salts (unit 109), from the day or from /api/producto
 let desplegada = null; // unit 122: the day (AAAA-MM-DD) whose block is unfolded on this screen, or null
 let cafeina = null; // unit 185: the chart open { fecha, nodo, recargar, huella }, or null
-
-function el(etiqueta, props = {}, ...hijos) {
-  const nodo = document.createElement(etiqueta);
-  Object.assign(nodo, props);
-  for (const hijo of hijos) if (hijo !== null && hijo !== undefined) nodo.append(hijo);
-  return nodo;
-}
 
 const mayuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const horaDeAhora = () => {

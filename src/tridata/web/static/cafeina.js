@@ -10,6 +10,7 @@
 // Plain ES module, own SVG like grafica.js (no library: it would not be in the service worker and the E2E could not
 // read it). The server does every sum; this only draws. `api(ruta)` is app.js's (a GET without a body).
 
+import { el } from "./comun.js";
 import { comoFecha, diaMesCorto, diasCortos, formatoNumero, mesesCortos } from "./formato.js";
 
 const ORIGENES = [["todo", "Todo"], ["cafe", "Café"], ["geles", "Geles"]];
@@ -22,13 +23,6 @@ const f1 = (n) => n.toFixed(1);
 // what is chosen stays while the screen lives (closing and opening the chart again keeps it)
 let origen = "todo";
 let semanas = 4;
-
-function el(etiqueta, props = {}, ...hijos) {
-  const nodo = document.createElement(etiqueta);
-  Object.assign(nodo, props);
-  for (const hijo of hijos) if (hijo !== null && hijo !== undefined) nodo.append(hijo);
-  return nodo;
-}
 
 const diasEntre = (desde, hasta) => Math.round((comoFecha(hasta) - comoFecha(desde)) / 86_400_000);
 const sumar = (iso, n) => {

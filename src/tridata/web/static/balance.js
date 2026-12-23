@@ -13,6 +13,7 @@
 // week, bar or row, marks it and opens it below: its total, mean, weight, day by day and «Comparar» with another week)
 // and «Tu evolución» as it was, under «Tus semanas». The bars are drawn here in SVG (`barras`); grafica.js is untouched.
 
+import { el } from "./comun.js";
 import { diasCortos, formatoFecha, letrasDia, formatoNumero, sinPunto } from "./formato.js";
 import { graficaPesoDeficit, leyendaPesoDeficit } from "./grafica.js";
 import { cargarPeso } from "./peso.js";
@@ -62,13 +63,6 @@ function recordado(clave, opciones, porDefecto) {
 
 function recordar(clave, valor) {
   try { localStorage.setItem(clave, valor); } catch { /* no storage: it holds until the page is closed */ }
-}
-
-function el(etiqueta, props = {}, ...hijos) {
-  const nodo = document.createElement(etiqueta);
-  Object.assign(nodo, props);
-  for (const hijo of hijos) if (hijo !== null && hijo !== undefined && hijo !== false) nodo.append(hijo);
-  return nodo;
 }
 
 const comoFecha = (iso) => new Date(`${iso}T12:00:00`);

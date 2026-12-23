@@ -23,6 +23,7 @@
 // Unit 173 (R-533): «Piscina» in Perfil, 25 m until changed (the server says 25 with no date); its card saves 25 or 50
 // from a date, like every other setting, and the server says why for anything else.
 
+import { api as apiComun, conSigno, el, ponerMensaje } from "./comun.js";
 import { formatoFecha, formatoNumero, sinPunto } from "./formato.js";
 import { avisoPropuesta } from "./fitness.js";
 
@@ -63,27 +64,7 @@ const PULSO = "pulso"; // `abierto` when the «Pulso y zonas» card is open (uni
 const DEPORTES = { carrera: { nombre: "Carrera", clave: "zonas_fc" }, bici: { nombre: "Bici", clave: "zonas_fc_bici" },
   natacion: { nombre: "Natación", clave: "zonas_fc_natacion" } };
 
-function el(etiqueta, props = {}, ...hijos) {
-  const nodo = document.createElement(etiqueta);
-  Object.assign(nodo, props);
-  for (const hijo of hijos) if (hijo !== null && hijo !== undefined) nodo.append(hijo);
-  return nodo;
-}
-
-async function api(ruta, cuerpo) {
-  const opciones = cuerpo === undefined ? {} : {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo),
-  };
-  try {
-    const r = await fetch(ruta, opciones);
-    const datos = await r.json().catch(() => ({}));
-    ponerConexion(r.ok || Boolean(datos.error));
-    return { ok: r.ok, datos };
-  } catch {
-    ponerConexion(false);
-    return { ok: false, datos: { error: "No hay conexión con el PC. Inténtalo de nuevo." } };
-  }
-}
+const api = (ruta, cuerpo) => apiComun(ruta, cuerpo, { alConectar: ponerConexion });
 
 // The «Conexión» row: whether /api/… answered the last time.
 function ponerConexion(hay) {
@@ -92,8 +73,7 @@ function ponerConexion(hay) {
 }
 
 function mensaje(texto, tipo = "") {
-  $("mensaje").textContent = texto;
-  $("mensaje").className = tipo;
+  ponerMensaje($("mensaje"), texto, tipo);
 }
 
 const fecha = (iso) => {
@@ -120,21 +100,6 @@ function campo(etiqueta, valor, tipo, extra = {}) {
   const etiquetado = el("label", { className: `campo ${tipo}` }, el("span", { textContent: etiqueta }), entrada);
   etiquetado.entrada = entrada;
   return etiquetado;
-}
-
-// iPhone's decimal keypad has no minus key: a ± button next to every signed % field flips the sign.
-function conSigno(entrada) {
-  const boton = el("button", { type: "button", className: "signo", textContent: "±", title: "Cambiar el signo (déficit / superávit)" });
-  boton.addEventListener("click", () => {
-    const v = entrada.value.trim();
-    entrada.value = /^[-−]/.test(v) ? v.replace(/^[-−]\s*/, "") : `-${v}`;
-    entrada.dispatchEvent(new Event("change"));
-    entrada.focus();
-  });
-  const caja = el("div", { className: "con-signo" });
-  entrada.replaceWith(caja);
-  caja.append(entrada, boton);
-  return entrada;
 }
 
 const numerico = (modo) => ({ type: "text", inputMode: modo, autocomplete: "off" });

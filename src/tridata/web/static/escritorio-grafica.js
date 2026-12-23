@@ -34,6 +34,13 @@ export function el(nombre, atributos = {}, padre = null) {
   return e;
 }
 
+// A text of a chart at (x, y) in `padre` (unit 190: the desktop pages had a copy each).
+export function texto(padre, x, y, contenido, atributos = {}) {
+  const e = el("text", { x, y, ...atributos }, padre);
+  e.textContent = contenido;
+  return e;
+}
+
 export { coma }; // unit 153: it lives in formato.js; escritorio.js and escritorio-tendencias.js take it from here
 
 export function mmss(segundos) {

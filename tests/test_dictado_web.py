@@ -48,6 +48,7 @@ def test_sw_en_la_raiz_sin_cache_y_solo_el_cascaron(cliente):  # R7
                           "/static/suplementacion.js",  # unit 082: the block «Suplementación» of Nutrición › Día
                           "/static/cafeina.js",  # unit 185: the chart of the caffeine, opened from that block
                           "/static/formato.js",  # unit 153: dates and numbers in their language, in one place
+                          "/static/comun.js",  # unit 190: the small pieces of the JS, in one place
                           # unit 162: the session of strength in Fitness and its progression chart
                           "/static/fuerza.js", "/static/fuerza-grafica.js",
                           # unit 120 (R2): the letters of the app, so it opens with them without network

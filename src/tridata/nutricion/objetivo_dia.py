@@ -27,18 +27,19 @@ from __future__ import annotations
 import json
 import math
 import sqlite3
-from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
-from datetime import date, datetime
+from collections.abc import Mapping
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from ..storage import DEFAULT_DB_PATH
+from ..conexion import BaseSQLite
+from ..storage import DEFAULT_DB_PATH, DataStore
 
 PORCENTAJE = (-50, 50)  # the same range as the plan target in Ajustes
 PASOS = (0, 50_000)
 NIVELES_MAX = 5
 PREVISTOS_MAX = 10  # unit 047: planned trainings of one day
+DIAS_RECIENTES = 14  # the planned training is chosen among the activities of the last 14 days (R-15)
 CAMPOS = ("tipo", "porcentaje", "niveles", "entreno", "pasos")
 CAMBIABLES = ("porcentaje", "niveles", "previsto", "previstos", "pasos")
 _COLUMNAS = "dia, tipo, porcentaje, niveles, entreno, pasos, previsto, repartido, creado"
@@ -126,7 +127,15 @@ def pasos_validos(valor: Any) -> int | None:
     return int(pasos_n) if pasos_n is not None else None
 
 
-class ObjetivosDia:
+def recientes(store: DataStore | None, hoy: date) -> list[dict]:
+    """The activities to choose the planned training from, for the web and the coach (unit 193); [] without Garmin."""
+    if store is None:
+        return []
+    # today's own activities already count as done: they are not offered
+    return store.activities_between(hoy - timedelta(days=DIAS_RECIENTES), hoy - timedelta(days=1))
+
+
+class ObjetivosDia(BaseSQLite):
     """Repository of the objective of each day over the TriData SQLite file."""
 
     def __init__(self, db_path: Path | str = DEFAULT_DB_PATH) -> None:
@@ -139,16 +148,6 @@ class ObjetivosDia:
                 conn.execute("ALTER TABLE objetivo_dia ADD COLUMN previsto TEXT")
             if "repartido" not in columnas:  # unit 018: the % comes from the spread (idempotent)
                 conn.execute("ALTER TABLE objetivo_dia ADD COLUMN repartido INTEGER")
-
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self._db_path)
-        conn.row_factory = sqlite3.Row
-        try:
-            yield conn
-            conn.commit()
-        finally:
-            conn.close()
 
     def guardar(self, dia: date, objetivo: Mapping[str, Any]) -> dict:
         """Save the objective of `dia`, replacing the one there was (the last one wins).

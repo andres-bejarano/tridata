@@ -7,10 +7,11 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 from ..nutricion import Ajustes, Cierres, Recetario, RegistroComidas, RegistroPeso
 from ..nutricion.dia import FaltanAjustes, resumen_completo
+from ..nutricion.objetivo_dia import recientes
 from ..nutricion.suplementacion import Suplementacion
 from ..plan import Planes
 from ..plan.previsto_sesion import ObjetivosConPlan
@@ -19,8 +20,6 @@ from ..sync import aviso_sync
 from ..zapatillas import Zapatillas
 
 log = logging.getLogger(__name__)
-
-DIAS_RECIENTES = 14  # the planned training is chosen among the activities of the last 14 days (R-15)
 
 
 @dataclass
@@ -39,10 +38,7 @@ class Pantalla:
     ahora: Callable[[], datetime]
 
     def recientes(self) -> list[dict]:
-        if self.store is None:
-            return []
-        dia_hoy = self.hoy()  # today's own activities already count as done: they are not offered
-        return self.store.activities_between(dia_hoy - timedelta(days=DIAS_RECIENTES), dia_hoy - timedelta(days=1))
+        return recientes(self.store, self.hoy())
 
     def dia(self, fecha: date) -> dict:
         """The day as the screen shows it: `nutricion.dia.resumen_completo` (unit 015), the same nutricion.md uses."""

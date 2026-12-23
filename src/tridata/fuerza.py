@@ -29,6 +29,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from .conexion import BaseSQLite
 from .sync import GYM_TYPES
 
 EQUIPO, ANDRES = "equipo", "andres"
@@ -406,8 +407,10 @@ def _momento(ahora: datetime) -> str:
     return ahora.replace(microsecond=0).isoformat()
 
 
-class Fuerza:
+class Fuerza(BaseSQLite):
     """The records of strength of this PC, over the same SQLite as the app. Creates its two tables (only those)."""
+
+    _CLAVES_AJENAS = True
 
     def __init__(self, db_path: Path | str) -> None:
         self._db_path = Path(db_path)
@@ -417,17 +420,6 @@ class Fuerza:
     @property
     def db_path(self) -> Path:
         return self._db_path
-
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self._db_path)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys = ON")
-        try:
-            yield conn
-            conn.commit()
-        finally:
-            conn.close()
 
     def del_dia(self, dia: date) -> list[dict[str, Any]]:
         with self._connect() as conn:

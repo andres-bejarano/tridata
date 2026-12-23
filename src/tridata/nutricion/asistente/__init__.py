@@ -22,14 +22,13 @@ from __future__ import annotations
 
 import json
 import logging
-import sqlite3
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
+from ...conexion import BaseSQLite
 from ..ajustes import Ajustes
 from ..cierre import Cierres
 from ..dia import FaltanAjustes, resumen_completo
@@ -352,23 +351,13 @@ def descartar(t: Any, ctx: Contexto) -> None:
 
 # -- what stays ----------------------------------------------------------------------------------------------------
 
-class Tarjetas:
+class Tarjetas(BaseSQLite):
     """Repository of `tarjeta_asistente`: the cards the athlete confirmed or discarded."""
 
     def __init__(self, db_path: Path | str) -> None:
         self._db_path = Path(db_path)
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
-
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self._db_path)
-        conn.row_factory = sqlite3.Row
-        try:
-            yield conn
-            conn.commit()
-        finally:
-            conn.close()
 
     def guardar(self, t: dict, estado: str) -> dict:
         peticion = Peticion.desde_dict(t.get("peticion"))

@@ -34,13 +34,13 @@ import json
 import math
 import re
 import sqlite3
-from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from ..conexion import BaseSQLite
 from ..storage import DEFAULT_DB_PATH
 from .margen import PASOS_POR_DEFECTO, ConfigGasto
 
@@ -281,7 +281,7 @@ class AjustesDelDia:
         return ConfigGasto(basal_kcal=basal, kcal_por_paso=por_paso, pasos=pasos)
 
 
-class Ajustes:
+class Ajustes(BaseSQLite):
     """Repository of the settings over the TriData SQLite file."""
 
     def __init__(self, db_path: Path | str = DEFAULT_DB_PATH) -> None:
@@ -289,16 +289,6 @@ class Ajustes:
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
-
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self._db_path)
-        conn.row_factory = sqlite3.Row
-        try:
-            yield conn
-            conn.commit()
-        finally:
-            conn.close()
 
     # -- reading --------------------------------------------------------------------------
 

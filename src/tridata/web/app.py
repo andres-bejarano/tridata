@@ -61,6 +61,7 @@ from starlette.staticfiles import StaticFiles
 from ..nutricion import Ajustes, Cierres, ObjetivosDia, Recetario, RegistroComidas, RegistroPeso
 from ..nutricion.asistente import Contexto as ContextoAsistente
 from ..nutricion.dia import FaltanAjustes
+from ..nutricion.objetivo_dia import DIAS_RECIENTES as DIAS_RECIENTES  # still importable from here
 from ..nutricion.suplementacion import Suplementacion
 from ..umbral import Propuestas
 from ..storage import DataStore
@@ -85,7 +86,7 @@ from .hoy import rutas as rutas_hoy
 from .hoy_semana import rutas as rutas_hoy_semana  # unit 168: the week alive
 from .movimiento import rutas as rutas_movimiento  # unit 157: «Fue entrenamiento» / «Fue desplazamiento»
 from .origen import Origen
-from .pantalla import DIAS_RECIENTES as DIAS_RECIENTES, Pantalla  # `conversaciones/desde_pc.py` takes it from here
+from .pantalla import Pantalla
 from .plan import rutas as rutas_plan
 from .recetas import rutas as rutas_recetas
 from .suplementacion import rutas as rutas_suplementacion

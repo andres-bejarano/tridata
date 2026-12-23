@@ -19,22 +19,20 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from ..movimiento import CLASE_MAL, NO_CORREGIBLE, ErrorClase, cambiar
+from .comun import cuerpo as _cuerpo, error as _error
 
 
 def rutas(store: Any, ahora: Callable[[], datetime]) -> list[Route]:
     async def poner_clase(request: Request) -> Response:
-        try:
-            cuerpo = await request.json()
-        except ValueError:
-            cuerpo = None
-        if not isinstance(cuerpo, dict):
-            return JSONResponse({"error": CLASE_MAL}, status_code=400)
+        cuerpo = await _cuerpo(request)
+        if cuerpo is None:
+            return _error(CLASE_MAL, 400)
         try:
             hecho = await run_in_threadpool(cambiar, store, request.path_params["id"], cuerpo.get("clase"), ahora())
         except ErrorClase as exc:
-            return JSONResponse({"error": str(exc)}, status_code=400)
+            return _error(str(exc), 400)
         except KeyError:
-            return JSONResponse({"error": NO_CORREGIBLE}, status_code=404)
+            return _error(NO_CORREGIBLE, 404)
         return JSONResponse(hecho)
 
     return [Route("/api/actividad/{id}/clase", poner_clase, methods=["POST"])]

@@ -83,7 +83,7 @@ import logging
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -94,6 +94,7 @@ from ..nutricion import Ajustes, Alimento, Cierres, Recetario, RegistroComidas, 
 from ..nutricion.asistente import (Cambiado, Contexto as ContextoAsistente, NoValida, Peticion, TarjetaMal,
                                    confirmar, descripcion_alimento, numero, proponer)
 from ..nutricion.ajustes import DESDE_SIEMPRE
+from ..nutricion.objetivo_dia import recientes
 from ..nutricion.peso import peso_valido
 from ..nutricion.recetas import ErrorDatos, normalizar
 from ..nutricion.registro import validar_seccion
@@ -107,7 +108,6 @@ from ..plan import rutas as perfiles
 from ..plan.importar import ErrorPlan, apartados_del_coach, confirmar as confirmar_plan, proponer_ordenado
 from ..storage import DataStore
 from ..sync import RUNNING_TYPES, dentro_de
-from ..web.app import DIAS_RECIENTES
 from ..web.calendario import Sincronizacion
 from ..zapatillas import (AQUI, ErrorZapatilla, Zapatillas, pregunta, tope_sembrado, validar_km, validar_nombre,
                           validar_tope, validar_uso, vista as vista_zapatilla)
@@ -161,17 +161,11 @@ def montar_equipo(db_path: Path | str, *, store: DataStore | None, medicos_dir: 
     planes = Planes(db_path)
     objetivos = ObjetivosConPlan(db_path, planes, store, hoy)  # unit 171 (R-522): the days with their sessions
 
-    def recientes() -> list[dict]:
-        if store is None:
-            return []
-        dia_hoy = hoy()
-        return store.activities_between(dia_hoy - timedelta(days=DIAS_RECIENTES), dia_hoy - timedelta(days=1))
-
     asistente = ContextoAsistente(
         registro=registro, objetivos=objetivos, ajustes=ajustes, pesos=pesos, recetario=Recetario(db_path), hoy=hoy,
         store=store, cierres=Cierres(db_path, ajustes=ajustes, pesos=pesos, objetivos=objetivos, store=store,
                                      registro=registro),
-        recientes=recientes, planes=planes)
+        recientes=lambda: recientes(store, hoy()), planes=planes)
     token = Path(token) if token is not None else Path(db_path).parent / "google-token.json"
     Suplementacion(db_path)  # unit 082: its tables, as the app makes them at start (what fails leaves no trace)
     zapatillas = Zapatillas(db_path)  # unit 102: its tables too, at start (trap of the 082)

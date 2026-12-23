@@ -17,11 +17,11 @@ import sqlite3
 import sys
 import zlib
 from array import array
-from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from collections.abc import Mapping
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from .conexion import BaseSQLite
 from .models import (
     Activity, ActivityLap, BodyBatteryDay, DailyStats, FloorsRecord, HRVRecord,
     HydrationRecord, IntensityMinutes, PersonalRecord, RacePrediction,
@@ -202,8 +202,10 @@ GROUP BY activity_id;
 """
 
 
-class DataStore:
+class DataStore(BaseSQLite):
     """Repository over a local SQLite file."""
+
+    _FILAS_POR_NOMBRE = False
 
     def __init__(self, db_path: Path | str = DEFAULT_DB_PATH) -> None:
         self._db_path = Path(db_path)
@@ -216,15 +218,6 @@ class DataStore:
     def db_path(self) -> Path:
         """The SQLite file (unit 061: the sync opens the plans, which live in the same one)."""
         return self._db_path
-
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self._db_path)
-        try:
-            yield conn
-            conn.commit()
-        finally:
-            conn.close()
 
     # -- Writes --------------------------------------------------------
 

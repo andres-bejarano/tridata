@@ -26,13 +26,13 @@ import os
 import re
 import sqlite3
 import unicodedata
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from ..conexion import BaseSQLite
 
 log = logging.getLogger(__name__)
 
@@ -99,7 +99,7 @@ def _documento(fila: sqlite3.Row) -> dict[str, Any]:
             "valores": json.loads(fila["valores"]), "notas": json.loads(fila["notas"]), "leida": fila["leida"]}
 
 
-class Medicos:
+class Medicos(BaseSQLite):
     """The transcriptions of the PDFs of `carpeta`, in the SQLite of `db_path`."""
 
     def __init__(self, db_path: Path | str, carpeta: Path | str | None, transcriptor: Any = None, *,
@@ -113,16 +113,6 @@ class Medicos:
         self._transcriptor = transcriptor
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
-
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self._db_path)
-        conn.row_factory = sqlite3.Row
-        try:
-            yield conn
-            conn.commit()
-        finally:
-            conn.close()
 
     def _pdfs(self) -> dict[str, Path] | None:
         if self.carpeta is None or not self.carpeta.is_dir():

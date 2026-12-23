@@ -47,6 +47,7 @@ from starlette.routing import Route
 
 from ..strava import FALTA_CLIENTE, SIN_CONECTAR, ErrorStrava, Strava
 from ..zapatillas import ErrorZapatilla, Zapatillas, contar_sin_cortar as contar, leer_de_strava
+from .comun import cuerpo as _cuerpo, error as _error
 
 log = logging.getLogger(__name__)
 
@@ -90,36 +91,30 @@ def rutas(repo: Zapatillas, strava: Strava, hoy: Callable[[], date], ahora: Call
         contar(repo)
         return _vista()
 
-    async def _cuerpo(request: Request) -> Any:
-        try:
-            return await request.json()
-        except ValueError:
-            return None
-
     async def ver(request: Request) -> Response:
         return JSONResponse(await run_in_threadpool(_contada))
 
     async def alta(request: Request) -> Response:
         cuerpo = await _cuerpo(request)
-        if not isinstance(cuerpo, dict):
-            return JSONResponse({"error": ALTA_MAL}, status_code=400)
+        if cuerpo is None:
+            return _error(ALTA_MAL, 400)
         try:
             await run_in_threadpool(repo.dar_de_alta, cuerpo.get("nombre"), cuerpo.get("km"), cuerpo.get("tope"),
                                     cuerpo.get("uso"), ahora())
         except ErrorZapatilla as exc:
-            return JSONResponse({"error": str(exc)}, status_code=400)
+            return _error(str(exc), 400)
         return JSONResponse(await run_in_threadpool(_contada))
 
     async def elegir(request: Request) -> Response:
         cuerpo = await _cuerpo(request)
-        if not isinstance(cuerpo, dict) or not isinstance(cuerpo.get("zapatilla"), str):
-            return JSONResponse({"error": DI_CUAL}, status_code=400)
+        if cuerpo is None or not isinstance(cuerpo.get("zapatilla"), str):
+            return _error(DI_CUAL, 400)
         try:
             await run_in_threadpool(repo.elegir, request.path_params["activity_id"], cuerpo["zapatilla"])
         except ErrorZapatilla as exc:
-            return JSONResponse({"error": str(exc)}, status_code=400)
+            return _error(str(exc), 400)
         except KeyError:
-            return JSONResponse({"error": NO_HAY_CARRERA}, status_code=404)
+            return _error(NO_HAY_CARRERA, 404)
         return JSONResponse(await run_in_threadpool(_vista))
 
     def _linea(activity_id: str) -> dict[str, Any] | None:
@@ -129,37 +124,34 @@ def rutas(repo: Zapatillas, strava: Strava, hoy: Callable[[], date], ahora: Call
     async def ver_carrera(request: Request) -> Response:  # unit 106 (R7)
         linea = await run_in_threadpool(_linea, request.path_params["activity_id"])
         if linea is None:
-            return JSONResponse({"error": NO_HAY_CARRERA}, status_code=404)
+            return _error(NO_HAY_CARRERA, 404)
         return JSONResponse(linea)
 
     async def cambiar(request: Request) -> Response:
         ident = request.path_params["id"]
-        try:
-            cuerpo = await request.json()
-        except ValueError:
-            cuerpo = None
-        if not isinstance(cuerpo, dict) or len(cuerpo) != 1 or not ({"km", "tope", "retirar", "activar"} & set(cuerpo)):
-            return JSONResponse({"error": UNA_COSA}, status_code=400)
+        cuerpo = await _cuerpo(request)
+        if cuerpo is None or len(cuerpo) != 1 or not ({"km", "tope", "retirar", "activar"} & set(cuerpo)):
+            return _error(UNA_COSA, 400)
         try:
             if "activar" in cuerpo:  # unit 106 (R3)
                 if cuerpo["activar"] is not True:
-                    return JSONResponse({"error": UNA_COSA}, status_code=400)
+                    return _error(UNA_COSA, 400)
                 try:
                     await run_in_threadpool(repo.reactivar, ident, ahora())
                 except KeyError:
-                    return JSONResponse({"error": NO_RETIRADA}, status_code=404)
+                    return _error(NO_RETIRADA, 404)
             elif "retirar" in cuerpo:  # unit 103 (R1)
                 if cuerpo["retirar"] is not True:
-                    return JSONResponse({"error": UNA_COSA}, status_code=400)
+                    return _error(UNA_COSA, 400)
                 await run_in_threadpool(repo.retirar, ident)
             elif "tope" in cuerpo:
                 await run_in_threadpool(repo.cambiar_tope, ident, cuerpo["tope"])
             else:
                 await run_in_threadpool(repo.poner_km, ident, cuerpo["km"], ahora())
         except ErrorZapatilla as exc:
-            return JSONResponse({"error": str(exc)}, status_code=400)
+            return _error(str(exc), 400)
         except KeyError:
-            return JSONResponse({"error": NO_ESTA}, status_code=404)
+            return _error(NO_ESTA, 404)
         return JSONResponse(await run_in_threadpool(_vista))
 
     async def ver_strava(request: Request) -> Response:
@@ -169,12 +161,12 @@ def rutas(repo: Zapatillas, strava: Strava, hoy: Callable[[], date], ahora: Call
         if not strava.configurado:
             return JSONResponse({**estado_strava(strava, repo, hoy()), "error": FALTA_CLIENTE}, status_code=409)
         if not conectando.acquire(blocking=False):
-            return JSONResponse({"error": CONECTANDO}, status_code=409)
+            return _error(CONECTANDO, 409)
         try:
             await run_in_threadpool(strava.conectar)
         except ErrorStrava as exc:  # its text is a fixed reason, never a token
             log.warning("Strava not connected: %s", exc)
-            return JSONResponse({"error": f"No se pudo conectar Strava: {exc}."}, status_code=502)
+            return _error(f"No se pudo conectar Strava: {exc}.", 502)
         finally:
             conectando.release()
         try:

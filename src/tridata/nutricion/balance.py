@@ -19,7 +19,7 @@ already spread. «Volver al plan» and the spread never touch the maintenance da
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import date, timedelta
 from typing import Any
 
@@ -102,7 +102,7 @@ def semana(lunes: date, *, resumen: Resumen) -> dict:
 
 # -- the chart and the list of weeks ---------------------------------------------------------------
 
-def _medias(desde: date, hasta: date, pesos: list[Mapping[str, Any]]) -> list[dict]:
+def _medias(desde: date, hasta: date, pesos: Sequence[Mapping[str, Any]]) -> list[dict]:
     medias = []
     for i in range((hasta - desde).days + 1):
         dia = desde + timedelta(days=i)

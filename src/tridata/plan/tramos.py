@@ -37,6 +37,7 @@ _MEDIO_M = 100  # how near its intermediate points
 _LARGO = 0.10  # ±10 %
 _MEDIOS_CADA_M, _MEDIOS_MINIMO = 500, 5
 _MARGEN_SENTIDO_M = 15  # what a GPS cannot tell between going and coming back by the same road
+_SALTO = 12  # points of the search (120 m) out of there that do not make another time
 _PARES = 8  # how many pairs of start and end are tried of each two times it comes near them
 _PASO_TRAMO_M, _PASO_BUSCA_M = 50, 10
 _HUECO_M = 500  # a piece whose route has a longer hole is not kept
@@ -161,12 +162,13 @@ def puede_llevar(detalle: dict[str, list[float | None]] | None, distancia_m: flo
 
 
 def _cerca(ruta: list[Sitio], sitio: Sitio) -> list[list[tuple[int, float]]]:
-    """Each time the route comes near that place: its points there, with how far they are."""
+    """Each time the route comes near that place: its points there, with how far they are. Coming back at once is the
+    same time: at the edge the wobble of a GPS goes in and out."""
     veces: list[list[tuple[int, float]]] = []
     for i, p in enumerate(ruta):
         lejos = _metros(p[1:], sitio[1:])
         if lejos < _EXTREMO_M:
-            if veces and veces[-1][-1][0] == i - 1:
+            if veces and i - veces[-1][-1][0] <= _SALTO:
                 veces[-1].append((i, lejos))
             else:
                 veces.append([(i, lejos)])
@@ -207,8 +209,8 @@ def _el_paso(ruta: list[Sitio], inicio: list[tuple[int, float]], final: list[tup
         for e, lejos_e in _pasadas(final):
             largo = ruta[e][0] - ruta[b][0]
             if abs(largo - tramo.largo_m) <= _LARGO * tramo.largo_m:
-                # a metre away from an end counts double than one of length: it never cuts the stretch to shorten it
-                pares.append((largo + 2 * (lejos_b + lejos_e), b, e))
+                # a metre away from an end counts as three of length: noise near an end does not shorten it
+                pares.append((largo + 3 * (lejos_b + lejos_e), b, e))
     return next(((b, e) for _, b, e in sorted(pares)[:_PARES] if _es_el_tramo(ruta, b, e, tramo)), None)
 
 

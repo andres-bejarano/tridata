@@ -217,6 +217,16 @@ def test_tres_series_de_una_cuesta_salen_las_tres(largo, giro, semilla):  # R4 (
              10 if semilla is None else 30)
 
 
+def test_un_punto_suelto_en_el_borde_no_recorta_el_tramo():  # R4: with noise, one lone point at 60 m is not a pass
+    tramo = _tramo(_recta(0, 600), 0, 600)
+    for semilla in range(60):
+        azar = random.Random(semilla)  # noqa: S311 - a test
+        giro, lado = azar.uniform(5, 50), azar.uniform(-15, 15)
+        ruta = [(d, x, y + lado) for d, x, y in _recta(-500, 645, -giro, 645, -giro, 645, -300)]
+        vuelta = 2 * (645 + giro)
+        _cuadran(reconocer(_ruido(ruta, semilla), tramo), [(500 + i * vuelta, 1100 + i * vuelta) for i in range(3)], 40)
+
+
 def test_con_ruido_siguen_sin_salir_las_que_no_son():  # R4
     tramo = _tramo(_recta(0, 3000), 0, 3000)
     for semilla in range(1, 6):

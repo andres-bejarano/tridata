@@ -98,7 +98,7 @@ from ..nutricion.objetivo_dia import recientes
 from ..nutricion.peso import peso_valido
 from ..nutricion.recetas import ErrorDatos, normalizar
 from ..nutricion.registro import validar_seccion
-from ..nutricion.suplementacion import (FALTA_HORA_O_MINUTO, FALTA_LA_HORA, Suplementacion, describir,
+from ..nutricion.suplementacion import (EQUIPO, FALTA_HORA_O_MINUTO, FALTA_LA_HORA, Suplementacion, describir,
                                         validar_hora)
 from ..garmin_client import GarminRateLimitError
 from ..plan import Planes
@@ -580,7 +580,8 @@ def leche_cafes_desde_pc(equipo: Equipo, papel: str, dia: Any, ml: Any, kcal: An
     Unit 186 (R-575..R-578): each milk is a food of the day by its name (the same name, without minding capitals or
     accents, changes that milk; another name is another milk). `cafes`, optional, the hours (HH:MM) of the coffees it
     went in: it goes only to those; not said, a new milk goes to the coffees that carry no other milk and a milk said
-    again keeps its coffees. An hour without exactly one coffee, a coffee «solo» or one with another milk: nothing."""
+    again keeps its coffees. An hour without exactly one coffee, a coffee «solo» or one with another milk: nothing.
+    Unit 196 (R-597): a milk put in the app is only of its coffee: one with the same name is another milk."""
     if papel not in PAPELES_PC:
         return papel_no_valido(papel)
     try:
@@ -601,7 +602,8 @@ def leche_cafes_desde_pc(equipo: Equipo, papel: str, dia: Any, ml: Any, kcal: An
             raise ValueError("faltan sus kcal (las de esos ml de leche)")
         a.registro.validar([alimento])
         leches = sup.leches_del_dia(el_dia)
-        antes = next((x for x in leches if normalizar(x["nombre"]) == normalizar(el_nombre)), None)
+        antes = next((x for x in leches if x["origen"] == EQUIPO
+                      and normalizar(x["nombre"]) == normalizar(el_nombre)), None)
         la_misma = None if antes is None else antes["alimento_id"]
         ids: list[int] | None
         if horas is not None:

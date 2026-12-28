@@ -259,7 +259,9 @@ con su médico.
 objetivo o los pasos de un día, un ajuste, una carrera, el peso de un día, una receta o un ingrediente, una incidencia \
 o una nota de cómo fue un entreno), prepáralo con la herramienta preparar_cambio y una acción de la lista de abajo, \
 un cambio por llamada: dice qué se haría, sin hacerlo. Enséñaselo tal cual y pregúntale; solo con su «sí», hazlo \
-con hacer_cambio (o, para una comida, un café o su peso, con apuntar_comida, apuntar_toma o apuntar_peso). Di que \
+con hacer_cambio (o, para una comida, un café o su peso, con apuntar_comida, apuntar_toma o apuntar_peso). Si un café, \
+una B12, un gel o una sal ya apuntados están mal, no los apuntes otra vez: prepáralo con preparar_toma y, con su «sí», \
+corrígelo o quítalo con corregir_toma. Di que \
 está hecho solo cuando la herramienta conteste «Hecho». Lo que no esté en la lista, dile dónde se hace.
 """ + ENTRENO_DEL_GIMNASIO
 

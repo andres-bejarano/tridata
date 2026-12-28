@@ -886,8 +886,16 @@ button.hecha[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .sup-tomas li:first-child button.toma { border-top: 0; }
 .toma-hora { font-weight: 700; }
 .toma-que { min-width: 0; overflow-wrap: anywhere; }
-.toma-mg, .toma-leche { color: var(--suave); font-size: .88rem; white-space: nowrap; }
+.toma-mg, .toma-con-leche { color: var(--suave); font-size: .88rem; white-space: nowrap; }
+.toma-con-leche.con-kcal { grid-row: 2; grid-column: 2 / -1; margin-top: -6px; }
+.toma:has(.con-kcal) .toma-mg { grid-column: 3 / -1; }
 .sup-leche { margin: 0; }
+/* unit 196: the milk of a coffee in its card, and the kcal of milk of the day in the title */
+.leche-cafe { display: grid; gap: 10px; }
+.leche-equipo { margin: 0; }
+.aviso-leche { margin: 0; color: var(--alerta); background: var(--alerta-fondo); padding: 10px 12px; border-radius: 12px; font-size: .95rem; }
+.sup-leche-kcal { margin-left: auto; font-size: .9rem; font-weight: 500; color: var(--suave); }
+.suplementacion.plegado .sup-leche-kcal { margin-left: 0; }
 .suplementacion button.anadir-toma { border-style: dashed; color: var(--acento); }
 .suplementacion.plegado { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .suplementacion.plegado button.anadir-toma { min-height: 44px; padding: 0 16px; }

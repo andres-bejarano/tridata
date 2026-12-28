@@ -12,6 +12,12 @@
                                   minuto»); a change takes the same fields. The day's `suplementacion` also carries
                                   `en_carrera` (by minute), `cafeina_cafe_mg` / `cafeina_geles_mg` (with gels) and
                                   `sodio_mg` (with sodium); the day carries `productos` (the saved ones)
+                                  Unit 196 (REC-99, R-594..R-598): adding or changing a coffee also takes "leche"
+                                  {"nombre", "ml", "kcal"?}: its milk, a food of the day only for that coffee, saved
+                                  with it or neither (422); in a change, null or without ml takes it away and not
+                                  saying it leaves it. A coffee with a milk said to the team for it is 422. Deleting a
+                                  coffee, or marking it «solo», takes away the milk said only for it: the page warns
+                                  before. `suplementacion` carries `leche_kcal` in each dose and `origen` in each milk
     GET  /api/cafeina             unit 185 (REC-94, R-570..R-573): `?semanas=4|8|12` (4 by default; another value is
                                   422) the caffeine of each day from the first day with caffeine or the start of the
                                   weeks (the later) up to today, never a day to come: {desde, hasta, semanas, dias:
@@ -19,6 +25,8 @@
                                   media: {todo, cafe, geles} of the full days (without today; None without any),
                                   dias_completos} (`nutricion.cafeina`); read only
     GET  /api/producto            unit 109 (R-319): {"productos"}: the saved gels and salts
+    GET  /api/leche               unit 196 (R-594): {"leches": [{nombre, kcal_100ml}]}: the milks to choose from in the
+                                  card of a coffee: the ones used (last use first, with its kcal) and the usual three
     POST /api/producto[/N]        unit 109: saves / changes one {"nombre", "tipo" (gel|sal), "mg_cafeina", "sodio_mg"}
                                   (per unit); 422 if it does not pass or the name is already saved; the doses already
                                   logged never change (G-70). Answers {"producto", "productos"}
@@ -56,19 +64,21 @@ def rutas(pantalla: Pantalla) -> list[Route]:
             fecha = date.fromisoformat(str(cuerpo.get("dia")))
         except ValueError:
             return _error(f"No se ha apuntado nada: día {cuerpo.get('dia')!r} no válido.", 400)
-        datos = {k: v for k, v in cuerpo.items() if k != "dia"}
+        datos = {k: v for k, v in cuerpo.items() if k not in ("dia", "leche")}
         if datos.get("mg") not in (None, ""):
             datos["mg_estimado"] = False  # by hand
         try:
-            toma = suplementacion.apuntar(fecha, datos, hoy=hoy(), ahora=ahora())
+            toma = suplementacion.apuntar(fecha, datos, hoy=hoy(), ahora=ahora(),
+                                          leche=cuerpo.get("leche"))
         except ValueError as exc:
             return _error(f"No se ha apuntado nada: {exc}.", 422)
         return JSONResponse({"toma": toma, "dia": pantalla.dia(fecha)})
 
     async def cambiar_toma(request: Request) -> Response:
         cuerpo = {k: v for k, v in (await _cuerpo(request) or {}).items() if k not in ("dia", "que", "mg_estimado")}
+        la_leche = {"leche": cuerpo.pop("leche")} if "leche" in cuerpo else {}  # unit 196: not said, it stays
         try:
-            toma = suplementacion.cambiar(request.path_params["id"], cuerpo)
+            toma = suplementacion.cambiar(request.path_params["id"], cuerpo, hoy=hoy(), **la_leche)
         except KeyError:
             return _error("Esa toma ya no está.", 404)
         except ValueError as exc:
@@ -100,6 +110,9 @@ def rutas(pantalla: Pantalla) -> list[Route]:
 
     async def ver_productos(request: Request) -> Response:
         return JSONResponse({"productos": suplementacion.productos()})
+
+    async def ver_leches(request: Request) -> Response:  # unit 196 (R-594)
+        return JSONResponse({"leches": suplementacion.leches_conocidas()})
 
     async def guardar_producto(request: Request) -> Response:
         try:
@@ -144,6 +157,7 @@ def rutas(pantalla: Pantalla) -> list[Route]:
         Route("/api/toma/{id:int}", cambiar_toma, methods=["POST"]),
         Route("/api/toma/{id:int}", borrar_toma, methods=["DELETE"]),
         Route("/api/cafeina", ver_cafeina),
+        Route("/api/leche", ver_leches),
         Route("/api/producto", ver_productos),
         Route("/api/producto", guardar_producto, methods=["POST"]),
         Route("/api/producto/{id:int}", cambiar_producto, methods=["POST"]),

@@ -36,6 +36,8 @@ given here) and «carrera» (the shoe of a run counted here); `get_contexto` car
 Unit 115 (REC-56, REC-57): `get_plan` (read-only: the list of plans, or any plan whole); `preparar_plan` /
 `importar_plan` also save a plan the coach designs (with the planned km of each week); `preparar_cambio` takes the plan
 a change of the plan speaks of (`plan`), and its list carries the weeks, the phases and `estrategia_al_reloj`.
+Unit 196 (REC-98, R-590..R-593): `preparar_toma` (read-only: how a dose already logged is and how it would be, or that
+it would be removed, and its fingerprint) and `corregir_toma` (with the athlete's «sí» and that fingerprint).
 
 Run it with `tridata-mcp` (stdio transport) and register that command in
 your MCP client, e.g. for Claude Code:
@@ -565,6 +567,7 @@ def _tools_del_equipo(server: MCPServer, equipo: Equipo) -> None:
         "from the meals and "
         "WITHOUT kcal (the total and the margin do not change; the milk goes with apuntar_leche_cafes). FIRST show them "
         "each dose with its form, its hour and the mg of caffeine you estimate, and ask; only with their «sí» call this. "
+        "To correct or remove one already logged, never log it again: preparar_toma. "
         "All of them or none; the answer says why if not.\n"
         f"{papeles} dia: YYYY-MM-DD. tomas: a list of objects with que (cafe or b12), hora (HH:MM; for «a media "
         "tarde» propose one and let them see it) and, for a coffee: forma, one of "
@@ -618,7 +621,9 @@ def _tools_del_equipo(server: MCPServer, equipo: Equipo) -> None:
         "capitals or accents) changes that milk; another nombre is another milk. cafes (optional): the hours HH:MM of "
         "the coffees that milk went in; without them it goes to the coffees of that day not marked solo that carry no "
         "other milk (said again, a milk keeps its coffees). An hour with no coffee or with two, a coffee solo or one "
-        "that already carries another milk: nothing is logged and the answer says why. FIRST tell them each milk with "
+        "that already carries another milk: nothing is logged and the answer says why. The athlete can also put the milk "
+        "of one coffee in the app: that one is only of that coffee, this never changes it (even with the same nombre), "
+        "and it is changed in the app; before logging a milk, look at `leches` of that day so it is not counted twice. FIRST tell them each milk with "
         "its ml, kcal and coffees and ask; only with their «sí» call this.\n"
         f"{papeles} dia: YYYY-MM-DD. ml: the millilitres (> 0). kcal: the kcal of those ml (from their saved milk in "
         "get_recetas if the athlete has one, or estimated). nombre (optional): which milk («leche de soja»). cafes "
@@ -665,6 +670,7 @@ def _tools_del_equipo(server: MCPServer, equipo: Equipo) -> None:
 
     _tools_081(server, equipo, papeles, registro)
     _tools_158(server, equipo, papeles, registro)
+    _tools_196(server, equipo, papeles, registro)
 
 
 def _tools_081(server: MCPServer, equipo: Equipo, papeles: str, registro: str) -> None:
@@ -939,6 +945,47 @@ def _tools_158(server: MCPServer, equipo: Equipo, papeles: str, registro: str) -
         "newest first, with date, series, reps and kg. Read-only."))
     def get_fuerza_tool(ejercicio: str | None = None, desde: str | None = None, hasta: str | None = None) -> str:
         return fuerza_desde_pc(equipo, ejercicio, desde, hasta)
+
+
+def _tools_196(server: MCPServer, equipo: Equipo, papeles: str, registro: str) -> None:
+    """Unit 196 (REC-98, R-590..R-593): a dose already logged, corrected or removed with the athlete's «sí»."""
+    from .conversaciones.tomas_pc import corregir_toma_desde_pc, preparar_toma_desde_pc
+    from .nutricion.suplementacion import FORMAS
+
+    forma = (
+        "dia: the day of the dose, YYYY-MM-DD. cual: which one, by its hour (HH:MM), its minute of the race («min 60») "
+        "or its name («soluble», «B12», «Gel 226 cola»), or several of them together («café doble 10:00»). numero: "
+        "instead of cual, the número of the dose in the list the answer gives when none, or more than one, is like "
+        "that. Then ONE of these: cambios, an object with only what changes; or quitar: true to remove it. cambios of a "
+        f"coffee: hora (HH:MM), forma ({', '.join(FORMAS)}), gramos, fraccion, cucharadas, mg, solo (true or false); "
+        "changing forma, gramos, fraccion or cucharadas needs the new mg too: estimate them and show them (mg_estimado: "
+        "false only if the athlete gives the mg themselves). Of the B12: hora, dosis. Of a gel: hora, minuto, "
+        "producto (a saved one brings its values), cantidad, mg and sodio_mg (PER UNIT). Of a salt tablet: the same "
+        "without mg. hora or minuto null removes it, if the other one stays.")
+
+    @server.tool(name="preparar_toma", annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
+                 structured_output=False, description=(
+        "Say how a coffee, a B12, a gel or a salt tablet ALREADY logged is and how it would be after correcting it, or "
+        "that it would be removed, with its fingerprint (`Huella`). It changes NOTHING. If a milk was logged only for "
+        "that coffee, removing the coffee or marking it solo removes that milk too, and the answer says its kcal: tell "
+        "the athlete. If there is no dose like that, or more than one, it lists those of that day with their número: "
+        "ask the athlete which one. Show them the result as it is and ask; only after their «sí» call corregir_toma "
+        f"with the same and that huella.\n{forma}"))
+    def preparar_toma_tool(dia: str, cual: str | None = None, numero: int | None = None,
+                           cambios: dict[str, Any] | None = None, quitar: bool = False) -> str:
+        return preparar_toma_desde_pc(equipo, dia, cual, numero, cambios, quitar)
+
+    @server.tool(name="corregir_toma", annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False),
+                 structured_output=False, description=(
+        "Correct or remove the dose preparar_toma already showed and the athlete answered «sí» to: that same dose, "
+        "without logging another one. NEVER call it without their «sí». If anything changed since it was prepared "
+        "nothing is done and the new version comes back: show it to them again.\n"
+        f"{papeles} {forma} The same given to preparar_toma. huella: the `Huella` it returned. texto (optional): a "
+        f"short line for the athlete, in Spanish.\n{registro}"))
+    def corregir_toma_tool(papel: str, dia: str, huella: str, cual: str | None = None, numero: int | None = None,
+                           cambios: dict[str, Any] | None = None, quitar: bool = False, texto: str = "") -> str:
+        return corregir_toma_desde_pc(equipo, papel, dia, huella, cual, numero, cambios, quitar, texto)
 
 
 def main() -> None:

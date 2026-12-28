@@ -657,6 +657,37 @@ class GarminClient:
             "download the GPX", lambda api, i: api.download_activity(i, dl_fmt=Garmin.ActivityDownloadFormat.GPX),
             activity_id, error=GarminRutaError))
 
+    def recorrido_actividad(self, activity_id: str, duracion_s: float) -> list[dict[str, Any]]:
+        """Unit 197 (R-602, G-102): the points with a position of an activity done, `[{distancia_m, altitud_m, lat,
+        lon}]`, read by `key` as in `get_activity_detail` (`maxpoly=0`). [] when Garmin answers it without positions
+        (indoors, GPS off). They stay on this PC, and the errors raised here carry nothing of the answer: neither
+        their text nor what caused them."""
+        fallo: RuntimeError | None = None
+        raw: Any = None
+        try:
+            raw = self._workout_call(
+                "get the route of the activity",
+                lambda api, i: api.get_activity_details(i, maxchart=max(2000, math.ceil(duracion_s or 0) + 60),
+                                                        maxpoly=0),
+                activity_id, error=GarminRutaError)
+        except (GarminRateLimitError, GarminRutaError) as exc:
+            fallo = type(exc)(str(exc))
+        if fallo is None and not (isinstance(raw, dict) and isinstance(raw.get("metricDescriptors"), list)):
+            fallo = GarminRutaError("Garmin Connect did not give the detail of the activity")
+        if fallo is not None:  # raised out of the `except`: without its cause
+            raise fallo
+        indice = {d.get("key"): d.get("metricsIndex") for d in raw["metricDescriptors"] if isinstance(d, dict)}
+        claves = [indice.get(k) for k in ("sumDistance", "directElevation", "directLatitude", "directLongitude")]
+
+        def valor(metricas: list[Any], i: Any) -> float | None:
+            v = metricas[i] if isinstance(i, int) and i < len(metricas) else None
+            return float(v) if isinstance(v, (int, float)) and math.isfinite(v) else None
+
+        filas = [[valor(f.get("metrics") or [], i) for i in claves]
+                 for f in raw.get("activityDetailMetrics") or [] if isinstance(f, dict)]
+        return [{"distancia_m": d, "altitud_m": altitud, "lat": lat, "lon": lon}
+                for d, altitud, lat, lon in filas if None not in (d, lat, lon)]
+
     def iter_days(self, start: date, end: date):
         """Yield each date from start to end inclusive."""
         current = start

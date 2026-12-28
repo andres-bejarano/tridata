@@ -71,6 +71,10 @@ reads only. `preparar_plan_desde_pc` / `importar_plan_desde_pc` also save a plan
 plan whole (its races, phases, weeks with their km, sessions with their blocks) with the warning of a race already in
 another plan that day; a week that ends before it starts or overlaps another is refused naming it.
 
+Unit 197 (REC-100, R-599, R-600, R-603): `perfil_ruta_desde_pc` of a session done works with its detail on the PC, each
+stretch with its time, speed or pace and heart rate, and says which named stretches it passes (`tramos_pc.py`);
+`rutas_desde_pc` also gives the last rides outdoors.
+
 Each save leaves its message in «Desde el PC» (R-196). Nothing here calls a paid AI.
 
 What a tool answers never carries a value of the athlete beyond what the card says; the logs carry ids and counts only.
@@ -105,9 +109,10 @@ from ..plan import Planes
 from ..plan.previsto_sesion import ObjetivosConPlan
 from ..plan.acciones import OFRECER_RELOJ, plan_dicho
 from ..plan import rutas as perfiles
+from ..plan.tramos import FAMILIAS, Tramos
 from ..plan.importar import ErrorPlan, apartados_del_coach, confirmar as confirmar_plan, proponer_ordenado
 from ..storage import DataStore
-from ..sync import RUNNING_TYPES, dentro_de
+from ..sync import CYCLING_TYPES, RUNNING_TYPES, dentro_de
 from ..web.calendario import Sincronizacion
 from ..zapatillas import (AQUI, ErrorZapatilla, Zapatillas, pregunta, tope_sembrado, validar_km, validar_nombre,
                           validar_tope, validar_uso, vista as vista_zapatilla)
@@ -169,6 +174,7 @@ def montar_equipo(db_path: Path | str, *, store: DataStore | None, medicos_dir: 
     token = Path(token) if token is not None else Path(db_path).parent / "google-token.json"
     Suplementacion(db_path)  # unit 082: its tables, as the app makes them at start (what fails leaves no trace)
     zapatillas = Zapatillas(db_path)  # unit 102: its tables too, at start (trap of the 082)
+    Tramos(db_path)  # unit 197: the same, so what only prepares writes nothing
     return Equipo(conversaciones=Conversaciones(db_path), asistente=asistente,
                   medicos=Medicos(db_path, medicos_dir, raiz=docs),
                   calendario=Calendario(db_path, token, None), ahora=ahora, zapatillas=zapatillas, docs=docs)
@@ -1442,7 +1448,7 @@ def _de_garmin(equipo: Equipo, llamada: Callable[[Any], Any]) -> Any:
 
 
 def rutas_desde_pc(equipo: Equipo) -> str:
-    """R-151: the routes saved in Garmin and the last runs done, by their id. Read-only (Garmin is only read)."""
+    """R-151: the routes saved in Garmin and the last runs and rides outdoors done, by their id. Read-only."""
     lineas: list[str] = []
     try:
         guardadas = _de_garmin(equipo, lambda g: g.rutas_guardadas())
@@ -1458,26 +1464,28 @@ def rutas_desde_pc(equipo: Equipo) -> str:
             sube = f" · +{round(r['sube_m'])} m" if r.get("sube_m") is not None else ""
             lineas.append(f"- {r['id']} · {r['nombre']}{km}{sube}")
     a = equipo.asistente
-    hechas = []
-    if a.store is not None:
-        hechas = [x for x in a.store.activities_between(DESDE_SIEMPRE, a.hoy())
-                  if x.get("activity_type") in RUNNING_TYPES and x.get("distance_meters")]
-        hechas.sort(key=lambda x: (x.get("activity_date") or "", x["activity_id"]), reverse=True)
-    if hechas:
-        lineas.append("Carreras ya hechas (get_perfil_ruta con actividad = su id):")
+    todas = a.store.activities_between(DESDE_SIEMPRE, a.hoy()) if a.store is not None else []
+    todas.sort(key=lambda x: (x.get("activity_date") or "", x["activity_id"]), reverse=True)
+    for titulo, sin_nombre, tipos in (("Carreras ya hechas", "Carrera", RUNNING_TYPES),
+                                      ("Salidas en bici ya hechas", "Salida", FAMILIAS["bici"])):  # unit 197 (R8)
+        hechas = [x for x in todas if x.get("activity_type") in tipos and x.get("distance_meters")]
+        if hechas:
+            lineas.append(f"{titulo} (get_perfil_ruta con actividad = su id):")
         for x in hechas[:RUTAS_HECHAS]:
             sube = f" · +{round(x['elevation_gain_m'])} m" if x.get("elevation_gain_m") is not None else ""
-            lineas.append(f"- {x['activity_id']} · {x.get('name') or 'Carrera'} · {x.get('activity_date')} · "
+            lineas.append(f"- {x['activity_id']} · {x.get('name') or sin_nombre} · {x.get('activity_date')} · "
                           f"{_coma(round(float(x['distance_meters']) / 1000, 1))} km{sube}")
     lineas.append("O un GPX del PC: get_perfil_ruta con gpx = la ruta del fichero.")
     return "\n".join(lineas)
 
 
 def texto_perfil(p: dict) -> str:
-    """The profile in words: km, climb, stretches and the altitude every 100 m. Never a coordinate (G-57)."""
+    """The profile in words: km, climb, stretches (of a session done, with their `medida`: unit 197) and the altitude
+    every 100 m. Never a coordinate (G-57)."""
     tramos = "\n".join(
         f"- km {_coma(t['desde_km'])}–{_coma(t['hasta_km'])} · {t['terreno']} {t['desnivel_m']:+d} m"
         + (f" ({_coma(abs(t['pendiente_pct']))} %)" if t["terreno"] != "llano" else "")
+        + (f" · {perfiles.texto_medida(t['medida'], p['a_pie'])}" if "medida" in t else "")
         for t in p["tramos"])
     return (f"Perfil de la ruta {perfiles.resumen(p)}. Solo su perfil: sus coordenadas se quedan en el PC.\n"
             f"Tramos:\n{tramos}\n"
@@ -1487,9 +1495,33 @@ def texto_perfil(p: dict) -> str:
             "guardar_estrategia.")
 
 
+SIN_TIEMPOS = ("De esta salida no hay tiempos ni pulso por tramo: en el PC no están sus datos segundo a segundo (o no "
+               "traen altitud).")
+
+
+def _perfil_hecha(equipo: Equipo, hecha: dict) -> dict:
+    """Unit 197 (R-599, R-600): the profile of a session done, with the measures of each stretch, from its detail on the
+    PC; without it (or without altitude in it) from its GPX of Garmin, as before, without measures."""
+    ident, tipo = str(hecha["activity_id"]), hecha.get("activity_type")
+    nombre = hecha.get("name") or ("Salida" if tipo in CYCLING_TYPES else "Carrera")
+    store = equipo.asistente.store
+    if store is not None and tipo in (*CYCLING_TYPES, *RUNNING_TYPES, *FAMILIAS["caminata"]):
+        detalle = store.leer_detalle(ident)
+        if detalle is not None:
+            try:
+                p = perfiles.perfil(perfiles.puntos_detalle(detalle), nombre, "actividad")
+                return perfiles.con_medidas(p, detalle, a_pie=tipo not in CYCLING_TYPES)
+            except perfiles.RutaMal:
+                log.info("the detail on the PC gives no profile: its GPX is asked for")
+    datos = _de_garmin(equipo, lambda g: g.gpx_actividad(ident))
+    return perfiles.perfil(perfiles.puntos_gpx(datos), nombre, "actividad")
+
+
 def perfil_ruta_desde_pc(equipo: Equipo, garmin: Any = None, actividad: Any = None, gpx: Any = None) -> str:
     """R-152..R-154: the profile of a route saved in Garmin, of a run done or of a GPX of the PC. Without altitude or
-    without Garmin it says so and asks for a GPX (R-153). Read-only."""
+    without Garmin it says so and asks for a GPX (R-153). Read-only. Of a session done (unit 197), also what `_perfil_hecha`
+    adds and the named stretches it passes (R-603)."""
+    hecha: dict | None = None
     try:
         if isinstance(gpx, str) and gpx.strip():
             if equipo.docs is None:
@@ -1517,8 +1549,7 @@ def perfil_ruta_desde_pc(equipo: Equipo, garmin: Any = None, actividad: Any = No
             hecha = store.get_activity(actividad.strip()) if store is not None else None
             if not hecha:
                 return "Esa actividad no está en el PC: mira sus ids con get_rutas."
-            datos = _de_garmin(equipo, lambda g: g.gpx_actividad(actividad.strip()))
-            p = perfiles.perfil(perfiles.puntos_gpx(datos), hecha.get("name") or "Carrera", "actividad")
+            p = _perfil_hecha(equipo, hecha)
         else:
             return "Dime qué ruta: garmin (su id de get_rutas), actividad (su id) o gpx (la ruta del fichero en el PC)."
     except _GarminCaido as exc:
@@ -1530,7 +1561,12 @@ def perfil_ruta_desde_pc(equipo: Equipo, garmin: Any = None, actividad: Any = No
     except (TypeError, ValueError, OSError):
         return "No puedo leer esa ruta: pide a Andrés el GPX y pásame la ruta del fichero en su PC."
     log.info("route profile for the PC (%s, %d stretches)", p["fuente"], len(p["tramos"]))
-    return texto_perfil(p)
+    if hecha is None:
+        return texto_perfil(p)
+    from .tramos_pc import tramos_de_la_salida  # here: it imports from this module
+
+    partes = [texto_perfil(p), "" if "a_pie" in p else SIN_TIEMPOS, tramos_de_la_salida(equipo, hecha)]
+    return "\n".join(x for x in partes if x)
 
 
 __all__ = ["LARGO_NOTA", "NOMBRES_EQUIPO", "PAPELES_NOTA", "PSICOLOGO", "nota_desde_pc", "MAX_DIAS_COMIDAS", "comidas_desde_pc", "NADA", "PAPELES_PC", "TITULO", "Equipo", "analiticas_pendientes", "apuntar_comida_desde_pc",

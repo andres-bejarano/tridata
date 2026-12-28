@@ -9,11 +9,17 @@ less than 10 m is flat. A route without altitude raises `SinAltitud`: the profil
 
 The profile carries km and metres only: latitude and longitude are used to measure the distance of a GPX and are
 dropped here, so they never reach the coach (`conversaciones.desde_pc.perfil_ruta_desde_pc`, G-57).
+
+Unit 197 (R-599, R-600): the profile of a session done comes from its detail second by second, already on the PC
+(`puntos_detalle`), and `con_medidas` adds to each stretch its time (of the timer of the session: no pauses), its
+speed and its heart rate (`medir`). What is not there is None, never a zero.
 """
 from __future__ import annotations
 
 import math
 import xml.etree.ElementTree as ET  # noqa: S405 - the athlete's own GPX on his PC; a DOCTYPE is refused below
+from bisect import bisect_left
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -124,6 +130,15 @@ def puntos_garmin(puntos: list[dict[str, Any]]) -> list[Punto]:
     return salida
 
 
+def puntos_detalle(detalle: Mapping[str, Sequence[float | None]]) -> list[Punto]:
+    """Unit 197: the points (distance and altitude) of a session, from its detail on the PC (`storage.leer_detalle`)."""
+    salida: list[Punto] = []
+    for d, altitud in zip(detalle["distancia"], detalle["altura"], strict=True):
+        if d is not None and (not salida or d >= salida[-1].distancia_m):
+            salida.append(Punto(d, altitud))
+    return salida
+
+
 def _interpolar(puntos: list[Punto], d: float) -> float:
     """The altitude at `d` metres, between the two points with altitude around it."""
     bajo, alto = 0, len(puntos) - 1
@@ -226,6 +241,83 @@ def perfil(puntos: list[Punto], nombre: str, fuente: str) -> dict[str, Any]:
             "paso_m": PASO_M, "altitudes": [round(a) for a in alturas], "tramos": tramos}
 
 
+# -- unit 197 (R-599, R-600): the time, the speed and the heart rate of a stretch of a session done ----------------------
+
+_CON_PULSO = 0.9  # a stretch says its HR if at least this part of its seconds has it (a second lost is not a gap)
+
+
+def _serie(detalle: Mapping[str, Sequence[float | None]]) -> list[tuple[float, float, float | None]]:
+    """(metres, seconds of the timer, HR) of each point with both, always forward."""
+    serie: list[tuple[float, float, float | None]] = []
+    for d, t, pulso in zip(detalle["distancia"], detalle["t"], detalle["pulso"], strict=True):
+        if d is not None and t is not None and (not serie or (d >= serie[-1][0] and t >= serie[-1][1])):
+            serie.append((d, t, pulso))
+    return serie
+
+
+def _reloj_en(serie: list[tuple[float, float, float | None]], d: float) -> float:
+    """The timer when it got to that metre (the first time: what it stood still there is of the next stretch)."""
+    i = bisect_left(serie, d, key=lambda p: p[0])
+    if i == 0 or serie[i][0] == d:
+        return serie[i][1]
+    (d1, t1, _), (d2, t2, _) = serie[i - 1], serie[i]
+    return t1 + (t2 - t1) * (d - d1) / (d2 - d1)
+
+
+def _medir(serie: list[tuple[float, float, float | None]], desde_m: float, hasta_m: float) -> dict[str, Any] | None:
+    if len(serie) < 2:
+        return None
+    desde, hasta = max(desde_m, serie[0][0]), min(hasta_m, serie[-1][0])
+    if hasta <= desde:
+        return None
+    segundos = _reloj_en(serie, hasta) - _reloj_en(serie, desde)
+    if segundos <= 0:
+        return None
+    pulsos = [p for d, _, p in serie if desde <= d <= hasta]
+    con = [p for p in pulsos if p]
+    hay = bool(con) and len(con) >= _CON_PULSO * len(pulsos)
+    return {"segundos": segundos, "kmh": (hasta - desde) / segundos * 3.6,
+            "pulso_medio": round(sum(con) / len(con)) if hay else None, "pulso_max": round(max(con)) if hay else None}
+
+
+def medir(detalle: Mapping[str, Sequence[float | None]], desde_m: float, hasta_m: float) -> dict[str, Any] | None:
+    """`{segundos, kmh, pulso_medio, pulso_max}` of a session between two of its metres; the HR None when it is
+    missing in it (R-600). None if there is nothing to measure there."""
+    return _medir(_serie(detalle), desde_m, hasta_m)
+
+
+def con_medidas(p: dict[str, Any], detalle: Mapping[str, Sequence[float | None]], a_pie: bool) -> dict[str, Any]:
+    """The profile `p` of that same detail with the `medida` of each stretch (`medir`), and whether it is on foot."""
+    serie, inicio = _serie(detalle), puntos_detalle(detalle)[0].distancia_m
+    ultimo = len(p["tramos"]) - 1
+    tramos = [{**t, "medida": _medir(serie, inicio + t["desde_km"] * 1000,
+                                     math.inf if i == ultimo else inicio + t["hasta_km"] * 1000)}
+              for i, t in enumerate(p["tramos"])]
+    return {**p, "tramos": tramos, "a_pie": a_pie}
+
+
+def texto_tiempo(segundos: float) -> str:
+    """«25 min 48 s», «1 h 05 min 12 s»."""
+    s = round(segundos)
+    if s >= 3600:
+        return f"{s // 3600} h {s % 3600 // 60:02d} min {s % 60:02d} s"
+    return f"{s // 60} min {s % 60:02d} s"
+
+
+def texto_medida(medida: dict[str, Any] | None, a_pie: bool) -> str:
+    """«25 min 48 s · 13,7 km/h · pulso 159 de media y 184 de máximo» (on foot, its pace)."""
+    if medida is None:
+        return "sin tiempo ni pulso"
+    if a_pie:
+        ritmo = round(3600 / medida["kmh"])
+        velocidad = f"{ritmo // 60}:{ritmo % 60:02d} min/km"
+    else:
+        velocidad = f"{_km(round(medida['kmh'], 1))} km/h"
+    pulso = ("sin pulso" if medida["pulso_medio"] is None
+             else f"pulso {medida['pulso_medio']} de media y {medida['pulso_max']} de máximo")
+    return f"{texto_tiempo(medida['segundos'])} · {velocidad} · {pulso}"
+
+
 def _km(x: float) -> str:
     return f"{x:g}".replace(".", ",") if float(x).is_integer() else f"{x:.1f}".replace(".", ",")
 
@@ -236,5 +328,6 @@ def resumen(p: dict[str, Any]) -> str:
             f"+{p['sube_m']} m / −{p['baja_m']} m")
 
 
-__all__ = ["FUENTES", "PASO_M", "SIN_ALTITUD", "Punto", "RutaMal", "SinAltitud", "nombre_gpx", "perfil",
-           "puntos_garmin", "puntos_gpx", "resumen"]
+__all__ = ["FUENTES", "PASO_M", "SIN_ALTITUD", "Punto", "RutaMal", "SinAltitud", "con_medidas", "medir",
+           "nombre_gpx", "perfil", "puntos_detalle", "puntos_garmin", "puntos_gpx", "resumen", "texto_medida",
+           "texto_tiempo"]

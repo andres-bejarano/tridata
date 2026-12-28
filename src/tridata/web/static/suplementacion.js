@@ -19,6 +19,12 @@
 // card of a new dose open), opens under them the chart of the caffeine of the last weeks (cafeina.js) and folds it
 // again. It stays open while the same day is painted again, and asks the chart again when the caffeine of the day
 // changes; another day comes with it closed. Nothing of it changes doses, kcal or margin.
+//
+// Unit 196 (REC-99, R-594..R-598): the milk of a coffee in its card: which one (the known ones, from /api/leche, or
+// «Otra…»), its ml and its kcal, worked out from the ml and corrected by hand (a correction is kept per ml). It is
+// saved with the coffee, as a food of the day; without ml there is none. A coffee whose milk was said to the team only
+// says which one. Each coffee shows «+100 ml · 46 kcal» and the title the kcal of milk of the day (already in the
+// total). Deleting a coffee, or marking it «solo», warns before that its own milk goes too.
 
 import { el } from "./comun.js";
 import { formatoNumero } from "./formato.js";
@@ -31,6 +37,7 @@ const TIPOS = [["gel", "Gel"], ["sal", "Pastilla de sal"]];
 const mgTexto = formatoNumero({ maximumFractionDigits: 0 });
 const numTexto = formatoNumero({ maximumFractionDigits: 1 });
 let abierta = null; // { clave: "toma:N" | "nueva:AAAA-MM-DD", nodo } kept between repaints (what is typed stays)
+let leches = []; // unit 196: the milks of the day painted, to say which one a coffee carries and what goes with it
 let productos = []; // the saved gels and salts (unit 109), from the day or from /api/producto
 let desplegada = null; // unit 122: the day (AAAA-MM-DD) whose block is unfolded on this screen, or null
 let cafeina = null; // unit 185: the chart open { fecha, nodo, recargar, huella }, or null
@@ -71,12 +78,15 @@ function mgDeToma(t) {
 
 function filaToma(t, alTocar, enCarrera = false) {
   const leche = t.que !== "cafe" ? "" : t.solo ? "solo" : t.leche_ml ? `+${mgTexto.format(t.leche_ml)} ml` : "";
+  const conKcal = Boolean(t.leche_ml) && !vacio(t.leche_kcal); // unit 196 (R-596): on its own line, under its name
   const cuando = enCarrera ? `min ${t.minuto}` : t.hora ?? "—";
   const boton = el("button", { type: "button", className: "toma" },
     el("span", { className: "toma-hora num", textContent: cuando }),
     el("span", { className: "toma-que", textContent: mayuscula(t.texto) }),
     el("span", { className: "toma-mg num", textContent: mgDeToma(t) }),
-    el("span", { className: "toma-leche num", textContent: leche }));
+    el("span", { className: "toma-con-leche num" + (conKcal ? " con-kcal" : "") },
+      el("span", { className: "toma-leche", textContent: leche }),
+      conKcal ? el("span", { className: "toma-leche-kcal", textContent: ` · ${mgTexto.format(t.leche_kcal)} kcal` }) : null));
   boton.dataset.id = t.id;
   boton.addEventListener("click", alTocar);
   return el("li", {}, boton);
@@ -177,6 +187,90 @@ async function borrarCon(ruta) {
   }
 }
 
+// Unit 196 (R-598): what goes with a coffee when it is deleted or marked «solo»: the milk said only for it.
+function avisoSuLeche(t) {
+  const suyas = leches.filter((x) => x.cafes?.length === 1 && x.cafes[0] === t.id);
+  if (!suyas.length) return "";
+  return `Se quita también su leche (${mgTexto.format(suyas.reduce((n, x) => n + (x.kcal ?? 0), 0))} kcal).`;
+}
+
+// Unit 196 (R-594, R-595, R-597): the milk of a coffee in its card. `leer()` gives what to send ({} when nothing
+// changed, or {error} saying what is missing); `ver(si)` shows or hides it.
+function campoLeche(t, { api }) {
+  const delEquipo = t && leches.find((x) => x.origen !== "app" && x.cafes?.includes(t.id));
+  if (delEquipo) {
+    const nota = el("p", { className: "leche-equipo suave",
+      textContent: `Lleva «${delEquipo.nombre}», que dijiste al equipo: para cambiarla, díselo al coach.` });
+    return { nodo: nota, ver: (si) => { nota.hidden = !si; }, leer: () => ({}) };
+  }
+  const mia = t && leches.find((x) => x.origen === "app" && x.cafes?.includes(t.id));
+  const OTRA = "";
+  const cual = selector("Leche", [[OTRA, "Otra…"]], OTRA);
+  const nombre = campo("Qué leche", el("input", { type: "text", placeholder: "leche de avena" }));
+  const ml = numero("ml de leche", mia?.ml, "any");
+  const kcal = numero("kcal de la leche", mia?.kcal, "any");
+  ml.entrada.placeholder = "sin leche";
+  const valor = (c) => (c.entrada.value.trim() === "" ? null : Number(c.entrada.value));
+  const redonda = (n) => Math.round(n * 10) / 10;
+  let conocidas = [];
+  let por100 = null; // the kcal per 100 ml in use: the known ones of that milk, or the ones corrected by hand
+  const deLaConocida = () => conocidas.find((x) => x.nombre === cual.entrada.value)?.kcal_100ml ?? null;
+  const calcular = () => {
+    if (por100 === null) return;
+    kcal.entrada.value = valor(ml) === null ? "" : String(redonda(por100 * valor(ml) / 100));
+  };
+  const corregida = () => { // the kcal by hand are kept as theirs per 100 ml
+    if (valor(kcal) !== null && valor(ml)) por100 = valor(kcal) * 100 / valor(ml);
+  };
+  const verOtra = () => { nombre.hidden = cual.entrada.value !== OTRA; };
+  const llenar = (lista, elegida) => {
+    conocidas = lista;
+    cual.entrada.replaceChildren(...lista.map((x) => el("option", { value: x.nombre, textContent: x.nombre })),
+      el("option", { value: OTRA, textContent: "Otra…" }));
+    cual.entrada.value = lista.some((x) => x.nombre === elegida) ? elegida : OTRA;
+    verOtra();
+  };
+  const lasMias = mia ? [{ nombre: mia.nombre, kcal_100ml: mia.ml ? (mia.kcal ?? 0) * 100 / mia.ml : null }] : [];
+  llenar(lasMias, mia?.nombre);
+  corregida();
+  const por100Inicial = por100;
+  let tocada = false; // what he is already choosing or typing is never changed when the known ones arrive
+  cual.entrada.addEventListener("change", () => {
+    tocada = true;
+    verOtra();
+    por100 = deLaConocida();
+    if (por100 === null) kcal.entrada.value = ""; // never the kcal of the milk that was chosen before
+    calcular();
+  });
+  ml.entrada.addEventListener("input", calcular);
+  kcal.entrada.addEventListener("input", corregida);
+  nombre.entrada.addEventListener("input", () => { tocada = true; });
+  api("/api/leche").then(({ ok, datos }) => {
+    if (!ok || !Array.isArray(datos.leches)) return; // without them, «Otra…» (and its own) is still there
+    const lista = mia && !datos.leches.some((x) => x.nombre === mia.nombre) ? [...lasMias, ...datos.leches] : datos.leches;
+    llenar(lista, tocada ? cual.entrada.value : mia?.nombre ?? lista[0]?.nombre);
+    const conocida = deLaConocida();
+    if (conocida === null || tocada) return;
+    // its kcal are the known ones: go on with them, without what rounding a few ml took
+    const suyas = !mia || Math.abs(conocida * mia.ml / 100 - (mia.kcal ?? 0)) < 0.5;
+    if (suyas && por100Inicial === por100) { por100 = conocida; if (!mia) calcular(); }
+  });
+  const nodo = el("div", { className: "leche-cafe" }, cual, nombre, el("div", { className: "fila" }, ml, kcal));
+  return {
+    nodo,
+    ver: (si) => { nodo.hidden = !si; },
+    leer: () => {
+      if (ml.entrada.validity.badInput || kcal.entrada.validity.badInput) return { error: "Los ml y las kcal de la leche tienen que ser números." };
+      if (valor(ml) === null) return mia ? { leche: null } : {};
+      const que = (cual.entrada.value === OTRA ? nombre.entrada.value : cual.entrada.value).trim();
+      if (!que) return { error: "Pon qué leche es." };
+      if (valor(kcal) === null) return { error: "Pon las kcal de la leche." };
+      if (mia && que === mia.nombre && valor(ml) === mia.ml && valor(kcal) === mia.kcal) return {};
+      return { leche: { nombre: que, ml: valor(ml), kcal: valor(kcal) } };
+    },
+  };
+}
+
 // The card of a dose: a change (`t`) or a new one (`t` null, on `fecha`). `enviar` saves; `borrar` only for a change.
 function fichaToma(t, fecha, { api, alCambiar, cerrar }) {
   const nueva = t === null;
@@ -187,6 +281,15 @@ function fichaToma(t, fecha, { api, alCambiar, cerrar }) {
     value: nueva || t.mg === null ? "" : String(t.mg) }));
   const solo = el("input", { type: "checkbox", checked: !nueva && Boolean(t.solo) });
   const soloCampo = el("label", { className: "campo-solo" }, solo, el("span", { textContent: "Solo (sin leche)" }));
+  const leche = campoLeche(t, { api });
+  const avisoLeche = el("p", { className: "aviso-leche", hidden: true });
+  const verLeche = () => { // unit 196: a coffee «solo» carries none, and loses its own on saving
+    const cafe = que.entrada.value === "cafe";
+    leche.ver(cafe && !solo.checked);
+    avisoLeche.textContent = !nueva && cafe && solo.checked && !t.solo ? avisoSuLeche(t) : "";
+    avisoLeche.hidden = !avisoLeche.textContent;
+  };
+  solo.addEventListener("change", verLeche);
   const dosis = campo("Dosis", el("input", { type: "text", value: nueva ? "" : t.dosis ?? "", placeholder: "opcional" }));
   // unit 109: a gel or a salt (the values per unit: what is kept is × the number)
   const porUnidad = (clave) => (nueva || !deCarrera(t.que) || vacio(t[clave]) ? null : t[clave] / (t.cantidad || 1));
@@ -217,6 +320,7 @@ function fichaToma(t, fecha, { api, alCambiar, cerrar }) {
     for (const nodo of deGelSal) nodo.hidden = !deCarrera(q);
     mgUnidad.hidden = q !== "gel";
     dosis.hidden = q !== "b12";
+    verLeche();
     if (deCarrera(q)) opcionesProducto(producto.entrada, q, producto.entrada.value || elegido);
   };
   que.entrada.addEventListener("change", verQue);
@@ -237,6 +341,11 @@ function fichaToma(t, fecha, { api, alCambiar, cerrar }) {
     if (nueva) Object.assign(cuerpo, { dia: fecha, que: q });
     if (q === "cafe") {
       Object.assign(cuerpo, { forma: forma.entrada.value, solo: solo.checked });
+      if (!solo.checked) {
+        const { error, ...suya } = leche.leer();
+        if (error) { avisar(error); return; }
+        Object.assign(cuerpo, suya);
+      }
       const escrito = mg.entrada.value.trim();
       if (nueva ? escrito !== "" : escrito !== (t.mg === null ? "" : String(t.mg))) cuerpo.mg = escrito === "" ? null : Number(escrito);
     } else if (q === "b12") {
@@ -263,7 +372,7 @@ function fichaToma(t, fecha, { api, alCambiar, cerrar }) {
   });
   const tarjeta = el("article", { className: "tarjeta ficha-toma" + (nueva ? " nueva" : "") },
     ...(nueva ? [que] : []), producto, nombre, el("div", { className: "fila" }, hora, forma, mg),
-    el("div", { className: "fila" }, cantidad, mgUnidad, sodio, minuto), soloCampo, dosis, aviso, acciones);
+    el("div", { className: "fila" }, cantidad, mgUnidad, sodio, minuto), soloCampo, avisoLeche, leche.nodo, dosis, aviso, acciones);
   if (nueva) {
     // unit 109: the saved products, managed from «Añadir»
     const verProductos = el("button", { type: "button", className: "ver-productos", textContent: "Productos" });
@@ -280,13 +389,18 @@ function fichaToma(t, fecha, { api, alCambiar, cerrar }) {
   }
   const borrar = el("button", { type: "button", className: "peligro", textContent: "Borrar" });
   const cuando = !vacio(t.minuto) ? `del min ${t.minuto}` : `de las ${t.hora}`;
-  const pregunta = el("div", { className: "confirmar-borrado", hidden: true },
-    el("p", { textContent: `¿Borrar ${t.texto} ${cuando}?` }));
+  const laPregunta = el("p");
+  const pregunta = el("div", { className: "confirmar-borrado", hidden: true }, laPregunta);
   const si = el("button", { type: "button", className: "peligro principal", textContent: "Sí, borrar" });
   const no = el("button", { type: "button", textContent: "No" });
   pregunta.append(el("div", { className: "acciones" }, si, no));
   const preguntar = (si_) => { pregunta.hidden = !si_; acciones.hidden = si_; borrar.hidden = si_; };
-  borrar.addEventListener("click", () => { avisar(""); preguntar(true); si.focus(); });
+  borrar.addEventListener("click", () => {
+    avisar("");
+    laPregunta.textContent = `¿Borrar ${t.texto} ${cuando}? ${avisoSuLeche(t)}`.trim();
+    preguntar(true);
+    si.focus();
+  });
   no.addEventListener("click", () => preguntar(false));
   si.addEventListener("click", async () => {
     si.disabled = true;
@@ -321,6 +435,7 @@ export function pintarSuplementacion(dia, { api, alCambiar }) {
   const s = dia.suplementacion ?? { tomas: [], cafeina_mg: 0, ultima: null, leche: null };
   const carrera = s.en_carrera ?? [];
   if (Array.isArray(dia.productos)) productos = dia.productos;
+  leches = s.leches ?? [];
   const repintar = () => pintarSuplementacion(dia, { api, alCambiar });
   const cerrar = () => { abierta = null; repintar(); };
   const opciones = { api, alCambiar, cerrar };
@@ -342,6 +457,9 @@ export function pintarSuplementacion(dia, { api, alCambiar }) {
     repintar();
   });
   if (todas.length) cab.append(el("span", { className: "sup-resumen num", textContent: resumenCafeina(s) }));
+  if (s.leche && !vacio(s.leche.kcal)) { // unit 196 (R-596): already in the total of the day
+    cab.append(el("span", { className: "sup-leche-kcal num", textContent: `${mgTexto.format(s.leche.kcal)} kcal de leche` }));
+  }
   const nodos = [cab];
   const plegables = [];
   const lista = (tomas, clase, enCarrera) => {

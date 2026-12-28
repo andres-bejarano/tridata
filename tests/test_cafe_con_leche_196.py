@@ -157,6 +157,25 @@ def test_cambiar_los_ml_cambia_esa_leche(mundo):  # R5 · R-595, C-773
     assert mundo.leches() == [("leche de avena", 150, "ml", 60)] and _toma(r.json()["dia"], "10:30")["leche_ml"] == 150
 
 
+def test_la_leche_es_un_alimento_como_los_demas(mundo):  # R5: as «Añadir a mano» and its change would leave it
+    toma = mundo.cafe(leche=SEMI)["toma"]
+    a_mano = mundo.registro.anadir(Alimento(nombre="leche semidesnatada", dia=HOY, cantidad=100, unidad="ml", kcal=46),
+                                   hoy=HOY)
+    puesta = next(a for a in mundo.registro.apuntes_del_dia(HOY) if a["nombre"] == "leche semidesnatada")
+    otra_vez = ("id", "creado")
+    assert {k: v for k, v in puesta.items() if k not in otra_vez} == {k: v for k, v in a_mano.items()
+                                                                     if k not in otra_vez}
+    mundo.sql("UPDATE alimento_apuntado SET proteina_g = 3.2, hidratos_g = 4.8, grasa_g = 1.6, "
+              "macros_origen = 'estimado' WHERE nombre = 'leche semidesnatada'")  # as the team fills them in (101)
+    for nueva in ({**SEMI, "ml": 150, "kcal": 69}, {"nombre": "leche de avena", "ml": 150, "kcal": 60}):
+        mundo.cambiar(toma["id"], leche=nueva)
+        mundo.registro.cambiar(a_mano["id"], {"nombre": nueva["nombre"], "cantidad": nueva["ml"], "unidad": "ml",
+                                              "kcal": nueva["kcal"]})
+        una, otra = mundo.registro.alimento(puesta["id"]), mundo.registro.alimento(a_mano["id"])
+        assert {k: v for k, v in una.items() if k not in otra_vez} == {k: v for k, v in otra.items()
+                                                                      if k not in otra_vez}
+
+
 @pytest.mark.parametrize("vacia", [None, {"nombre": "leche semidesnatada", "ml": None, "kcal": 46},
                                    {"nombre": "leche semidesnatada", "ml": ""}])
 def test_dejar_los_ml_vacios_quita_la_leche(mundo, vacia):  # R5

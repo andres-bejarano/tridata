@@ -32,7 +32,7 @@ coffees said, so its spread stays the same.
 Unit 196 (REC-99, G-60, G-61, R-594..R-598): the milk of a coffee, put in the app with it. It is a food of the day like
 the one said to the team, marked `origen` «app» and only of its coffee (`cafes` == [that dose]); the ones of before and
 the team's are «equipo». `apuntar` and `cambiar` take it in `leche` and write the coffee and its milk in ONE
-transaction, or nothing (`_ComidasEnCurso`: the rules of `RegistroComidas` over the connection already open). Deleting
+transaction, or nothing. Deleting
 a coffee, or marking it «solo», takes away the milk said only for it, whoever said it (R-598). Each dose of the
 summary carries `leche_kcal`, its part of the kcal: only to see them, the day already counts them once.
 """
@@ -43,8 +43,6 @@ import math
 import re
 import sqlite3
 from collections import defaultdict
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Final
@@ -52,7 +50,7 @@ from typing import Any, Final
 from ..conexion import BaseSQLite
 from ..storage import DEFAULT_DB_PATH
 from .recetas import normalizar
-from .registro import SECCIONES, Alimento, RegistroComidas, validar_seccion
+from .registro import MACROS, SECCIONES, Alimento, RegistroComidas, _estado, macros_al_cambiar, validar_seccion
 
 TOMAS = ("cafe", "b12", "gel", "sal")
 TIPOS_PRODUCTO = ("gel", "sal")
@@ -622,16 +620,37 @@ def _origen_leche_196(db_path: Path) -> None:
         conn.close()
 
 
-class _ComidasEnCurso(RegistroComidas):
-    """Unit 196 (R-595): `RegistroComidas` over a connection already open: a food is written with the same rules as
-    any other, inside the transaction of whoever opened it (which saves it, or undoes it, with the rest)."""
+# unit 196 (R-595): the food of a milk inside the transaction of its coffee, with the checks and rules of
+# `RegistroComidas` (whose methods open one of their own), as `asistente/dia.py` does with its change
+def _anadir_alimento(conn: sqlite3.Connection, campos: dict[str, Any], dia: str, hoy: date) -> int:
+    """As `RegistroComidas.anadir`: by hand, without a section, planned if its day has not come. Its id."""
+    a = Alimento.desde_dict({**campos, "dia": dia})
+    RegistroComidas.validar([a])
+    cur = conn.execute(
+        "INSERT INTO alimento_apuntado (dia, nombre, cantidad, unidad, kcal, estado, estimado, supuestos, "
+        "pendiente_cantidad, creado) VALUES (?, ?, ?, ?, ?, ?, 0, '[]', 0, ?)",
+        (dia, a.nombre, a.cantidad, a.unidad, a.kcal, _estado(a.dia, hoy),
+         datetime.now().isoformat(timespec="seconds")))
+    return int(cur.lastrowid or 0)
 
-    def __init__(self, conn: sqlite3.Connection) -> None:  # the store is already open: its tables are there
-        self._conn = conn
 
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        yield self._conn
+def _cambiar_alimento(conn: sqlite3.Connection, alimento_id: int, campos: dict[str, Any]) -> None:
+    """As `RegistroComidas.cambiar`: its day and state stay; new kcal are no longer estimated; the macros follow
+    `macros_al_cambiar`."""
+    fila = RegistroComidas._leer(conn, alimento_id)  # noqa: SLF001 - the same row as the screen by hand
+    a = Alimento.desde_dict({**campos, "dia": fila["dia"]})
+    RegistroComidas.validar([a])
+    mismas = a.kcal == fila["kcal"]
+    otro = normalizar(a.nombre) != normalizar(fila["nombre"])
+    macros = macros_al_cambiar(fila, dict.fromkeys(MACROS), a.kcal, otro)
+    conn.execute(
+        "UPDATE alimento_apuntado SET nombre = ?, cantidad = ?, unidad = ?, kcal = ?, estimado = ?, origen = ?, "
+        "provisional = ?, pendiente_cantidad = 0, proteina_g = ?, hidratos_g = ?, grasa_g = ? WHERE id = ?",
+        (a.nombre, a.cantidad, a.unidad, a.kcal, int(bool(fila["estimado"]) and mismas),
+         fila["origen"] if mismas else None, int(bool(fila["provisional"]) and mismas),
+         *(macros[k] for k in MACROS), alimento_id))
+    if otro or all(macros[k] is None for k in MACROS):
+        conn.execute("UPDATE alimento_apuntado SET macros_origen = NULL WHERE id = ?", (alimento_id,))
 
 
 class Suplementacion(BaseSQLite):
@@ -882,7 +901,7 @@ class Suplementacion(BaseSQLite):
     @staticmethod
     def _quitar_leches(conn: sqlite3.Connection, leches: list[dict]) -> None:
         for x in leches:
-            _ComidasEnCurso(conn).borrar(x["alimento_id"])
+            conn.execute("DELETE FROM alimento_apuntado WHERE id = ?", (x["alimento_id"],))
             conn.execute("DELETE FROM leche_cafes WHERE alimento_id = ?", (x["alimento_id"],))
 
     def _poner_leche(self, conn: sqlite3.Connection, toma: dict, leche: object, hoy: date) -> None:
@@ -900,13 +919,12 @@ class Suplementacion(BaseSQLite):
         if ajena is not None:
             raise ValueError(f"ese café ya lleva «{ajena['nombre']}», dicha al equipo para él: para cambiarla, "
                              "díselo al equipo")
-        comidas = _ComidasEnCurso(conn)
         if mia is not None:
-            comidas.cambiar(mia["alimento_id"], campos)
+            _cambiar_alimento(conn, mia["alimento_id"], campos)
             return
-        puesta = comidas.anadir(Alimento.desde_dict({**campos, "dia": toma["dia"]}), hoy)
+        alimento_id = _anadir_alimento(conn, campos, toma["dia"], hoy)
         conn.execute("INSERT INTO leche_cafes (alimento_id, dia, cafes, origen) VALUES (?, ?, ?, ?)",
-                     (puesta["id"], toma["dia"], json.dumps([toma["id"]]), APP))
+                     (alimento_id, toma["dia"], json.dumps([toma["id"]]), APP))
 
     def leches_conocidas(self) -> list[dict]:
         """R-594: the milks to choose from, {nombre, kcal_100ml}: the ones already used, the last used first and with

@@ -64,7 +64,6 @@ RUTAS = """
 /api/toma/{id:int} POST
 /api/toma/{id:int} DELETE
 /api/cafeina GET,HEAD
-/api/leche GET,HEAD
 /api/producto GET,HEAD
 /api/producto POST
 /api/producto/{id:int} POST

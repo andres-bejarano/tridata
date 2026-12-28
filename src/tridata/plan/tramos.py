@@ -37,6 +37,7 @@ _MEDIO_M = 100  # how near its intermediate points
 _LARGO = 0.10  # ±10 %
 _MEDIOS_CADA_M, _MEDIOS_MINIMO = 500, 5
 _MARGEN_SENTIDO_M = 15  # what a GPS cannot tell between going and coming back by the same road
+_PARES = 8  # how many pairs of start and end are tried of each two times it comes near them
 _PASO_TRAMO_M, _PASO_BUSCA_M = 50, 10
 _HUECO_M = 500  # a piece whose route has a longer hole is not kept
 _DESNIVEL_M, _DESNIVEL = 30, 0.35  # what two sessions may differ in the climb of the same stretch (m, or its part)
@@ -190,6 +191,27 @@ def _es_el_tramo(ruta: list[Sitio], b: int, e: int, tramo: Trozo) -> bool:
     return al_derecho <= al_reves + _MARGEN_SENTIDO_M
 
 
+def _pasadas(vez: list[tuple[int, float]]) -> list[tuple[int, float]]:
+    """Each approach to that place of one of `_cerca` (its local minima): who turns round beside it passes it twice."""
+    return [x for k, x in enumerate(vez)
+            if (k == 0 or x[1] < vez[k - 1][1]) and (k == len(vez) - 1 or x[1] <= vez[k + 1][1])]
+
+
+def _el_paso(ruta: list[Sitio], inicio: list[tuple[int, float]], final: list[tuple[int, float]],
+             tramo: Trozo) -> tuple[int, int] | None:
+    """From which point to which one it does the stretch between a time near its start and a time near its end, or None.
+    Of the pairs with its length, the shortest one that goes by both ends: turning round beside an end is not part of
+    the stretch, so of the two passes there it is the last one by the start and the first one by the end."""
+    pares = []
+    for b, lejos_b in _pasadas(inicio):
+        for e, lejos_e in _pasadas(final):
+            largo = ruta[e][0] - ruta[b][0]
+            if abs(largo - tramo.largo_m) <= _LARGO * tramo.largo_m:
+                # a metre away from an end counts double than one of length: it never cuts the stretch to shorten it
+                pares.append((largo + 2 * (lejos_b + lejos_e), b, e))
+    return next(((b, e) for _, b, e in sorted(pares)[:_PARES] if _es_el_tramo(ruta, b, e, tramo)), None)
+
+
 def reconocer(puntos: Sequence[Punto], tramo: Trozo) -> list[Paso]:
     """R-602: each time that route does the stretch in its direction, in order: from which metre to which one."""
     sitios = _situados(puntos)
@@ -202,18 +224,10 @@ def reconocer(puntos: Sequence[Punto], tramo: Trozo) -> list[Paso]:
     libre = 0  # from here on it is not part of a time already found
     for final in finales:
         for inicio in reversed(inicios):  # the last time it left the start before getting to that end
-            salidas = [x for x in inicio if x[0] >= libre]
-            if not salidas:
-                continue
-            b = min(salidas, key=lambda x: x[1])[0]
-            llegadas = [x for x in final if x[0] > b]
-            if not llegadas:
-                continue
-            e = min(llegadas, key=lambda x: x[1])[0]
-            if (abs(ruta[e][0] - ruta[b][0] - tramo.largo_m) <= _LARGO * tramo.largo_m
-                    and _es_el_tramo(ruta, b, e, tramo)):
-                pasos.append((ruta[b][0], ruta[e][0]))
-                libre = e
+            paso = _el_paso(ruta, [x for x in inicio if x[0] >= libre], final, tramo)
+            if paso is not None:
+                pasos.append((ruta[paso[0]][0], ruta[paso[1]][0]))
+                libre = paso[1]
                 break
     return pasos
 

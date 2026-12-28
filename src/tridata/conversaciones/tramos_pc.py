@@ -97,11 +97,15 @@ def _mirar(equipo: Equipo, repo: Tramos, pendientes: Sequence[tuple[dict, Sequen
     for a, tramos in pendientes[:MAX_NUEVAS]:
         ident, visto = str(a["activity_id"]), _visto(a)
         pasos: list[list[Paso]] | None = None
+        sin_posicion = False
         try:
             if garmin is None:
                 garmin = _garmin(equipo)
             puntos = puntos_garmin(garmin.recorrido_actividad(ident, a.get("duration_seconds") or 0))
-            pasos = [reconocer(puntos, t) for t in tramos]
+            if any(p.lat is not None for p in puntos):
+                pasos = [reconocer(puntos, t) for t in tramos]
+            else:  # not one position is not «does not pass»: it could not be looked at
+                sin_posicion, motivo = True, NO_RESPONDE
         except GarminRateLimitError:
             log.warning("named stretches: Garmin is limiting the requests (429)")
             motivo = GARMIN_FRENA
@@ -114,7 +118,7 @@ def _mirar(equipo: Equipo, repo: Tramos, pendientes: Sequence[tuple[dict, Sequen
                 break
             for t in tramos:
                 repo.apuntar_fallo(t.id, ident, visto)
-            seguidos += 1
+            seguidos = 0 if sin_posicion else seguidos + 1  # Garmin did answer
             if seguidos == MAX_SEGUIDOS:
                 break
             continue

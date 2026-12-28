@@ -15,9 +15,11 @@ import asyncio
 import json
 import logging
 import math
+import random
 import re
 import sqlite3
 import threading
+import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -171,6 +173,75 @@ def test_una_horquilla_estrecha_no_sale_al_reves():  # R4: both ends 50 m apart,
     tramo = _tramo(camino(*horquilla), 0, 850)
     assert len(reconocer(como_puntos(camino(*horquilla)), tramo)) == 1
     assert reconocer(como_puntos(camino(*reversed(horquilla))), tramo) == []
+
+
+# round 2 (the reviewer): turning round less than 60 m from an end puts both passes there together
+
+def _ruido(ruta, semilla: int, metros: float = 4.0) -> list[Punto]:
+    """That route with the wobble of a GPS, always the same for the same seed."""
+    azar = random.Random(semilla)  # noqa: S311 - a test
+    return como_puntos([(d, x + azar.gauss(0, metros), y + azar.gauss(0, metros)) for d, x, y in ruta])
+
+
+def _recta(*xs: float) -> list[tuple[float, float, float]]:
+    return camino(*((x, 0.0) for x in xs), paso=8)
+
+
+def _cuadran(pasos, buenos, margen: float) -> None:
+    assert len(pasos) == len(buenos), f"R4: {pasos}, y son {buenos}"
+    for (a, b), (desde, hasta) in zip(pasos, buenos, strict=True):
+        assert abs(a - desde) <= margen and abs(b - hasta) <= margen, f"R4: {pasos}, y son {buenos}"
+    assert all(b <= c for (_, b), (c, _) in zip(pasos, pasos[1:], strict=False)), "R4: se solapan"
+
+
+@pytest.mark.parametrize("largo", [600, 6000])
+@pytest.mark.parametrize("giro", [10, 20, 40, 55])
+def test_dar_la_vuelta_junto_al_inicio_o_al_fin(largo, giro):  # R4
+    tramo = _tramo(_recta(0, largo), 0, largo)
+    # down past the start, turn, and up: it begins at the second pass by the start
+    desde = largo + 300 + 2 * giro
+    _cuadran(reconocer(como_puntos(_recta(largo + 300, -giro, largo + 200)), tramo), [(desde, desde + largo)], 10)
+    # up past the end, turn, and down: it finishes at the first pass by the end
+    _cuadran(reconocer(como_puntos(_recta(-200, largo + giro, -300)), tramo), [(200, 200 + largo)], 10)
+
+
+@pytest.mark.parametrize("largo", [600, 900, 1500, 6000])
+@pytest.mark.parametrize("giro", [20, 45])
+@pytest.mark.parametrize("semilla", [None, 1, 2, 3, 4, 5, 6])
+def test_tres_series_de_una_cuesta_salen_las_tres(largo, giro, semilla):  # R4 (load-bearing)
+    tramo = _tramo(_recta(0, largo), 0, largo)
+    ruta = _recta(-500, largo + giro, -giro, largo + giro, -giro, largo + giro, -300)
+    puntos = como_puntos(ruta) if semilla is None else _ruido(ruta, semilla)
+    vuelta = 2 * (largo + 2 * giro)
+    _cuadran(reconocer(puntos, tramo), [(500 + i * vuelta, 500 + i * vuelta + largo) for i in range(3)],
+             10 if semilla is None else 30)
+
+
+def test_con_ruido_siguen_sin_salir_las_que_no_son():  # R4
+    tramo = _tramo(_recta(0, 3000), 0, 3000)
+    for semilla in range(1, 6):
+        for xs in ((3300, -300), (1500, 3300), (-300, 1500), (3300, 1500, 3300), (-300, 1500, -300)):
+            assert reconocer(_ruido(_recta(*xs), semilla), tramo) == [], xs
+        assert reconocer(_ruido(camino((-300, 150), (3300, 150)), semilla), tramo) == []
+
+
+def test_una_circular_sale_una_vez_por_vuelta():  # R4
+    vuelta = [(500 * math.sin(a * math.pi / 30), 500 - 500 * math.cos(a * math.pi / 30)) for a in range(61)]
+    sola = camino(*vuelta)
+    largo = sola[-1][0]
+    tramo = _tramo(sola, 0, largo)
+    tres = camino(*vuelta, *vuelta[1:], *vuelta[1:])
+    for puntos in (como_puntos(tres), *(_ruido(tres, s) for s in range(1, 6))):
+        _cuadran(reconocer(puntos, tramo), [(i * largo, (i + 1) * largo) for i in range(3)], 30)
+    assert reconocer(como_puntos(camino(*reversed(vuelta))), tramo) == []
+
+
+def test_una_salida_larga_con_muchos_pasos_no_tarda():  # the work has a limit
+    tramo = _tramo(_recta(0, 3000), 0, 3000)
+    ruta = _recta(-500, *[x for _ in range(15) for x in (3045, -45)], 40000)
+    antes = time.process_time()
+    assert len(reconocer(_ruido(ruta, 1), tramo)) == 16  # the last one, on the way out
+    assert time.process_time() - antes < 2
 
 
 def test_reconoce_con_pocos_puntos():  # R4: a watch that writes a point every 150 m
@@ -683,14 +754,22 @@ def test_lo_que_el_pc_descarta_no_se_pide(mundo):  # R6
     assert mundo.garmin.pedidos == [] and len(_lineas(r)) == 1 and "Strava" in r
 
 
-def test_mirada_sin_recorrido_no_se_pide_otra_vez(mundo):  # R6
-    mundo.salida("sin-gps", "2026-12-20")
-    mundo.garmin.recorridos["sin-gps"] = []
+def test_sin_ninguna_posicion_es_que_no_se_pudo_mirar(mundo):  # R6 (round 2): it is not «does not pass»
+    ids = ["sg1", "sg2", "sg3"]
+    for i, ident in enumerate(ids):
+        mundo.salida(ident, f"2026-12-2{i}")
+    mundo.salida("a2", "2026-12-15")
     mundo.nombrar()
-    for _ in range(2):
-        r = mundo.llamar("get_tramo", {"nombre": NOMBRE})
-        assert len(_lineas(r)) == 1 and "alta 1" not in r
-    assert mundo.garmin.pedidos == ["sin-gps"]
+    recorrido = mundo.garmin.recorridos["sg1"]
+    for ident in ids:
+        mundo.garmin.recorridos[ident] = []
+    r = mundo.llamar("get_tramo", {"nombre": NOMBRE})
+    assert len(_lineas(r)) == 2 and "Faltan 3 salidas" in r
+    assert mundo.garmin.pedidos == ["sg3", "sg2", "sg1", "a2"]  # Garmin answers: it is not left alone
+    assert "No he podido mirar" in mundo.llamar("get_perfil_ruta", {"actividad": "sg1"})
+    mundo.garmin.recorridos["sg1"] = recorrido
+    r = mundo.llamar("get_tramo", {"nombre": NOMBRE})
+    assert len(_lineas(r)) == 3 and "Faltan 2 salidas" in r
 
 
 # -- R7 ------------------------------------------------------------------------------------------------------------------------

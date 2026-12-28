@@ -38,6 +38,9 @@ Unit 115 (REC-56, REC-57): `get_plan` (read-only: the list of plans, or any plan
 a change of the plan speaks of (`plan`), and its list carries the weeks, the phases and `estrategia_al_reloj`.
 Unit 196 (REC-98, R-590..R-593): `preparar_toma` (read-only: how a dose already logged is and how it would be, or that
 it would be removed, and its fingerprint) and `corregir_toma` (with the athlete's «sí» and that fingerprint).
+Unit 197 (REC-100, R-599..R-605): `get_perfil_ruta` of a session done gives each stretch with its time, speed and heart
+rate; `get_tramo` (read-only for the athlete's data: it only remembers which sessions it has looked at) every time a
+named stretch was done; `preparar_tramo` / `guardar_tramo` name one or remove it, with the «sí». Never a coordinate.
 
 Run it with `tridata-mcp` (stdio transport) and register that command in
 your MCP client, e.g. for Claude Code:
@@ -671,6 +674,7 @@ def _tools_del_equipo(server: MCPServer, equipo: Equipo) -> None:
     _tools_081(server, equipo, papeles, registro)
     _tools_158(server, equipo, papeles, registro)
     _tools_196(server, equipo, papeles, registro)
+    _tools_197(server, equipo, papeles, registro)
 
 
 def _tools_081(server: MCPServer, equipo: Equipo, papeles: str, registro: str) -> None:
@@ -882,16 +886,19 @@ def _tools_081(server: MCPServer, equipo: Equipo, papeles: str, registro: str) -
     garmin_lee = ToolAnnotations(read_only_hint=True, open_world_hint=True)
 
     @server.tool(name="get_rutas", annotations=garmin_lee, structured_output=False, description=(
-        "The routes saved in the athlete's Garmin Connect and their last runs done, each with its id, to ask for the profile "
-        "of one with get_perfil_ruta. If Garmin does not answer it says so: then ask them for the GPX; if Garmin is "
+        "The routes saved in the athlete's Garmin Connect and their last runs and outdoor rides done, each with its id, to "
+        "ask for the profile of one with get_perfil_ruta. If Garmin does not answer it says so: then ask them for the GPX; if Garmin is "
         "limiting the requests it says to wait: tell them so and do not ask for the GPX. Read-only."))
     def get_rutas_tool() -> str:
         return rutas_desde_pc(equipo)
 
     @server.tool(name="get_perfil_ruta", annotations=garmin_lee, structured_output=False, description=(
-        "The profile of ONE route to prepare a race: its distance, climb, the altitude every 100 m and its stretches "
-        "of climb (subida), descent (bajada) and flat (llano) with their climb and slope. Never its coordinates. "
-        "Give one of: garmin (the id of a route saved in Garmin, from get_rutas), actividad (the id of a run done) or "
+        "The profile of ONE route, to prepare a race or to judge a session done: its distance, climb, the altitude every "
+        "100 m and its stretches of climb (subida), descent (bajada) and flat (llano) with their climb and slope. Of a "
+        "ride, run or walk done, also the time (without the pauses), the speed or pace and the average and maximum "
+        "heart rate of each stretch, and which of the athlete's named stretches (get_tramo) it passes and in which km. "
+        "Never its coordinates. "
+        "Give one of: garmin (the id of a route saved in Garmin, from get_rutas), actividad (the id of a session done) or "
         "gpx (the path of a GPX file inside the athlete's sports folder, e.g. routes/x.gpx; files outside it are not read). "
         "Without altitude, or if Garmin does not answer, it says so: ask "
         "the athlete for a GPX (if Garmin is limiting the requests, it says to wait: no GPX then). Read-only."))
@@ -986,6 +993,50 @@ def _tools_196(server: MCPServer, equipo: Equipo, papeles: str, registro: str) -
     def corregir_toma_tool(papel: str, dia: str, huella: str, cual: str | None = None, numero: int | None = None,
                            cambios: dict[str, Any] | None = None, quitar: bool = False, texto: str = "") -> str:
         return corregir_toma_desde_pc(equipo, papel, dia, huella, cual, numero, cambios, quitar, texto)
+
+
+def _tools_197(server: MCPServer, equipo: Equipo, papeles: str, registro: str) -> None:
+    """Unit 197 (REC-100, R-601, R-602, R-604): the stretches with a name, compared, named and removed."""
+    from .conversaciones.tramos_pc import guardar_tramo_desde_pc, preparar_tramo_desde_pc, tramo_desde_pc
+    from .plan.tramos import LARGO_MINIMO_M
+
+    lee = ToolAnnotations(read_only_hint=True, open_world_hint=True)
+    forma = (
+        "nombre: the name the athlete gives it. To name a piece of a session: actividad (its id, from get_rutas or "
+        "list_activities), desde_km and hasta_km (the km of that session where it starts and ends, as get_perfil_ruta "
+        f"gives them; at least {LARGO_MINIMO_M} m). To remove a named stretch: quitar: true, with its nombre and nothing "
+        "else.")
+
+    @server.tool(name="get_tramo", annotations=lee, structured_output=False, description=(
+        "Every time the athlete did a stretch with a name (a climb, a loop), in its direction and in the same sport, from "
+        "the newest to the oldest: date, km of that session, time, speed or pace, average and maximum heart rate, and "
+        "which one was the fastest. nombre: the name of the stretch; without it, the ones there are. The sessions not "
+        "looked at yet are looked up in Garmin, a few each time: if some are left, or Garmin fails or limits the "
+        "requests, the answer says how many: tell the athlete, and ask again later to go on. Never a coordinate. "
+        "Read-only."))
+    def get_tramo_tool(nombre: str | None = None) -> str:
+        return tramo_desde_pc(equipo, nombre)
+
+    @server.tool(name="preparar_tramo", annotations=lee, structured_output=False, description=(
+        "Say what naming a piece of a session done would save (its km, length and climb, in the direction it was "
+        "done), or that a named stretch would be removed, with its fingerprint (`Huella`). It saves NOTHING. If it cannot "
+        "be (the name is taken, too short, out of the session, no route) it says why. Show the athlete the result as it "
+        f"is and ask; only after their «sí» call guardar_tramo with the same and that huella.\n{forma}"))
+    def preparar_tramo_tool(nombre: str, actividad: str | None = None, desde_km: float | None = None,
+                            hasta_km: float | None = None, quitar: bool = False) -> str:
+        return preparar_tramo_desde_pc(equipo, nombre, actividad, desde_km, hasta_km, quitar)
+
+    @server.tool(name="guardar_tramo", annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=True),
+                 structured_output=False, description=(
+        "Save, or remove, the named stretch preparar_tramo already showed and the athlete answered «sí» to. NEVER call it "
+        "without their «sí». If anything changed since it was prepared nothing is done and the new version comes back: "
+        f"show it to them again.\n{papeles} {forma} The same given to preparar_tramo. huella: the `Huella` it returned. "
+        f"texto (optional): a short line for the athlete, in Spanish.\n{registro}"))
+    def guardar_tramo_tool(papel: str, nombre: str, huella: str, actividad: str | None = None,
+                           desde_km: float | None = None, hasta_km: float | None = None, quitar: bool = False,
+                           texto: str = "") -> str:
+        return guardar_tramo_desde_pc(equipo, papel, nombre, huella, actividad, desde_km, hasta_km, quitar, texto)
 
 
 def main() -> None:

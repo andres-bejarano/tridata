@@ -51,6 +51,7 @@ HERRAMIENTAS = {
     "preparar_fuerza", "apuntar_fuerza", "get_fuerza",  # unit 158a
     "dejar_nota",  # unit 179
     "preparar_toma", "corregir_toma",  # unit 196
+    "get_tramo", "preparar_tramo", "guardar_tramo",  # unit 197
 }
 
 # -- R1 (portante): nothing that stays needs the paid AI -------------------------------------------------------------
